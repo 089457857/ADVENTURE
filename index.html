@@ -1,4 +1,4 @@
-<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"><meta name="theme-color" content="#1b1b1b"><meta name="apple-mobile-web-app-capable" content="yes"><title>冒險這件小事</title><meta name="claude:search" content="冒險這件小事是一款手機文字 RPG：用黑框格子代替圖片，6 打 6 即時自動戰鬥，玩家在對的時機按守護技能。可以在酒館招募 50 位有幹話個性的夥伴、升級升階、轉職、穿裝備強化、解任務，從蘑菇森林一路打到虛空。類似放置型抽卡手遊。"><style>
+<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><meta name="theme-color" content="#1b1b1b"><meta name="apple-mobile-web-app-capable" content="yes"><title>冒險這件小事</title><meta name="claude:search" content="冒險這件小事是一款手機文字 RPG：用黑框格子代替圖片，6 打 6 即時自動戰鬥，玩家在對的時機按守護技能。可以在酒館招募 50 位有幹話個性的夥伴、升級升階、轉職、穿裝備強化、解任務，從蘑菇森林一路打到虛空。類似放置型抽卡手遊。"><style>
 :root,:root[data-theme=light]{--bg:#f6f5f1;--card:#fff;--fg:#1b1b1b;--sub:#6b6b6b;--line:#1b1b1b;--soft:#d9d7d0;--red:#c8372d;--green:#2a8a57;--inv:#fff}
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#111;--card:#1a1a1a;--fg:#eee;--sub:#9a9a9a;--line:#e6e6e6;--soft:#3a3a3a;--red:#ff6b5e;--green:#4cc985;--inv:#111}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -120,6 +120,11 @@ input[type=text]{font:inherit;border:1.5px solid var(--line);border-radius:4px;p
 .gatefix{position:fixed;left:0;right:0;bottom:calc(var(--tabh,52px) + env(safe-area-inset-bottom));padding:8px max(12px,calc((100vw - 456px)/2));background:linear-gradient(transparent,var(--bg) 30%);z-index:5}
 .gatefix .gate{padding:11px;display:flex;justify-content:center;align-items:baseline;gap:2px}
 .gatefix .gate span{color:var(--inv)}
+/* 手機：不要長按複製、不要雙擊或雙指放大（輸入框除外） */
+html{-webkit-text-size-adjust:100%;touch-action:manipulation}
+*,*::before,*::after{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+input,textarea,select{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
+button,div,span{touch-action:manipulation}
 </style></head><body><div id="app"></div><div class="tabs"></div><div id="bat"></div><div id="sheet"><div class="in"></div></div><div id="toast"></div><div id="dlg"></div><div id="tut"></div><script>
 // 冒險這件小事 — 遊戲資料
 const JOBS = {
@@ -2065,6 +2070,10 @@ function boot() {
   titleScreen();
 }
 function migrate() { S.tut = S.tut || {}; if (S.introDone == null) S.introDone = 1; S.q.jobq = S.q.jobq || {}; S.set = S.set || { spd: 1 }; S.qitem = S.qitem || [0, 0, 0, 0, 0, 0, 0]; }
+// iPhone：擋掉雙指縮放和雙擊放大；長按不跳出拷貝選單（輸入框除外）
+['gesturestart', 'gesturechange'].forEach(ev => document.addEventListener(ev, e => e.preventDefault(), { passive: false }));
+document.addEventListener('selectstart', e => { if (!e.target.closest || !e.target.closest('input,textarea,select')) e.preventDefault(); });
+document.addEventListener('contextmenu', e => { if (!e.target.closest || !e.target.closest('input,textarea,select')) e.preventDefault(); });
 cloudInit();
 document.addEventListener('visibilitychange', () => { if (document.hidden && S) { save(); cloudPush(1); } });
 boot();
