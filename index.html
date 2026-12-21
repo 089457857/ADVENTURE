@@ -1,0 +1,2071 @@
+<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"><meta name="theme-color" content="#1b1b1b"><meta name="apple-mobile-web-app-capable" content="yes"><title>冒險這件小事</title><meta name="claude:search" content="冒險這件小事是一款手機文字 RPG：用黑框格子代替圖片，6 打 6 即時自動戰鬥，玩家在對的時機按守護技能。可以在酒館招募 50 位有幹話個性的夥伴、升級升階、轉職、穿裝備強化、解任務，從蘑菇森林一路打到虛空。類似放置型抽卡手遊。"><style>
+:root,:root[data-theme=light]{--bg:#f6f5f1;--card:#fff;--fg:#1b1b1b;--sub:#6b6b6b;--line:#1b1b1b;--soft:#d9d7d0;--red:#c8372d;--green:#2a8a57;--inv:#fff}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#111;--card:#1a1a1a;--fg:#eee;--sub:#9a9a9a;--line:#e6e6e6;--soft:#3a3a3a;--red:#ff6b5e;--green:#4cc985;--inv:#111}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--fg);font-family:-apple-system,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;font-size:14px}
+body{overscroll-behavior:none}
+button{white-space:nowrap;font:inherit;color:var(--fg);background:var(--card);border:1.5px solid var(--line);border-radius:4px;padding:8px 10px;cursor:pointer}
+button:active{transform:scale(.97)}
+button.pri{background:var(--fg);color:var(--inv)}
+button.sm{padding:4px 8px;font-size:12px}
+button:disabled{opacity:.4}
+#app{max-width:480px;margin:0 auto;min-height:100vh;padding:10px 12px calc(70px + env(safe-area-inset-bottom));padding-top:calc(10px + env(safe-area-inset-top))}
+.box{border:1.5px solid var(--line);border-radius:4px;padding:8px;background:var(--card)}
+.row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.sub{color:var(--sub)} .red{color:var(--red)} .green{color:var(--green)} .b{font-weight:600}
+.mt{margin-top:10px}.mt2{margin-top:16px}
+.bar{height:4px;background:var(--soft);margin-top:5px}.bar>i{display:block;height:100%;background:var(--fg)}
+h3{font-size:13px;color:var(--sub);font-weight:500;margin:14px 0 5px}
+.tabs{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(4,1fr);padding-left:max(0px,calc((100vw - 480px)/2));padding-right:max(0px,calc((100vw - 480px)/2));background:var(--card);border-top:1.5px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:20}
+.tabs div{text-align:center;padding:12px 0;color:var(--sub);position:relative}
+.tabs div.on{color:var(--fg);font-weight:600;box-shadow:inset 0 2px 0 var(--fg)}
+.dot{position:absolute;top:8px;right:22%;width:7px;height:7px;border-radius:50%;background:var(--red)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+.cell{border:1.5px solid var(--line);border-radius:3px;padding:5px 6px;display:flex;justify-content:space-between;min-height:30px;align-items:center;background:var(--card)}
+.cell.empty{border-style:dashed;color:var(--sub);justify-content:center}
+.list>div{border-bottom:1px solid var(--soft);padding:9px 2px}
+.list>div:last-child{border-bottom:none}
+.seg{display:flex;border:1.5px solid var(--line);border-radius:4px;overflow:hidden;margin-bottom:10px}
+.seg div{flex:1;text-align:center;padding:7px 0}
+.seg div.on{background:var(--fg);color:var(--inv)}
+.tag{display:inline-block;border:1px solid var(--line);font-size:11px;padding:0 4px;margin-left:4px;border-radius:2px;line-height:16px}
+.big{font-size:16px;font-weight:600}
+#sheet{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:50;display:none;align-items:flex-end;justify-content:center}
+#sheet.on{display:flex}
+#sheet .in{background:var(--bg);width:100%;max-width:480px;max-height:88vh;overflow:auto;border-top:1.5px solid var(--line);border-radius:12px 12px 0 0;padding:14px 14px calc(18px + env(safe-area-inset-bottom))}
+#toast{position:fixed;left:50%;top:calc(14px + env(safe-area-inset-top));transform:translateX(-50%);background:var(--fg);color:var(--inv);padding:8px 14px;border-radius:4px;z-index:90;max-width:88%;display:none;font-size:13px}
+.btns{display:flex;gap:8px;flex-wrap:wrap}.btns>button{flex:1}
+.row>span:first-child{min-width:0}
+/* 戰鬥 */
+#bat{position:fixed;inset:0;background:var(--bg);z-index:40;display:none;flex-direction:column;padding:calc(10px + env(safe-area-inset-top)) max(10px,calc((100vw - 460px)/2)) calc(12px + env(safe-area-inset-bottom))}
+#bat.on{display:flex}
+.bg{display:grid;grid-template-columns:1fr 1fr 6px 1fr 1fr;grid-template-rows:repeat(3,58px);gap:6px;margin-top:8px}
+.bc{border:1.5px solid var(--line);border-radius:3px;display:flex;flex-direction:column;justify-content:space-between;overflow:hidden;position:relative;font-size:12px;background:var(--card)}
+.bc .t{display:flex;justify-content:space-between;padding:6px 5px 0;white-space:nowrap;gap:2px;font-size:13px}
+.bc .t span:first-child{overflow:hidden;text-overflow:ellipsis}
+.bc .hb{height:3px;background:var(--soft)}.bc .hb i{display:block;height:100%;background:var(--fg)}
+.bc .hb i.low{background:var(--red)}
+.bc.dead{border-style:dashed;border-color:var(--sub);color:var(--sub)}
+.bc.dead .hb i{width:0!important}
+.bc.act{background:var(--fg);color:var(--inv)}.bc.act .t span{color:var(--inv)!important}
+.bc.elite::before{content:"";position:absolute;left:0;top:0;border-top:9px solid var(--fg);border-right:9px solid transparent}
+.bc.elite .t{padding-left:9px}
+.bc.boss{justify-content:center;align-items:center;gap:5px;text-align:center}
+.bc.boss .bn{font-size:15px;font-weight:600}
+.bc.boss .hb{width:85%;height:6px}
+.bc .st{font-size:10px;color:var(--red);padding:0 4px}
+.bdiv{border-left:1px dashed var(--sub);grid-row:1/4;grid-column:3}
+.blast{text-align:center;color:var(--red);font-weight:600;margin:8px 0 4px;min-height:20px;font-size:13px}
+.blog{border:1px solid var(--soft);border-radius:3px;padding:6px 8px;line-height:1.6;font-size:12.5px;flex:1;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;min-height:0}
+.gsk{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px}
+.gsk button{padding:10px 4px;font-size:13px}
+.gsk button.cd{opacity:.45}
+.stars{letter-spacing:1px}
+.pill{display:inline-block;font-size:11px;color:var(--sub)}
+input[type=text]{font:inherit;border:1.5px solid var(--line);border-radius:4px;padding:9px;width:100%;background:var(--card);color:var(--fg)}
+
+:root[data-theme=dark]{--bg:#111;--card:#1a1a1a;--fg:#eee;--sub:#9a9a9a;--line:#e6e6e6;--soft:#3a3a3a;--red:#ff6b5e;--green:#4cc985;--inv:#111}
+#dlg{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:80;display:none;align-items:center;justify-content:center;padding:20px}#dlg.on{display:flex}#dlg .in{background:var(--bg);border:1.5px solid var(--line);border-radius:6px;padding:16px;max-width:360px;width:100%;line-height:1.6}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+/* 抽卡格子 */
+.pg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+.pc{border:1.5px solid var(--line);border-radius:3px;padding:5px 7px;background:var(--card);font-size:13px}
+.pc .pr{font-size:11px;color:var(--sub)} .pc .pj{font-size:11.5px;color:var(--sub);margin-top:1px}
+.pc.rSR{border-width:2.5px;padding:4px 6px}
+.pc.rSSR{border-width:2.5px;padding:4px 6px;background:var(--fg);color:var(--inv)}
+.pc.rSSR .pr,.pc.rSSR .pj{color:var(--inv);opacity:.85}
+/* 戰鬥特效 */
+.bg{grid-template-columns:1fr 1fr 14px 1fr 1fr}
+.bc{overflow:visible}
+.bc .hb{overflow:hidden;border-radius:0 0 2px 2px}
+.pop{position:absolute;left:50%;top:2px;transform:translateX(-50%);font-weight:700;font-size:14px;color:var(--red);pointer-events:none;white-space:nowrap;animation:popup .9s ease-out forwards;z-index:3;text-shadow:0 0 3px var(--bg),0 0 3px var(--bg)}
+.pop.crit{font-size:18px}
+.pop.heal{color:var(--green)}
+.pop.dot{font-size:11px;opacity:.85}
+.pop.miss{color:var(--sub);font-size:12px}
+@keyframes popup{0%{opacity:0;transform:translate(-50%,6px)}15%{opacity:1;transform:translate(-50%,-6px)}100%{opacity:0;transform:translate(-50%,-26px)}}
+.shk{animation:shk .28s}
+@keyframes shk{0%,100%{transform:none;border-color:var(--line)}20%{transform:translateX(-4px);border-color:var(--red)}50%{transform:translateX(4px);border-color:var(--red)}80%{transform:translateX(-2px)}}
+.lr{animation:lr .22s}.ll{animation:ll .22s}
+@keyframes lr{50%{transform:translateX(9px)}}
+@keyframes ll{50%{transform:translateX(-9px)}}
+.ult{animation:ult .5s}
+@keyframes ult{0%,40%{background:var(--fg);color:var(--inv)}20%,60%{background:var(--card);color:var(--fg)}50%,80%{background:var(--fg);color:var(--inv)}100%{background:var(--card)}}
+.bc.dead.shk{animation:none}
+/* 教學 */
+#tut{position:fixed;inset:0;z-index:95;display:none;pointer-events:none}#tut.on{display:block}
+#tuthole{position:fixed;border-radius:6px;box-shadow:0 0 0 9999px rgba(0,0,0,.55);outline:3px solid #f2c94c;pointer-events:none}
+#tuthole.none{outline:none}
+#tutbox{position:fixed;left:50%;transform:translateX(-50%);width:calc(100% - 24px);max-width:456px;background:var(--bg);border:1.5px solid var(--line);border-radius:6px;padding:12px 14px;pointer-events:auto;box-shadow:0 6px 24px rgba(0,0,0,.3)}
+/* 標題、開場 */
+.title{min-height:80vh;display:flex;flex-direction:column;justify-content:center;text-align:center;padding:0 10px}
+.title .tt{font-size:40px;font-weight:800;letter-spacing:2px;line-height:1.1;margin-bottom:10px;border:3px solid var(--line);padding:18px 10px}
+.story{min-height:85vh;display:flex;flex-direction:column;justify-content:center;padding:10px;font-size:17px;line-height:1.9;cursor:pointer}
+.story p{margin:0 0 12px;color:var(--sub)}.story p.new{color:var(--fg);animation:fadein .6s}
+@keyframes fadein{from{opacity:0;transform:translateY(6px)}}
+/* 村莊 */
+.vil{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.bld{position:relative;border:2px solid var(--line);border-radius:3px;padding:12px 4px;text-align:center;background:var(--card);cursor:pointer}
+.bld .bn{font-weight:600;font-size:14px}.bld .bd{color:var(--sub);font-size:11.5px;margin-top:2px}
+.bld.off{border-style:dashed;color:var(--sub)}
+.bld .dot{top:5px;right:6px}
+.gate{width:100%;padding:12px;display:block}
+.gate div{color:var(--inv)}
+
+.cell.c2{display:block;position:relative;min-height:44px;padding:5px 7px}
+.cell.c2 .row{align-items:baseline}
+.cell.c2 .dot{top:-4px;right:-4px}
+.chips{display:flex;gap:4px;overflow-x:auto;margin:4px 0 6px;padding-bottom:2px}
+.chips::-webkit-scrollbar{display:none}
+.gatefix{position:fixed;left:0;right:0;bottom:calc(var(--tabh,52px) + env(safe-area-inset-bottom));padding:8px max(12px,calc((100vw - 456px)/2));background:linear-gradient(transparent,var(--bg) 30%);z-index:5}
+.gatefix .gate{padding:11px;display:flex;justify-content:center;align-items:baseline;gap:2px}
+.gatefix .gate span{color:var(--inv)}
+</style></head><body><div id="app"></div><div class="tabs"></div><div id="bat"></div><div id="sheet"><div class="in"></div></div><div id="toast"></div><div id="dlg"></div><div id="tut"></div><script>
+// 冒險這件小事 — 遊戲資料
+const JOBS = {
+  adv:  { n: '冒險家', row: 'front', atk: 'p', base: { hp: 120, pa: 14, ma: 10, pd: 8, md: 8, spd: 100, agi: 10, hit: 95 } },
+  kni:  { n: '騎士', row: 'front', atk: 'p', base: { hp: 165, pa: 12, ma: 4, pd: 14, md: 8, spd: 82, agi: 5, hit: 90 } },
+  war:  { n: '戰士', row: 'front', atk: 'p', base: { hp: 135, pa: 18, ma: 4, pd: 9, md: 6, spd: 95, agi: 8, hit: 92 } },
+  rog:  { n: '盜賊', row: 'front', atk: 'p', base: { hp: 100, pa: 16, ma: 4, pd: 6, md: 6, spd: 125, agi: 20, hit: 98 } },
+  arc:  { n: '弓手', row: 'back', atk: 'p', base: { hp: 95, pa: 17, ma: 4, pd: 5, md: 6, spd: 105, agi: 12, hit: 105 } },
+  mag:  { n: '法師', row: 'back', atk: 'm', base: { hp: 85, pa: 4, ma: 20, pd: 4, md: 12, spd: 100, agi: 8, hit: 95 } },
+  sag:  { n: '賢者', row: 'back', atk: 'm', base: { hp: 95, pa: 4, ma: 15, pd: 6, md: 12, spd: 100, agi: 8, hit: 95 } },
+};
+const JOBKEYS = ['kni', 'war', 'rog', 'arc', 'mag', 'sag'];
+// 主角轉職名稱：選職業(15)、一轉(30)、二轉(45)、三轉(60)、四轉(75)；覺醒(90) 加「覺醒・」
+const JOBTIER = {
+  kni: ['騎士', '重裝騎士', '聖騎士', '聖殿守護者', '不滅聖盾'],
+  war: ['戰士', '狂戰士', '劍豪', '戰神', '天下無雙'],
+  rog: ['盜賊', '刺客', '暗影行者', '夜之主宰', '虛無之刃'],
+  arc: ['弓手', '獵人', '神射手', '風暴射手', '星辰狙擊手'],
+  mag: ['法師', '魔導士', '大魔導師', '元素主宰', '天災魔導'],
+  sag: ['賢者', '祭司', '大賢者', '聖者', '天啟之聲'],
+};
+const STATN = { hp: '血量', pa: '物攻', ma: '魔攻', pd: '物防', md: '魔防', spd: '速度', agi: '敏捷', hit: '命中' };
+const STATK = ['hp', 'pa', 'ma', 'pd', 'md', 'spd', 'agi', 'hit'];
+const RAR = { R: { n: 'R', g: 1.0 }, SR: { n: 'SR', g: 1.15 }, SSR: { n: 'SSR', g: 1.3 } };
+
+// 階級：21 階，F1～S3
+const TIERS = ['F', 'E', 'D', 'C', 'B', 'A', 'S'];
+const RANKN = []; TIERS.forEach(t => [1, 2, 3].forEach(n => RANKN.push(t + n)));
+const capOfRank = i => i >= 19 ? 100 : 5 * (i + 1);
+// 升到下一階需要的碎片（index = 目前階級）
+const RANKSHARD = [0, 0, 0, 8, 8, 30, 15, 15, 50, 25, 25, 90, 40, 40, 150, 60, 60, 220, 100, 100, 0];
+const rankGold = i => Math.round(150 * Math.pow(i + 1, 1.7) / 10) * 10;
+
+// 夥伴：id, 名字, 稀有度, 職業, 個性, 特色說明, 特性代碼, 大招(SSR), 台詞, task=任務夥伴
+const COMP = [
+  ['leo', '雷歐納德', 'SSR', 'kni', '騎士團長，極度正經，但嚴重路痴', '大招「不動要塞」：替全隊承受傷害 4 秒', null, 'fortress', '「全員退後！……呃，這裡是哪裡？」'],
+  ['bryn', '布琳希爾', 'SSR', 'kni', '開戰前跟敵人講道理，常講到對方睡著', '大招「聖盾審判」：5 秒內反彈受到的傷害', null, 'reflect', '「聽我說，暴力不能解決問題……所以我先揍你。」'],
+  ['grey', '葛雷', 'SR', 'kni', '退休老騎士，每回合抱怨腰痛', '血量越低，防禦越高', 'lowHpDef', null, '「哎喲……我的腰……」'],
+  ['sophia', '蘇菲亞', 'SR', 'kni', '貴族千金，鎧甲比命重要', '開場給自己加護盾', 'startShield', null, '「不准碰我的鎧甲！很貴的！」'],
+  ['can', '空罐', 'SR', 'kni', '會說話的空盔甲，裡面沒人', '免疫中毒和燃燒', 'immuneDot', null, '「我也不知道我為什麼會動。」'],
+  ['barton', '巴頓', 'R', 'kni', '鄉下守門員，憨厚老實', '常常吸引敵人攻擊自己', 'taunt', null, '「沖著我來吧！……不要太大力。」', 1],
+  ['david', '大衛', 'R', 'kni', '業務員轉職，一直向敵人推銷保險', '被打時有機率讓敵人發呆', 'stunOnHit', null, '「要不要考慮一下我們的意外險？」'],
+  ['dull', '阿呆', 'R', 'kni', '常常被自己的大盾壓住', '物防很高，速度最慢', 'tankSlow', null, '「盾……好重……」'],
+  ['redmane', '赤鬃', 'SSR', 'war', '獸人族長，講話一律用吼的', '大招「怒吼戰斧」：重擊敵方前排並降低防禦', null, 'frontSmash', '「吼啊啊啊——！！」'],
+  ['elena', '艾蕾娜', 'SSR', 'war', '雙劍女劍士，常常砍錯人', '大招「千刃斬」：對單一敵人連砍 6 次', null, 'multi', '「路見不平！……咦，砍錯了？」'],
+  ['bobo', '波波', 'SR', 'war', '堅持赤手空拳的拳擊手', '攻擊有機率連打兩次', 'doubleHit', null, '「武器？那是給弱者用的！」'],
+  ['baker', '貝克', 'SR', 'war', '老酒鬼，越醉越強', '命中低，但傷害很高', 'drunk', null, '「嗝……我沒醉……嗝」'],
+  ['mord', '莫德', 'SR', 'war', '貴族決鬥家，攻擊前一定先鞠躬', '速度高，常常先出手', 'fast', null, '「請多指教。」（鞠躬）'],
+  ['strong', '阿強', 'R', 'war', '村裡的打鐵學徒，熱血單純', '攻擊穩定', 'steady', null, '「打鐵要趁熱，打怪也是！」', 1],
+  ['mike', '麥克', 'R', 'war', '健身教練，叫隊友做伏地挺身', '越打物攻越高', 'selfAtkUp', null, '「再一下！再一下就好！」'],
+  ['wang', '老王', 'R', 'war', '拿鋤頭上戰場的農夫', '打野獸傷害提高', 'beastBonus', null, '「又來偷吃我的菜！」'],
+  ['no2', '二號', 'R', 'war', '沒人記得名字的傭兵', '戰鬥後金幣增加', 'goldBonus', null, '「我叫……算了，付錢就好。」'],
+  ['night', '夜影', 'SSR', 'rog', '傳說怪盜，一定留下名片，名片比偷的東西還貴', '大招「影縫」：攻擊敵方後排全體', null, 'backAll', '「名片放這了，不用找。」'],
+  ['lilith', '莉莉絲', 'SSR', 'rog', '外表像小女孩的 300 歲刺客，最討厭被叫小妹妹', '大招「斷罪」：對血量最低的敵人造成巨大傷害', null, 'execute', '「再叫一次小妹妹試試看。」'],
+  ['fox', '狐狸', 'SR', 'rog', '情報販子，問名字也要收錢', '攻擊會消除敵人的增益效果', 'dispel', null, '「這個情報，一千金幣。」'],
+  ['mouth', '碎嘴', 'SR', 'rog', '毒藥師，邊下毒邊碎念配方', '攻擊附帶中毒', 'poison', null, '「毒芹三錢、蛇牙一顆、再加一點點……」'],
+  ['twins', '左左右右', 'SR', 'rog', '雙胞胎小偷，打架時還在互相吵架', '每次攻擊打兩下，單下傷害較低', 'twin', null, '「是我先的！」「明明是我！」'],
+  ['rat', '老鼠', 'R', 'rog', '下水道長大，看到發亮的東西就走不動', '戰鬥後掉寶率提高', 'dropBonus', null, '「亮亮的……是我的了！」'],
+  ['afei', '阿飛', 'R', 'rog', '自稱飛簷走壁，其實有懼高症', '迴避率高', 'dodgy', null, '「我、我只是不想爬太高而已。」'],
+  ['knife', '小刀', 'R', 'rog', '廚師轉職的刺客，刀工一流', '對中毒或燃燒的敵人傷害提高', 'dotBonus', null, '「切絲還是切片？」'],
+  ['sylvie', '希爾薇', 'SSR', 'arc', '精靈神射手，深度近視卻不戴眼鏡', '大招「流星箭雨」：攻擊敵方全體', null, 'arrowRain', '「目標在……那團模糊的東西！」'],
+  ['hawk', '霍克', 'SSR', 'arc', '獨眼賞金獵人，每句話不超過三個字', '大招「致命一擊」：必定爆擊，無視防禦', null, 'snipe', '「再見。」'],
+  ['gugu', '咕咕', 'SR', 'arc', '靠一隻鴿子幫忙瞄準，鴿子比他聰明', '命中很高', 'accurate', null, '「鴿子說往左一點。」'],
+  ['jack', '傑克', 'SR', 'arc', '獵戶，看到獵物就流口水', '打野獸傷害提高', 'beastBonus', null, '「今晚加菜！」'],
+  ['vivian', '薇薇安', 'SR', 'arc', '弩手，裝填超慢但一發入魂', '攻擊比較慢，但傷害三倍', 'heavyShot', null, '「等我一下……好了，一發入魂。」'],
+  ['lily', '小莉', 'R', 'arc', '村裡獵人的女兒，很努力', '攻擊穩定', 'steady', null, '「爸爸，我會證明給你看！」', 1],
+  ['wood', '阿木', 'R', 'arc', '伐木工，手上只有彈弓', '有機率擊暈敵人', 'stunChance', null, '「彈弓也是弓啦。」'],
+  ['fatty', '胖哥', 'R', 'arc', '射箭前一定要先吃點東西', '血量比一般弓手高', 'chubby', null, '「等等，我先吃完這口。」'],
+  ['laura', '蘿拉', 'R', 'arc', '射箭社社長，社員只有她一個', '速度高', 'fast', null, '「歡迎入社！……有人嗎？」'],
+  ['augus', '奧古斯丁', 'SSR', 'mag', '活了五百年的大魔導師，記憶只剩五分鐘', '大招「隕石術」：重擊敵方全體', null, 'meteor', '「我剛剛說到哪？算了，隕石！」'],
+  ['karen', '卡蓮', 'SSR', 'mag', '冷酷的冰之魔女，其實超怕冷', '大招「絕對零度」：冰凍敵方全體', null, 'freezeAll', '「……好冷。誰幫我拿件外套。」'],
+  ['bibi', '嗶嗶', 'SR', 'mag', '實驗失敗變成青蛙，堅持自己不是青蛙', '每次施放隨機法術', 'randomSpell', null, '「我不是青蛙！呱。」'],
+  ['fireguy', '火球哥', 'SR', 'mag', '只會火球術，但練到極致', '單體高傷害，附帶燃燒', 'burn', null, '「火球！火球！還是火球！」'],
+  ['nova', '諾娃', 'SR', 'mag', '學院優等生，考試第一，實戰零分', '魔攻很高，血量極低', 'glass', null, '「課本上不是這樣寫的！」'],
+  ['erin', '艾琳', 'R', 'mag', '魔法學院的轉學生，常唸錯咒語', '攻擊敵方前排', 'frontAoe', null, '「火焰……水果？啊唸錯了！」', 1],
+  ['tom', '湯姆', 'R', 'mag', '街頭魔術師，其實只會變撲克牌', '有機率讓敵人混亂', 'confuse', null, '「你抽的是這張牌嗎？」'],
+  ['granny', '葛蘭妮', 'R', 'mag', '用毛線針施法的鄰居奶奶', '降低敵人速度', 'slowChance', null, '「乖，奶奶織件毛衣給你穿。」'],
+  ['alicia', '艾莉西亞', 'SSR', 'sag', '教會聖女，慈悲為懷，生氣會用聖典打人', '大招「神聖之光」：全體大量補血，並復活 1 名隊友', null, 'holyLight', '「願神寬恕你……不寬恕的話我來。」'],
+  ['bard', '巴德', 'SSR', 'sag', '天才吟遊詩人，歌詞全部自己亂編', '大招「英雄讚歌」：全體攻擊和速度大幅提升', null, 'anthem', '「啦啦啦～勇者打怪真厲害～」'],
+  ['brown', '布朗', 'SR', 'sag', '藥草師，藥水難喝到隊友寧願受傷', '讓隊友持續回血', 'regenAll', null, '「良藥苦口，給我喝！」'],
+  ['dodo', '多多', 'SR', 'sag', '鼓手，節奏太強隊友會跟著跳舞', '提升全體速度', 'spdAura', null, '「咚咚咚！跟上節奏！」'],
+  ['cici', '茜茜', 'SR', 'sag', '占卜師，預言從來沒準過', '隨機給隊友一種增益', 'randomBuff', null, '「我預言……你會贏。大概。」'],
+  ['mira', '米拉', 'R', 'sag', '見習修女，心地善良', '單體補血', 'steady', null, '「請不要受傷了……」', 1],
+  ['ade', '阿德', 'R', 'sag', '見習僧侶，唸經唸到自己睡著', '補血量隨機，有時很多有時很少', 'randHeal', null, '「南無……zzz……」'],
+  ['susan', '蘇珊', 'R', 'sag', '鄰居大嬸，用雞湯幫大家補血', '補血量少，但會解除異常狀態', 'cleanseHeal', null, '「來，喝碗雞湯就好了。」'],
+].map(a => ({ id: a[0], n: a[1], r: a[2], job: a[3], desc: a[4], feat: a[5], trait: a[6], ult: a[7], line: a[8], task: !!a[9] }));
+const CMAP = {}; COMP.forEach(c => CMAP[c.id] = c);
+
+// 職業預設大招
+const JOBULT = { adv: 'advStrike', kni: 'guard', war: 'heavy', rog: 'backstab', arc: 'pierce', mag: 'aoe', sag: 'healAll' };
+const ULTN = {
+  advStrike: '冒險家之劍', guard: '堅守', heavy: '重擊', backstab: '背刺', pierce: '穿透箭', aoe: '元素爆發', healAll: '治癒之光',
+  fortress: '不動要塞', reflect: '聖盾審判', frontSmash: '怒吼戰斧', multi: '千刃斬', backAll: '影縫', execute: '斷罪',
+  arrowRain: '流星箭雨', snipe: '致命一擊', meteor: '隕石術', freezeAll: '絕對零度', holyLight: '神聖之光', anthem: '英雄讚歌',
+  bossBlast: '毀滅一擊',
+};
+
+// 區域（名字沿用屁眼王國）
+const REGIONS = [
+  { n: '蘑菇森林', L: [['果凍史萊姆', '紅帽蘑菇'], ['紅帽蘑菇', '憤怒樹墩'], ['果凍史萊姆', '憤怒樹墩'], ['紅帽蘑菇', '憤怒樹墩'], ['果凍史萊姆', '紅帽蘑菇', '憤怒樹墩']], mid: '樹墩老大', boss: '巨菇王' },
+  { n: '冰雪', L: [['雪球史萊姆', '雪原跳兔', '冰晶蟲'], ['冰原狼', '冰柱精靈', '霜甲蟲'], ['冰河企鵝', '碎冰蟹', '冰翼蝙蝠'], ['暴雪鷹', '雪怪', '冰甲騎士'], ['冰晶守衛', '冰霜巫女', '冰晶魔像']], mid: '冰河猛瑪', boss: '冰霜巨人' },
+  { n: '熔岩', L: [['熔岩史萊姆', '餘燼蝙蝠', '熔岩蠕蟲'], ['火焰小惡魔', '黑曜甲蟲', '灰燼幽魂'], ['硫磺蟾蜍', '蒸汽精靈', '熔岩蛇'], ['炎犬', '岩漿魔像', '熔岩飛魚'], ['熔岩騎士', '核心守衛', '火靈']], mid: '熔岩九頭蛇', boss: '炎魔王' },
+  { n: '海洋', L: [['河豚兵', '海馬騎士', '珊瑚守衛'], ['深海人魚', '鐵甲巨蟹', '幽靈海盜'], ['石像魚人', '遺跡幽靈', '古代守護者'], ['冰晶水母', '獨角鯨', '冰甲海獸'], ['熔岩蟹', '火焰鰻', '熱泉魔像']], mid: '古城守護神', boss: '熔岩海龍' },
+  { n: '天空', L: [['墮落天使', '雲朵精靈', '風箏鳥'], ['鷹身女妖', '星辰魔像', '天空騎士'], ['雷電精', '風暴烏鴉', '雲水母'], ['星靈', '星之守衛', '不死鳥'], ['天穹守衛', '大天使', '日輪祭司']], mid: '雷神獸', boss: '天穹泰坦' },
+  { n: '暗黑神殿', L: [['暗影騎士', '屍鬼', '骨犬'], ['掘墓人', '石像鬼', '哭泣女妖'], ['吸血鬼', '血蝠群', '死神'], ['地獄犬', '魔騎士', '魅魔'], ['暗黑祭司', '暗影獸', '暗影法師']], mid: '血月伯爵', boss: '黑龍王' },
+  { n: '虛空', L: [['虛空獵手', '虛空孢子', '裂隙行者'], ['星骸傀儡', '混沌騎士', '彗星魔'], ['混沌水母', '鏡影', '熵蟲'], ['時之守衛', '深淵魔導師', '悖論魔像'], ['虛無騎士', '虛空祭司', '湮滅者']], mid: '混沌之眼', boss: '虛空之主' },
+];
+// 依名字判斷怪物職業
+function monJob(n) {
+  if (/祭司|大天使|巫女/.test(n)) return 'sag';
+  if (/法師|魔導|精靈|電精|靈$|幽魂|幽靈|女妖|魅魔|水母|孢子|彗星魔|小惡魔|蟾蜍|史萊姆|鏡影/.test(n)) return 'mag';
+  if (/蝙蝠|鷹|鳥|烏鴉|飛魚|天使|獵手|星靈|血蝠|不死鳥|海盜/.test(n)) return 'arc';
+  if (/騎士|守衛|魔像|甲|蟹|樹墩|傀儡|守護|石像|鯨|海獸/.test(n)) return 'kni';
+  if (/狐|狼|兔|犬|蛇|鰻|蟲|影|死神|吸血鬼|行者|掘墓|屍鬼/.test(n)) return 'rog';
+  return 'war';
+}
+const isBeast = n => /狼|兔|狐|犬|蛇|鰻|蜥|蠍|蟾蜍|鱷|猛瑪|鷹|鳥|鴉|蝙蝠|獸|蟹|企鵝|鯨|蟲|豬|蝠|龍|九頭蛇/.test(n);
+
+// 守護技能
+const GSK = {
+  heal:    { n: '全體回血', cd: 25, d: '全體回復 20% 血量', how: '一開始就有' },
+  emerg:   { n: '緊急治療', cd: 15, d: '血量最低的隊友回復 50% 血量', how: '打倒巨菇王' },
+  guard:   { n: '全體防禦', cd: 30, d: '全體受到的傷害減少 40%，持續 5 秒', how: '冰雪第 5 關' },
+  warcry:  { n: '戰吼', cd: 35, d: '全體攻擊提升 30%，持續 8 秒', how: '打倒冰霜巨人' },
+  cleanse: { n: '淨化', cd: 20, d: '解除全體的異常狀態', how: '熔岩第 5 關' },
+  flash:   { n: '閃光彈', cd: 40, d: '敵方全體暈眩 2 秒，可以打斷蓄力', how: '打倒炎魔王' },
+  barrier: { n: '守護結界', cd: 35, d: '全體獲得護盾（主角最大血量的 30%）', how: '海洋第 5 關' },
+  gale:    { n: '疾風', cd: 35, d: '全體速度提升 50%，持續 6 秒', how: '打倒熔岩海龍' },
+  armbrk:  { n: '破甲詛咒', cd: 35, d: '敵方全體防禦降低 30%，持續 8 秒', how: '天空第 5 關' },
+  revive:  { n: '復活', cd: 60, d: '復活 1 名隊友（優先主角），回復 30% 血量', how: '打倒天穹泰坦' },
+  energy:  { n: '能量灌注', cd: 45, d: '全體大招能量 +50', how: '暗黑神殿第 5 關' },
+  invul:   { n: '無敵瞬間', cd: 60, d: '全體無敵 2 秒', how: '打倒黑龍王' },
+  timestop:{ n: '時間停止', cd: 90, d: '敵方全體停止行動 4 秒', how: '主角覺醒（90 等）' },
+};
+const GSK_UNLOCK = { '0-10': 'emerg', '1-5': 'guard', '1-10': 'warcry', '2-5': 'cleanse', '2-10': 'flash', '3-5': 'barrier', '3-10': 'gale', '4-5': 'armbrk', '4-10': 'revive', '5-5': 'energy', '5-10': 'invul' };
+
+// 裝備
+const SLOTS = ['wpn', 'head', 'body', 'feet', 'acc'];
+const SLOTN = { wpn: '武器', head: '頭部', body: '身體', feet: '腳部', acc: '飾品' };
+const TIERMAT = ['木製', '冰霜', '熔岩', '深海', '天穹', '暗影', '虛空'];
+const WPNN = { kni: '長劍', war: '大劍', rog: '匕首', arc: '長弓', mag: '法杖', sag: '權杖' };
+const GEARN = { head: ['頭盔', '帽子', '頭冠'], body: ['鎧甲', '皮甲', '長袍'], feet: ['長靴', '戰靴', '便鞋'], acc: ['戒指', '項鍊', '護符'] };
+const QN = ['普', '良', '稀', '傳'];
+const QFULL = ['普通', '精良', '稀有', '傳說'];
+const LEGFX = { lifesteal: '吸血：造成傷害的 10% 回復血量', counter: '反擊：被攻擊時 20% 機率反擊', shield: '開場獲得 15% 血量的護盾', crit: '爆擊率 +15%' };
+const JOBFX = { kni: '嘲諷能力提升', war: '物攻額外 +8%', rog: '更常攻擊後排', arc: '爆擊率 +10%', mag: '魔攻額外 +8%', sag: '補血量 +15%' };
+const ENHRATE = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0.5, 0.4, 0.3, 0.15, 0.05];
+const enhMul = e => { let m = 0; for (let i = 1; i <= e; i++) m += i <= 10 ? 0.05 : i <= 13 ? 0.08 : 0.12; return 1 + m; };
+// 依職業看重的數值（自動裝備評分）
+const JOBW = {
+  adv: { hp: 1, pa: 1, ma: 1, pd: 1, md: 1, spd: 1, agi: 1, hit: 1 },
+  kni: { hp: 1.5, pd: 2, md: 1.6, pa: 0.4, spd: 0.4, agi: 0.6, hit: 0.3 },
+  war: { pa: 2, hp: 1.3, pd: 0.6, md: 0.4, spd: 0.6, hit: 0.7, agi: 0.3 },
+  rog: { pa: 1.8, spd: 1.5, agi: 1.5, hp: 0.6, hit: 0.7, pd: 0.3 },
+  arc: { pa: 2, hit: 1.5, spd: 0.8, agi: 0.5, hp: 0.6, pd: 0.3 },
+  mag: { ma: 2, spd: 1.3, hp: 0.7, md: 0.6, hit: 0.5, agi: 0.4 },
+  sag: { ma: 2, md: 1.5, hp: 1, spd: 0.8, pd: 0.5, agi: 0.3 },
+};
+
+// 星星條件
+const STARC = {
+  noDeath: '沒有隊友倒下', heroAlive: '主角沒有倒下', fast45: '每一波都在 45 秒內打完', fast60: '每一波都在 60 秒內打完',
+  noGsk: '不使用守護技能', gsk1: '守護技能最多使用 1 次', max4: '最多 4 人出戰', max5: '最多 5 人出戰',
+  needWar: '隊伍裡至少 1 名戰士', needArc: '隊伍裡至少 1 名弓手', needMag: '隊伍裡至少 1 名法師', needKni: '隊伍裡至少 1 名騎士', needRog: '隊伍裡至少 1 名盜賊',
+  noSag: '不得攜帶賢者', onlyR: '夥伴只能用 R', elite: '擊倒菁英怪', half: '全隊血量保持在一半以上',
+};
+
+// 轉職任務：門檻依轉職次數提高
+const JOBQ = {
+  kni: { n: '鋼鐵之壁', d: v => `單場戰鬥中，主角承受 ${v} 點傷害`, k: 'taken', v: [600, 2500, 6000, 12000] },
+  war: { n: '一騎當千', d: v => `單場戰鬥中，主角造成 ${v} 點傷害`, k: 'dealt', v: [1500, 5000, 12000, 25000] },
+  rog: { n: '暗影一擊', d: v => `開戰 10 秒內擊倒 1 名敵方後排（累計 ${v} 次）`, k: 'backKill', v: [3, 5, 8, 12] },
+  arc: { n: '百步穿楊', d: v => `主角累計爆擊 ${v} 次`, k: 'crit', v: [30, 60, 100, 150] },
+  mag: { n: '元素風暴', d: v => `主角單次攻擊命中 3 個以上敵人（累計 ${v} 次）`, k: 'multiHit', v: [10, 20, 30, 40] },
+  sag: { n: '慈悲之手', d: v => `單場戰鬥中，主角補血 ${v} 點`, k: 'healed', v: [800, 2500, 6000, 12000] },
+};
+
+// 公會任務
+const GUILDQ = [
+  { k: 'kill', n: '討伐', d: (v, r) => `擊倒${REGIONS[r].n}的敵人 ${v} 隻`, v: 20 },
+  { k: 'elite', n: '菁英獵人', d: v => `擊倒菁英怪 ${v} 隻`, v: 3 },
+  { k: 'collect', n: '收集', d: (v, r) => `收集 ${v} 個「${COLLECT[r]}」（${REGIONS[r].n}的敵人掉落）`, v: 8 },
+  { k: 'twoArc', n: '指定隊伍', d: () => '隊伍裡有 2 名弓手，過任意一關', v: 1 },
+  { k: 'fastWave', n: '速戰', d: v => `在 45 秒內打完一波（${v} 次）`, v: 3 },
+  { k: 'noGsk', n: '苦行', d: v => `不使用守護技能，過任意關卡 ${v} 次`, v: 3 },
+  { k: 'onlyR', n: '以小搏大', d: () => '夥伴只用 R，過任意一關', v: 1 },
+  { k: 'clear', n: '日常巡邏', d: v => `過關 ${v} 次`, v: 5 },
+];
+const COLLECT = ['蘑菇孢子', '冰晶碎片', '熔岩核心', '發光海螺', '天使羽毛', '暗影殘片', '虛空結晶'];
+// 夥伴委託
+const REQ = {
+  grey: { n: '腰痛藥膏', d: '收集 5 個蘑菇孢子', k: 'item', item: 0, v: 5 },
+  david: { n: '業績不夠', d: '擊倒冰雪的敵人 10 隻', k: 'kill', r: 1, v: 10 },
+  wang: { n: '田裡又有野豬', d: '擊倒野獸類敵人 15 隻', k: 'beast', v: 15 },
+  baker: { n: '酒喝完了', d: '花掉 5,000 金幣（任何用途）', k: 'spend', v: 5000 },
+  bibi: { n: '變回人的材料', d: '收集 3 個發光海螺', k: 'item', item: 3, v: 3 },
+  sophia: { n: '鎧甲要保養', d: '強化裝備 3 次', k: 'enhance', v: 3 },
+  mike: { n: '一起健身', d: '戰鬥 10 場', k: 'battle', v: 10 },
+  mouth: { n: '毒藥實驗', d: '讓敵人中毒 20 次', k: 'poisoned', v: 20 },
+  sylvie: { n: '找眼鏡', d: '過熔岩任意關卡 3 次', k: 'clearR', r: 2, v: 3 },
+  augus: { n: '我是誰', d: '擊倒頭目 2 次', k: 'boss', v: 2 },
+};
+const STORY = {
+  grey: '葛雷年輕時是王國最強的騎士，腰痛是當年替國王擋下巨龍尾巴留下的。他從來沒跟任何人說過這件事。',
+  david: '大衛其實賣出過一張保單——賣給了一隻哥布林。那隻哥布林後來真的出了意外，大衛是第一個去理賠的人。',
+  wang: '老王的菜園裡種了一棵會說話的白菜。他上戰場，其實是為了替白菜報仇。',
+  baker: '貝克年輕時是滴酒不沾的劍術教官。他開始喝酒，是因為發現醉拳真的比較強。',
+  bibi: '嗶嗶找到了變回人的方法，但他發現當青蛙跳得比較高，所以決定再當一陣子。',
+  sophia: '蘇菲亞的鎧甲是她奶奶傳下來的。她嘴上說很貴，其實是怕弄壞奶奶的東西。',
+  mike: '麥克以前很瘦，被史萊姆追著跑了三條街。從那天起，他再也沒有停止健身。',
+  mouth: '碎嘴念的配方其實是他媽媽的燉湯食譜。他一緊張就會念出來。',
+  sylvie: '希爾薇其實有一副眼鏡，但她覺得戴眼鏡射中就不算真本事。',
+  augus: '奧古斯丁每天早上都會讀一封自己寫給自己的信，信的開頭是：「你是一個很厲害的魔導師，別慌。」',
+};
+
+// 成就
+const ACH = [
+  { id: 'col10', n: '小有人脈', d: '收集 10 位夥伴', k: 'owned', v: 10, m: 1 },
+  { id: 'col30', n: '人脈廣闊', d: '收集 30 位夥伴', k: 'owned', v: 30, m: 2 },
+  { id: 'col50', n: '人脈王', d: '收集全部 50 位夥伴', k: 'owned', v: 50, m: 3, t: '人脈王' },
+  { id: 'win100', n: '身經百戰', d: '累計勝利 100 場', k: 'wins', v: 100, m: 1, t: '身經百戰' },
+  { id: 'win1000', n: '千場老將', d: '累計勝利 1,000 場', k: 'wins', v: 1000, m: 3, t: '千場老將' },
+  { id: 'rankD', n: '嶄露頭角', d: '主角達到 D 級', k: 'rank', v: 6, m: 1 },
+  { id: 'rankB', n: '一流冒險家', d: '主角達到 B 級', k: 'rank', v: 12, m: 2 },
+  { id: 'rankS', n: '傳說冒險家', d: '主角達到 S3', k: 'rank', v: 20, m: 3, t: '傳說冒險家' },
+  { id: 'apt5', n: '用心栽培', d: '任一夥伴資質 +5', k: 'apt5', v: 1, m: 2 },
+  { id: 'enh15', n: '鐵匠的噩夢', d: '任一裝備強化到 +15', k: 'enh15', v: 1, m: 3, t: '鐵匠的噩夢' },
+  { id: 'elite100', n: '菁英剋星', d: '擊倒菁英怪 100 隻', k: 'elites', v: 100, m: 2 },
+  { id: 'rOnlyBoss', n: '平民英雄', d: '只用 R 夥伴打倒區域頭目', k: 'rOnlyBoss', v: 1, m: 2, t: '平民英雄' },
+  { id: 'mosquito', n: '蚊子叮', d: '被造成 1 點傷害 100 次', k: 'oneDmg', v: 100, m: 1, t: '蚊子叮' },
+  { id: 'barton', n: '巴頓的悲劇', d: '巴頓倒下 50 次', k: 'bartonDown', v: 50, m: 1, t: '巴頓的悲劇' },
+  { id: 'fate', n: '孽緣', d: '同一個夥伴重複抽到 10 次', k: 'dupMax', v: 10, m: 1, t: '孽緣' },
+  { id: 'air', n: '空氣殺手', d: '攻擊落空 500 次', k: 'misses', v: 500, m: 1, t: '空氣殺手' },
+  { id: 'star', n: '完美主義', d: '任一區域 30 顆星全部拿到', k: 'fullRegion', v: 1, m: 2 },
+];
+
+// 每日、每週
+const DAILY = [
+  ['login', '登入遊戲', 1], ['battle', '戰鬥 5 場', 5], ['sweep', '掃蕩 3 次', 3], ['pull', '招募 1 次', 1], ['enhance', '強化裝備 1 次', 1],
+  ['dismantle', '分解 5 件裝備', 5], ['gsk', '使用守護技能 10 次', 10], ['guild', '完成 1 個公會任務', 1],
+].map(a => ({ k: a[0], n: a[1], v: a[2] }));
+const WEEKLY = [['boss', '擊倒區域頭目 3 次', 3], ['guild', '完成 15 個公會任務', 15], ['star', '收集 10 顆新的星星', 10]].map(a => ({ k: a[0], n: a[1], v: a[2] }));
+
+// 公會商店
+const GSHOP = [
+  { id: 'gshard', n: '通用碎片', c: 60, give: { gshard: 1 } },
+  { id: 'jshard', n: '職業碎片 ×5（自選職業）', c: 80, pick: 1 },
+  { id: 'stone', n: '強化石 ×10', c: 30, give: { stone: 10 } },
+  { id: 'pot', n: '經驗藥水 ×3', c: 40, give: { pot: 3 } },
+  { id: 'medal', n: '冒險家勳章', c: 300, give: { medal: 1 } },
+];
+// 冒險這件小事 — 核心系統
+const SAVEKEY = 'adv-small-v2';
+let S = null;
+const rnd = (a, b) => a + Math.random() * (b - a);
+const ri = (a, b) => Math.floor(rnd(a, b + 1));
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const fmt = n => Math.round(n).toLocaleString('en-US');
+const gday = () => new Date(Date.now() - 4 * 3600e3);
+const today = () => { const d = gday(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); };
+const weekId = () => { const d = gday(); const t = new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7)); return t.getFullYear() + '-' + (t.getMonth() + 1) + '-' + t.getDate(); };
+
+function newState(name) {
+  return {
+    v: 1, name: name || '冒險家', title: '',
+    hero: { lv: 1, exp: 0, rank: 0, apt: 0, job: 'adv', jt: 0, awak: 0, gear: {} },
+    comps: {}, team: ['hero', null, null, null, null, null],
+    gsk: { own: ['heal'], eq: ['heal'] },
+    cur: { gold: 500, gem: 0, medal: 0, gp: 0, stone: 0, pot: 0 },
+    shard: { kni: 0, war: 0, rog: 0, arc: 0, mag: 0, sag: 0, g: 0 },
+    crys: {}, gcrys: { R: 0, SR: 0, SSR: 0 },
+    items: {}, uid: 1, qitem: [0, 0, 0, 0, 0, 0, 0],
+    prog: { clear: {}, stars: {}, boss1: {}, starRew: {} },
+    q: { nb: 0, main: {}, jobq: {}, guild: [], daily: null, weekly: null, ach: {}, req: {}, aff: {}, story: {} },
+    st: { wins: 0, elites: 0, oneDmg: 0, bartonDown: 0, misses: 0, dupMax: 0, crit: 0, backKill: 0, multiHit: 0, dup: {} },
+    first: null, set: { spd: 1 },
+  };
+}
+function save() { if (!S) return; S.ts = Date.now(); try { localStorage.setItem(SAVEKEY, JSON.stringify(S)); } catch (e) { } if (typeof cloudPush === 'function') cloudPush(); }
+function load() { try { const s = localStorage.getItem(SAVEKEY); if (s) { S = JSON.parse(s); return true; } } catch (e) { } return false; }
+
+// ---------- 角色 ----------
+const charOf = id => id === 'hero' ? S.hero : S.comps[id];
+const jobOf = id => id === 'hero' ? S.hero.job : CMAP[id].job;
+const nameOf = id => id === 'hero' ? S.name : CMAP[id].n;
+const rarOf = id => id === 'hero' ? 'SSR' : CMAP[id].r;
+function jobName(id) {
+  if (id !== 'hero') return JOBS[CMAP[id].job].n;
+  const h = S.hero; if (h.job === 'adv') return '冒險家';
+  return (h.awak ? '覺醒・' : '') + JOBTIER[h.job][Math.min(4, h.jt - 1)];
+}
+const MAXLV = 100;
+const capOf = id => id === 'hero' ? MAXLV : Math.min(MAXLV, S.hero.lv);
+const reqLvOf = r => capOfRank(r);   // 升階需要的等級
+const needExp = lv => Math.round(25 * Math.pow(lv, 1.55) + 15);
+const GROW = { hp: 0.13, pa: 0.11, ma: 0.11, pd: 0.10, md: 0.10, spd: 0.006, agi: 0.012, hit: 0.006 };
+const MAINK = { hp: 1, pa: 1, ma: 1, pd: 1, md: 1 };
+function baseStats(job, lv, rar, rank, apt, extra) {
+  const b = JOBS[job].base, o = {};
+  const rm = RAR[rar].g;
+  const rk = 1 + 0.05 * rank + 0.12 * Math.floor(rank / 3);
+  for (const k of STATK) {
+    let v = b[k] * (1 + GROW[k] * (lv - 1));
+    if (MAINK[k]) v *= rm * rk; else v *= Math.sqrt(rm) * (1 + (rk - 1) * 0.3);
+    v *= 1 + 0.05 * apt;
+    if (extra && MAINK[k]) v *= extra;
+    o[k] = v;
+  }
+  return o;
+}
+const TRAITMOD = {
+  tankSlow: { pd: 1.5, spd: 0.8 }, drunk: { pa: 1.3 }, fast: { spd: 1.25 }, dodgy: { agi: 1.6 }, chubby: { hp: 1.3 },
+  glass: { ma: 1.35, hp: 0.7 }, steady: { pa: 1.05, ma: 1.05 }, heavyShot: { pa: 1.0 },
+};
+function charStats(id) {
+  const c = charOf(id), job = jobOf(id);
+  let extra = 1;
+  if (id === 'hero') extra = 1.05 + 0.08 * c.jt + (c.awak ? 0.1 : 0) + (c.rank >= 20 ? 0.15 : 0);
+  const o = baseStats(job, c.lv, rarOf(id), c.rank, c.apt, extra);
+  const tr = id === 'hero' ? null : CMAP[id].trait;
+  if (tr && TRAITMOD[tr]) for (const k in TRAITMOD[tr]) o[k] *= TRAITMOD[tr][k];
+  if (tr === 'drunk') o.hit -= 15; if (tr === 'accurate') o.hit += 30;
+  const fx = { crit: 0, lifesteal: 0, counter: 0, shield: 0, jobfx: {} };
+  for (const s of SLOTS) {
+    const it = c.gear[s] && S.items[c.gear[s]]; if (!it) continue;
+    const st = gearStats(it); for (const k in st) o[k] += st[k];
+    if (it.fx) fx[it.fx] = (fx[it.fx] || 0) + 1;
+    if (it.job) fx.jobfx[it.job] = 1;
+  }
+  if (fx.jobfx.war && job === 'war') o.pa *= 1.08;
+  if (fx.jobfx.mag && job === 'mag') o.ma *= 1.08;
+  for (const k of STATK) o[k] = Math.round(o[k]);
+  o.fx = fx;
+  return o;
+}
+function power(id) { const s = charStats(id); return Math.round(s.hp / 4 + s.pa + s.ma + s.pd * 1.2 + s.md * 1.2 + s.spd / 2 + s.agi / 2 + s.hit / 3); }
+const teamIds = () => S.team.filter(Boolean);
+const teamPower = () => teamIds().reduce((a, id) => a + power(id), 0);
+
+function addExp(id, e) {
+  const c = charOf(id); let up = 0;
+  const lim = capOf(id);
+  if (c.lv >= lim) return 0;
+  c.exp += e;
+  while (c.lv < lim && c.exp >= needExp(c.lv)) { c.exp -= needExp(c.lv); c.lv++; up++; }
+  if (c.lv >= lim) c.exp = 0;
+  return up;
+}
+function usePotion(id) {
+  if (S.cur.pot < 1 || id === 'hero') return '主角不能使用經驗藥水';
+  const c = charOf(id); if (c.lv >= capOf(id)) return '夥伴的等級不能超過主角';
+  S.cur.pot--; addExp(id, Math.round(needExp(S.hero.lv) * 0.8)); return '';
+}
+
+// 升階
+function rankUpInfo(id) {
+  const c = charOf(id), r = c.rank;
+  if (r >= 20) return { max: 1 };
+  const need = { gold: rankGold(r), shard: RANKSHARD[r] };
+  const out = { need, ok: true, why: '' };
+  out.lv = reqLvOf(r); if (c.lv < out.lv) { out.ok = false; out.lvlow = 1; out.why = `等級要先達到 ${out.lv}`; }
+  if (id !== 'hero' && r + 1 > S.hero.rank) { out.ok = false; out.why = '夥伴的階級不能超過主角'; }
+  if (id === 'hero') {
+    if (r === 2 && S.hero.job === 'adv') { out.job = 1; if (!S.q.jobq.adv) { out.ok = false; out.why = '要先完成轉職任務「冒險家的覺悟」'; } }
+    if ([5, 8, 11, 14].includes(r)) { out.adv = 1; const tier = (r - 5) / 3; if (!S.q.jobq[S.hero.job + tier]) { out.ok = false; out.why = '要先完成轉職任務'; } }
+    if (r === 17) out.awak = 1;
+  }
+  const job = jobOf(id);
+  if (need.shard && job !== 'adv') { const have = S.shard[job] + S.shard.g; if (have < need.shard) { out.ok = false; out.why = out.why || `${JOBS[job].n}碎片不足`; } }
+  if (S.cur.gold < need.gold) { out.ok = false; out.why = out.why || '金幣不足'; }
+  return out;
+}
+function rankUp(id, pickJob) {
+  const inf = rankUpInfo(id); if (!inf.ok) return inf.why;
+  const c = charOf(id), job = jobOf(id);
+  if (inf.job) { if (!JOBKEYS.includes(pickJob)) return '請選擇職業'; S.hero.job = pickJob; S.hero.jt = 1; }
+  if (inf.adv) S.hero.jt++;
+  if (inf.awak) { S.hero.awak = 1; if (!S.gsk.own.includes('timestop')) S.gsk.own.push('timestop'); }
+  spend(inf.need.gold);
+  let n = inf.need.shard; if (n) { const use = Math.min(S.shard[job], n); S.shard[job] -= use; S.shard.g -= n - use; }
+  c.rank++;
+  if (inf.job) for (const sl of SLOTS) { const it = S.hero.gear[sl] && S.items[S.hero.gear[sl]]; if (it && !canWear('hero', it)) unequipSlot('hero', sl); }
+  if (id === 'hero') { gskSlotsFix(); qEvent('rank'); }
+  return '';
+}
+const gskSlots = () => S.hero.rank >= 9 ? 3 : S.hero.rank >= 3 ? 2 : 1;
+function gskSlotsFix() { while (S.gsk.eq.length > gskSlots()) S.gsk.eq.pop(); }
+
+// 資質
+const aptCost = a => a + 1;
+function aptInfo(id) {
+  const c = charOf(id); if (c.apt >= 5) return { max: 1 };
+  const n = aptCost(c.apt);
+  if (id === 'hero') return { n, have: S.cur.medal, ok: S.cur.medal >= n, what: '冒險家勳章' };
+  const r = CMAP[id].r, own = S.crys[id] || 0, g = S.gcrys[r];
+  return { n, have: own + g, own, g, ok: own + g >= n, what: `${nameOf(id)}的結晶（不足時用 ${r} 通用結晶補）` };
+}
+function aptUp(id) {
+  const inf = aptInfo(id); if (inf.max || !inf.ok) return '材料不足';
+  const c = charOf(id);
+  if (id === 'hero') S.cur.medal -= inf.n;
+  else { const use = Math.min(inf.own, inf.n); S.crys[id] = inf.own - use; S.gcrys[CMAP[id].r] -= inf.n - use; }
+  c.apt++; if (c.apt >= 5) achCheck(); return '';
+}
+// 結晶兌換
+function crysToG(id) { if ((S.crys[id] || 0) < 5) return '需要 5 個'; S.crys[id] -= 5; S.gcrys[CMAP[id].r]++; return ''; }
+const RUP = { R: 'SR', SR: 'SSR' }, RDN = { SR: 'R', SSR: 'SR' };
+function gUp(r) { if (!RUP[r] || S.gcrys[r] < 10) return '需要 10 個'; S.gcrys[r] -= 10; S.gcrys[RUP[r]]++; return ''; }
+function gDown(r) { if (!RDN[r] || S.gcrys[r] < 1) return '數量不足'; S.gcrys[r]--; S.gcrys[RDN[r]] += 10; return ''; }
+function ssrToMedal() { if (S.gcrys.SSR < 3) return '需要 3 個 SSR 通用結晶'; S.gcrys.SSR -= 3; S.cur.medal++; return ''; }
+function shardToG(j) { if (S.shard[j] < 5) return '需要 5 個'; S.shard[j] -= 5; S.shard.g++; return ''; }
+function spend(g) { S.cur.gold -= g; reqEvent('spend', g); }
+
+// ---------- 招募 ----------
+const POOLN = COMP.filter(c => !c.task && c.r !== 'SSR');
+const POOLP = COMP.filter(c => !c.task);
+function rollOne(premium, guarantee) {
+  let r;
+  const x = Math.random();
+  if (premium) r = x < 0.03 ? 'SSR' : x < 0.25 ? 'SR' : 'R'; else r = x < 0.05 ? 'SR' : 'R';
+  if (guarantee && r === 'R') r = 'SR';
+  return pick((premium ? POOLP : POOLN).filter(c => c.r === r)).id;
+}
+function rollTen(premium) { const a = []; for (let i = 0; i < 10; i++) a.push(rollOne(premium, false)); if (premium && !a.some(id => CMAP[id].r !== 'R')) a[9] = rollOne(true, true); return a; }
+function grant(ids) {
+  const res = [];
+  for (const id of ids) {
+    if (S.comps[id]) { S.crys[id] = (S.crys[id] || 0) + 1; S.st.dup[id] = (S.st.dup[id] || 0) + 1; S.st.dupMax = Math.max(S.st.dupMax, S.st.dup[id]); res.push({ id, dup: 1 }); }
+    else { S.comps[id] = { lv: 1, exp: 0, rank: 0, apt: 0, gear: {} }; res.push({ id, dup: 0 }); }
+  }
+  achCheck(); return res;
+}
+function pull(kind, n) {
+  if (kind === 'n') { const cost = n === 10 ? 9000 : 1000; if (S.cur.gold < cost) return { err: '金幣不足' }; spend(cost); }
+  else { const cost = n === 10 ? 900 : 100; if (S.cur.gem < cost) return { err: '寶石不足' }; S.cur.gem -= cost; }
+  const ids = n === 10 ? rollTen(kind === 'p') : [rollOne(kind === 'p')];
+  if (kind === 'n' && n === 10 && !ids.some(id => CMAP[id].r !== 'R')) { }
+  qDaily('pull', 1);
+  return { res: grant(ids) };
+}
+// 首抽：免費十連，保底 SR，最多抽 3 次挑一次
+// 首抽：免費單抽 1 次，必定 SR 以上（SSR 約 12%）
+function firstRoll() {
+  const f = S.first; if (!f || f.done) return null;
+  const r = Math.random() < 0.12 ? 'SSR' : 'SR';
+  const id = pick(POOLP.filter(c => c.r === r)).id;
+  f.done = 1; f.got = id; return grant([id]);
+}
+
+// ---------- 裝備 ----------
+const gscale = t => 1 + 0.11 * (8 + 15 * t);
+const AFF = { hp: 12, pa: 2.5, ma: 2.5, pd: 1.8, md: 1.8 };
+function affVal(k, t) { return AFF[k] ? AFF[k] * gscale(t) : k === 'spd' ? 2 + 1.2 * t : k === 'agi' ? 2 + t : 3 + 1.5 * t; }
+function makeGear(tier, opt) {
+  opt = opt || {};
+  const slot = opt.slot || pick(SLOTS);
+  let job = null;
+  if (slot === 'wpn') job = opt.job || pick(JOBKEYS); else if (Math.random() < (opt.jobRate || 0.35)) job = opt.job || pick(JOBKEYS);
+  const qr = Math.random(), qt = opt.boss ? [0.3, 0.7, 0.93] : [0.6, 0.88, 0.98];
+  const q = opt.q != null ? opt.q : qr < qt[0] ? 0 : qr < qt[1] ? 1 : qr < qt[2] ? 2 : 3;
+  const g = gscale(tier), qm = [1, 1.1, 1.2, 1.35][q] * (job ? 1.2 : 1);
+  const base = {};
+  if (slot === 'wpn') { const m = JOBS[job].atk === 'm' ? 'ma' : 'pa'; base[m] = 6 * g * qm; }
+  if (slot === 'head') { base.hp = 22 * g * qm; base.md = 2.5 * g * qm; }
+  if (slot === 'body') { base.hp = 30 * g * qm; base.pd = 3 * g * qm; }
+  if (slot === 'feet') { base.spd = (3 + 2 * tier) * qm; base.agi = (2 + 1.5 * tier) * qm; }
+  if (slot === 'acc') { base.hit = (3 + 2 * tier) * qm; const m = pick(['pa', 'ma', 'hp']); base[m] = (m === 'hp' ? 14 : 2.5) * g * qm; }
+  for (const k in base) base[k] = Math.max(1, Math.round(base[k]));
+  const aff = []; const na = [0, 1, 2, 2][q];
+  for (let i = 0; i < na; i++) { const k = pick(STATK); aff.push([k, Math.max(1, Math.round(affVal(k, tier) * rnd(0.6, 1)))]); }
+  const fx = q === 3 ? pick(Object.keys(LEGFX)) : null;
+  const nm = slot === 'wpn' ? TIERMAT[tier] + WPNN[job] : TIERMAT[tier] + pick(GEARN[slot]);
+  const it = { uid: 'g' + (S.uid++), slot, job, tier, q, base, aff, fx, enh: 0, n: (job ? JOBS[job].n + '專屬・' : '') + nm, on: null };
+  S.items[it.uid] = it; return it;
+}
+function gearStats(it) {
+  const o = {}; const m = enhMul(it.enh);
+  for (const k in it.base) o[k] = (o[k] || 0) + it.base[k] * m;
+  for (const [k, v] of it.aff) o[k] = (o[k] || 0) + v;
+  return o;
+}
+function gearLine(it) {
+  const st = gearStats(it); return Object.keys(st).map(k => `${STATN[k]} +${Math.round(st[k])}`).join('、');
+}
+function canWear(id, it) {
+  const job = jobOf(id);
+  if (it.job && job !== 'adv' && it.job !== job) return false;
+  if (it.slot === 'wpn' && job !== 'adv' && it.job !== job) return false;
+  return Math.floor(charOf(id).rank / 3) >= it.tier;
+}
+function wearWhy(id, it) {
+  const job = jobOf(id);
+  if ((it.job || it.slot === 'wpn') && job !== 'adv' && it.job !== job) return `${JOBS[it.job].n}專屬`;
+  if (Math.floor(charOf(id).rank / 3) < it.tier) return `需要 ${TIERS[it.tier]} 階`;
+  return '';
+}
+function equip(id, uid) {
+  const it = S.items[uid]; if (!it || !canWear(id, it)) return '不能穿';
+  if (it.on) unequipSlot(it.on, it.slot);
+  const c = charOf(id); if (c.gear[it.slot]) unequipSlot(id, it.slot);
+  c.gear[it.slot] = uid; it.on = id; return '';
+}
+function unequipSlot(id, slot) { const c = charOf(id), uid = c.gear[slot]; if (uid && S.items[uid]) S.items[uid].on = null; delete c.gear[slot]; }
+function unequipAll(id) { for (const s of SLOTS) unequipSlot(id, s); }
+function gearScore(id, it) {
+  const w = JOBW[jobOf(id)], st = gearStats(it); let v = 0;
+  const norm = { hp: 0.1, pa: 1, ma: 1, pd: 1.2, md: 1.2, spd: 1, agi: 0.8, hit: 0.5 };
+  for (const k in st) v += st[k] * (w[k] || 0) * norm[k];
+  if (it.fx) v *= 1.15; if (it.job && it.job === jobOf(id)) v *= 1.05;
+  return v;
+}
+function autoEquip(id) {
+  const inTeam = new Set(teamIds()); let n = 0;
+  for (const s of SLOTS) {
+    const cur = charOf(id).gear[s] && S.items[charOf(id).gear[s]];
+    let best = cur, bs = cur ? gearScore(id, cur) : 0;
+    for (const uid in S.items) {
+      const it = S.items[uid]; if (it.slot !== s || it === cur) continue;
+      if (it.on && (inTeam.has(it.on) || it.on === id)) continue;
+      if (!canWear(id, it)) continue;
+      const sc = gearScore(id, it); if (sc > bs) { best = it; bs = sc; }
+    }
+    if (best && best !== cur) { equip(id, best.uid); n++; }
+  }
+  return n;
+}
+function transferGear(from, to) {
+  let moved = 0, back = [];
+  for (const s of SLOTS) {
+    const uid = charOf(from).gear[s]; if (!uid) continue; const it = S.items[uid];
+    unequipSlot(from, s);
+    if (canWear(to, it)) { if (charOf(to).gear[s]) unequipSlot(to, s); equip(to, uid); moved++; } else back.push(it.n);
+  }
+  return { moved, back };
+}
+function enhanceInfo(it) {
+  if (it.enh >= 15) return { max: 1 };
+  return { stone: (it.enh + 1) * (it.tier + 1) * 2, gold: (it.enh + 1) * 150 * (it.tier + 1), rate: ENHRATE[it.enh] };
+}
+function enhance(uid) {
+  const it = S.items[uid], inf = enhanceInfo(it); if (inf.max) return { err: '已經 +15 了' };
+  if (S.cur.stone < inf.stone) return { err: '強化石不足' }; if (S.cur.gold < inf.gold) return { err: '金幣不足' };
+  S.cur.stone -= inf.stone; spend(inf.gold); qDaily('enhance', 1); reqEvent('enhance', 1);
+  const ok = Math.random() < inf.rate; if (ok) { it.enh++; it.spent = (it.spent || 0) + inf.stone; if (it.enh >= 15) achCheck(); }
+  return { ok };
+}
+function dismantleGain(it) { return { stone: (it.q + 1) * (it.tier + 1) + Math.floor((it.spent || 0) / 2), gold: (it.q + 1) * 50 * (it.tier + 1) }; }
+function dismantle(uids) {
+  let st = 0, g = 0, n = 0;
+  for (const uid of uids) { const it = S.items[uid]; if (!it || it.on) continue; const d = dismantleGain(it); st += d.stone; g += d.gold; delete S.items[uid]; n++; }
+  S.cur.stone += st; S.cur.gold += g; qDaily('dismantle', n); return { n, st, g };
+}
+
+// ---------- 關卡 ----------
+const stageKey = (r, s) => r + '-' + s;
+const stageLv = (r, s) => r * 15 + 1 + Math.round((s - 1) * 14 / 9);
+function isOpen(r, s) { if (r === 0 && s === 1) return true; if (s > 1) return !!S.prog.clear[stageKey(r, s - 1)]; return !!S.prog.clear[stageKey(r - 1, 10)]; }
+function hashN(str) { let h = 7; for (const ch of str) h = (h * 31 + ch.charCodeAt(0)) % 100003; return h; }
+const STARPOOL = Object.keys(STARC);
+function starConds(r, s) {
+  const h = hashN('st' + r + '-' + s); const pool = STARPOOL.slice();
+  const a = pool.splice(h % pool.length, 1)[0];
+  let b = pool[(h * 7 + 3) % pool.length];
+  return ['clear', a, b];
+}
+function stageWaves(r, s) {
+  const L = REGIONS[r].L, lv = stageLv(r, s), waves = [];
+  const nW = s === 5 || s === 10 ? 4 : s >= 6 ? 4 : 3;
+  const lay = Math.min(4, Math.floor((s - 1) / 2));
+  const mobs = L[lay];
+  for (let w = 0; w < nW; w++) {
+    const last = w === nW - 1;
+    if (last && (s === 5 || s === 10)) {
+      const boss = s === 10 ? REGIONS[r].boss : REGIONS[r].mid;
+      const nm = r === 0 && s === 5 ? 1 : ri(1, 3) + (s === 10 ? 0 : -1);
+      const minions = []; for (let i = 0; i < Math.max(0, Math.min(3, nm)); i++) minions.push({ n: pick(mobs), lv });
+      waves.push({ boss: { n: boss, lv: lv + 1, big: s === 10 ? 2 : 1 }, mobs: minions });
+    } else {
+      const cnt = Math.min(6, (r === 0 ? [1, 1, 2, 2, 3, 3, 3, 4, 4, 4][s - 1] : 3 + Math.floor(s / 3)) + Math.floor(w / 2));
+      const ms = []; for (let i = 0; i < cnt; i++) ms.push({ n: pick(mobs), lv: lv - (w === 0 ? 1 : 0) });
+      waves.push({ mobs: ms });
+    }
+  }
+  // 菁英怪：每關有機會在某一波出現 1 隻
+  const ew = ri(0, nW - 1);
+  if (Math.random() < 0.45 && !waves[ew].boss) waves[ew].mobs[0].elite = 1;
+  return waves;
+}
+const SCALE = { a: 0.009, d: 0.006 }, MRK = 0.075;
+function monStats(m, boss) {
+  const job = monJob(m.n);
+  const o = baseStats(job, m.lv, 'R', 0, 0, 1);
+  let mul = { hp: 0.9, at: 0.85, df: 0.9 };
+  if (m.elite) mul = { hp: 2.6, at: 1.3, df: 1.15 };
+  if (boss === 1) mul = { hp: 8, at: 1.35, df: 1.25 };
+  if (boss === 2) mul = { hp: 12, at: 1.55, df: 1.35 };
+  const rk = (1 + Math.floor((m.lv - 1) / 5) * MRK) * (1 + SCALE.a * (m.lv - 1)) * (m.lv <= 3 ? 0.55 : m.lv <= 6 ? 0.8 : 1);
+  const rd = (1 + Math.floor((m.lv - 1) / 5) * MRK) * (1 + SCALE.d * (m.lv - 1));
+  o.hp *= mul.hp * rk; o.pa *= mul.at * rk; o.ma *= mul.at * rk; o.pd *= mul.df * rd; o.md *= mul.df * rd;
+  for (const k of STATK) o[k] = Math.round(o[k]);
+  o.fx = { crit: 0, lifesteal: 0, counter: 0, shield: 0, jobfx: {} };
+  return { o, job };
+}
+// 過關獎勵（實際戰鬥或掃蕩）
+function shardJob() { const tj = teamIds().map(jobOf).filter(j => j !== 'adv'); return tj.length && Math.random() < 0.6 ? pick(tj) : pick(JOBKEYS); }
+function stageReward(r, s, info) {
+  const lv = stageLv(r, s), g = { exp: 0, gold: 0, stone: 0, shard: {}, gshard: 0, gem: 0, gear: [], qitem: 0, pot: 0, medal: 0 };
+  const waves = info.waves; let kills = 0;
+  for (const w of waves) {
+    for (const m of w.mobs) { kills++; const mul = m.elite ? 3 : 1; g.exp += (6 + m.lv * 2.2) * mul; g.gold += (5 + m.lv * 3) * mul; }
+    if (w.boss) { const mul = w.boss.big === 2 ? 25 : 15; g.exp += (6 + w.boss.lv * 2.2) * mul; g.gold += (5 + w.boss.lv * 3) * mul; }
+  }
+  const bonusGold = teamIds().some(id => id !== 'hero' && CMAP[id].trait === 'goldBonus') ? 1.15 : 1;
+  const bonusDrop = teamIds().some(id => id !== 'hero' && CMAP[id].trait === 'dropBonus') ? 1.25 : 1;
+  g.exp = Math.round(g.exp); g.gold = Math.round(g.gold * bonusGold);
+  g.stone = Math.round(waves.length * rnd(0.5, 1.5) * (1 + r * 0.3));
+  if (r > 0) { const n = ri(2, 4) + 2 * r; for (let i = 0; i < n; i++) { const j = shardJob(); g.shard[j] = (g.shard[j] || 0) + 1; } if (Math.random() < 0.05) g.gshard++; }
+  const eliteN = waves.reduce((a, w) => a + w.mobs.filter(m => m.elite).length, 0);
+  if (r > 0) for (let i = 0; i < eliteN * 2; i++) { const j = shardJob(); g.shard[j] = (g.shard[j] || 0) + 1; }
+  if (Math.random() < 0.55 * bonusDrop) g.gear.push(makeGear(r));
+  if (eliteN && Math.random() < 0.5) g.gear.push(makeGear(r));
+  const boss = waves.find(w => w.boss);
+  if (boss) {
+    g.gear.push(makeGear(r, { boss: 1 }));
+    const key = stageKey(r, s);
+    if (!S.prog.boss1[key] && !info.sweep) {
+      g.first = 1; g.gem += s === 10 ? 100 : 50;
+      const n = (s === 10 ? 20 : 10) * Math.max(1, r);
+      if (r > 0) for (let i = 0; i < n; i++) { const j = shardJob(); g.shard[j] = (g.shard[j] || 0) + 1; }
+      g.gshard += s === 10 ? 2 : 1; g.pot += 2;
+    } else if (r > 0) { for (let i = 0; i < 3 + r; i++) { const j = shardJob(); g.shard[j] = (g.shard[j] || 0) + 1; } }
+  }
+  if (Math.random() < 0.5) g.qitem = ri(1, 2);
+  g.kills = kills;
+  return g;
+}
+function applyReward(r, s, g) {
+  const ids = teamIds();
+  const lvUp = {};
+  for (const id of ids) { const e = id === 'hero' ? g.exp * 1.5 : g.exp; const u = addExp(id, Math.round(e)); if (u) lvUp[id] = u; }
+  S.cur.gold += g.gold; S.cur.stone += g.stone; S.cur.gem += g.gem; S.cur.pot += g.pot;
+  for (const j in g.shard) S.shard[j] += g.shard[j]; S.shard.g += g.gshard;
+  S.qitem[r] += g.qitem;
+  if (g.first) { S.prog.boss1[stageKey(r, s)] = 1; const gk = GSK_UNLOCK[stageKey(r, s)]; if (gk && !S.gsk.own.includes(gk)) { S.gsk.own.push(gk); g.newGsk = gk; } }
+  return lvUp;
+}
+// 掃蕩次數：每天 5 次（通行證 15 次），可用寶石加購 3 次
+const SWBUY = [20, 40, 60];
+function swState() { const d = today(); if (!S.sw || S.sw.d !== d) S.sw = { d, used: 0, buy: 0 }; return S.sw; }
+const swMax = () => (S.pass ? 15 : 5) + swState().buy;
+const swLeft = () => Math.max(0, swMax() - swState().used);
+function buySweep() {
+  const w = swState(); if (w.buy >= SWBUY.length) return '今天已經買滿 3 次了';
+  const c = SWBUY[w.buy]; if (S.cur.gem < c) return `寶石不足（需要 ${c}）`;
+  S.cur.gem -= c; w.buy++; return '';
+}
+function sweep(r, s) {
+  if (swLeft() < 1) return { err: '今天的掃蕩次數用完了' };
+  const st = S.prog.stars[stageKey(r, s)] || []; if (!(st[0] && st[1] && st[2])) return { err: '三星過關後才能掃蕩' };
+  swState().used++;
+  const waves = stageWaves(r, s);
+  const g = stageReward(r, s, { waves, sweep: 1 }); const lv = applyReward(r, s, g);
+  qDaily('sweep', 1); battleQuests({ r, s, win: 1, waves, kills: g.kills, beasts: countBeasts(waves), elites: waves.reduce((a, w) => a + w.mobs.filter(m => m.elite).length, 0), boss: waves.some(w => w.boss), sweep: 1, gskUsed: 0, qitem: g.qitem });
+  return { g, lv };
+}
+const countBeasts = waves => waves.reduce((a, w) => a + w.mobs.filter(m => isBeast(m.n)).length + (w.boss && isBeast(w.boss.n) ? 1 : 0), 0);
+function starTotal(r) { let n = 0; for (let s = 1; s <= 10; s++) (S.prog.stars[stageKey(r, s)] || []).forEach(x => x && n++); return n; }
+const STARREW = [{ need: 10, give: { gem: 50, pot: 2 } }, { need: 20, give: { gem: 100, gshard: 2 } }, { need: 30, give: { gem: 200, medal: 1 } }];
+function claimStarRew(r, i) {
+  const k = r + '-' + i; if (S.prog.starRew[k] || starTotal(r) < STARREW[i].need) return '';
+  S.prog.starRew[k] = 1; giveBundle(STARREW[i].give); return bundleText(STARREW[i].give);
+}
+function giveBundle(b) { for (const k in b) { if (k === 'gshard') S.shard.g += b[k]; else S.cur[k] = (S.cur[k] || 0) + b[k]; } }
+const CURN = { gold: '金幣', gem: '寶石', medal: '冒險家勳章', gp: '公會點數', stone: '強化石', pot: '經驗藥水', gshard: '通用碎片' };
+const bundleText = b => Object.keys(b).map(k => `${CURN[k]} ×${b[k]}`).join('、');
+
+// ---------- 任務 ----------
+const NEWBIE = [
+  { n: '村口的守門員', d: '完成第一場戰鬥', give: 'barton', chk: () => S.st.wins >= 1 },
+  { n: '打鐵舖的學徒', d: '過蘑菇森林第 2 關', give: 'strong', chk: () => S.prog.clear['0-2'] },
+  { n: '獵人的女兒', d: '擊倒 1 隻菁英怪（格子左上角有黑色三角形的敵人）', give: 'lily', chk: () => S.st.elites >= 1 },
+  { n: '唸錯咒語的轉學生', d: '過蘑菇森林第 4 關', give: 'erin', chk: () => S.prog.clear['0-4'] },
+  { n: '酒館開張', d: '湊滿 6 人隊伍', give: 'tavern', chk: () => teamIds().length >= 6 },
+];
+function mainQuests() {
+  const out = [];
+  for (let r = 0; r < 7; r++) {
+    const R = REGIONS[r].n;
+    out.push({ id: 'm' + r + 'a', n: `踏入${R}`, d: `過${R}第 1 關`, chk: () => S.prog.clear[stageKey(r, 1)], give: { gem: 20, gold: 500 * (r + 1) } });
+    out.push({ id: 'm' + r + 'b', n: `${R}的守門人`, d: `擊倒第 5 關的${REGIONS[r].mid}`, chk: () => S.prog.clear[stageKey(r, 5)], give: { gem: 40, pot: 2 } });
+    out.push({ id: 'm' + r + 'c', n: `${R}之王`, d: `擊倒第 10 關的${REGIONS[r].boss}`, chk: () => S.prog.clear[stageKey(r, 10)], give: { gem: 80, medal: 1 } });
+    out.push({ id: 'm' + r + 'd', n: `征服${R}`, d: `${R}收集 20 顆星`, chk: () => starTotal(r) >= 20, give: { gem: 100, gshard: 2 } });
+  }
+  return out;
+}
+const MAINQ = mainQuests();
+function curMain() { return MAINQ.filter(q => !S.q.main[q.id]).slice(0, 2); }
+// 轉職任務
+function jobQuest() {
+  const h = S.hero;
+  if (h.job === 'adv') return S.q.jobq.adv ? null : { key: 'adv', n: '冒險家的覺悟', d: '不使用守護技能，打倒蘑菇森林第 5 關的樹墩老大', v: 1, p: 0 };
+  const tier = h.jt - 1; if (tier > 3) return null;
+  const key = h.job + tier; if (S.q.jobq[key]) return null;
+  const Q = JOBQ[h.job], v = Q.v[tier];
+  return { key, n: Q.n, d: Q.d(v), v, p: S.q.jobp || 0, k: Q.k };
+}
+// 公會任務
+function newGuildQ() {
+  const maxR = highestRegion();
+  const t = pick(GUILDQ), r = ri(Math.max(0, maxR - 1), maxR);
+  return { k: t.k, r, v: t.v, p: 0, d: t.d(t.v, r), n: t.n, gp: 20 + r * 5, medal: Math.random() < 0.25 ? 1 : 0 };
+}
+function highestRegion() { let r = 0; for (let i = 0; i < 7; i++) if (isOpen(i, 1)) r = i; return r; }
+function guildFill() { let n = 0; while (S.q.guild.length < 3 && n++ < 50) { const q = newGuildQ(); if (!S.q.guild.some(x => x.k === q.k && x.r === q.r)) S.q.guild.push(q); } }
+function resetPeriodic() {
+  const d = today(), w = weekId();
+  if (!S.q.daily || S.q.daily.d !== d) S.q.daily = { d, p: {}, got: {}, all: 0 };
+  if (!S.q.weekly || S.q.weekly.d !== w) S.q.weekly = { d: w, p: {}, got: {}, all: 0 };
+  qDaily('login', 1);
+}
+function qDaily(k, n) { if (!S.q.daily) return; S.q.daily.p[k] = (S.q.daily.p[k] || 0) + n; }
+function qWeekly(k, n) { if (!S.q.weekly) return; S.q.weekly.p[k] = (S.q.weekly.p[k] || 0) + n; }
+const DAILYGIVE = { gold: 800, pot: 1 }, WEEKGIVE = { gem: 50, stone: 20 };
+function claimDaily(k, week) {
+  const Q = week ? S.q.weekly : S.q.daily, L = week ? WEEKLY : DAILY, q = L.find(x => x.k === k);
+  if (!q || Q.got[k] || (Q.p[k] || 0) < q.v) return '';
+  Q.got[k] = 1; const give = week ? WEEKGIVE : DAILYGIVE; giveBundle(give);
+  let t = bundleText(give);
+  if (!Q.all && L.every(x => Q.got[x.k])) { Q.all = 1; const b = week ? { gem: 150, gshard: 3 } : { gem: 30 }; giveBundle(b); t += '；全部完成獎勵：' + bundleText(b); }
+  return t;
+}
+// 夥伴委託
+function reqOf(id) { return REQ[id] && S.comps[id] && !(S.q.req[id] && S.q.req[id].done) ? REQ[id] : null; }
+function reqEvent(k, n, extra) {
+  for (const id in REQ) {
+    const q = REQ[id]; if (!S.comps[id]) continue; const st = S.q.req[id] || (S.q.req[id] = { p: 0, done: 0 }); if (st.done) continue;
+    if (q.k !== k) continue; if (q.r != null && extra && extra.r !== q.r) continue; if (q.item != null && extra && extra.item !== q.item) continue;
+    st.p += n;
+  }
+}
+function claimReq(id) {
+  const q = REQ[id], st = S.q.req[id]; if (!q || !st || st.done) return '';
+  let have = q.k === 'item' ? S.qitem[q.item] : st.p; if (have < q.v) return '';
+  if (q.k === 'item') S.qitem[q.item] -= q.v;
+  st.done = 1; S.cur.gp += 40; S.q.aff[id] = (S.q.aff[id] || 0) + 100; return '公會點數 ×40，好感度提升，解鎖了專屬小故事！';
+}
+// 戰鬥後的任務進度
+function battleQuests(b) {
+  if (!b.win) return;
+  const used = b.gskUsed || 0;
+  for (const q of S.q.guild) {
+    if (q.k === 'kill' && b.r === q.r) q.p += b.kills;
+    if (q.k === 'elite') q.p += b.elites;
+    if (q.k === 'twoArc' && !b.sweep && teamIds().filter(id => jobOf(id) === 'arc').length >= 2) q.p++;
+    if (q.k === 'fastWave') q.p += b.fastWaves || 0;
+    if (q.k === 'noGsk' && !b.sweep && used === 0) q.p++;
+    if (q.k === 'onlyR' && !b.sweep && teamIds().every(id => id === 'hero' || CMAP[id].r === 'R')) q.p++;
+    if (q.k === 'clear') q.p++;
+    q.p = Math.min(q.p, q.v);
+  }
+  if (b.r != null && b.qitem) { const g = S.q.guild.find(q => q.k === 'collect' && q.r === b.r); if (g) g.p = Math.min(g.v, g.p + b.qitem); }
+  reqEvent('kill', b.kills, { r: b.r }); reqEvent('beast', b.beasts || 0); reqEvent('battle', 1); reqEvent('clearR', 1, { r: b.r });
+  if (b.boss) { reqEvent('boss', 1); if (b.s === 10) qWeekly('boss', 1); }
+  qDaily('battle', 1);
+  S.st.wins++; S.st.elites += b.elites || 0;
+  achCheck();
+}
+function claimGuild(i) {
+  const q = S.q.guild[i]; if (!q || q.p < q.v) return '';
+  S.cur.gp += q.gp; S.cur.medal += q.medal; S.q.guild.splice(i, 1); guildFill(); qDaily('guild', 1); qWeekly('guild', 1);
+  return `公會點數 ×${q.gp}` + (q.medal ? '、冒險家勳章 ×1' : '');
+}
+function rerollGuild(i) { if (S.cur.gold < 300) return '金幣不足'; spend(300); S.q.guild.splice(i, 1); guildFill(); return ''; }
+function buyShop(id, job) {
+  const it = GSHOP.find(x => x.id === id); if (S.cur.gp < it.c) return '公會點數不足';
+  S.cur.gp -= it.c; if (it.pick) S.shard[job] += 5; else giveBundle(it.give); return '';
+}
+// 成就
+function achProg(a) {
+  switch (a.k) {
+    case 'owned': return Object.keys(S.comps).length;
+    case 'rank': return S.hero.rank;
+    case 'apt5': return Object.values(S.comps).some(c => c.apt >= 5) ? 1 : 0;
+    case 'enh15': return Object.values(S.items).some(i => i.enh >= 15) ? 1 : 0;
+    case 'fullRegion': return [0, 1, 2, 3, 4, 5, 6].some(r => starTotal(r) >= 30) ? 1 : 0;
+    default: return S.st[a.k] || 0;
+  }
+}
+function achCheck() { }
+function claimAch(id) {
+  const a = ACH.find(x => x.id === id); if (!a || S.q.ach[id] || achProg(a) < a.v) return '';
+  S.q.ach[id] = 1; S.cur.medal += a.m; return `冒險家勳章 ×${a.m}` + (a.t ? `，獲得稱號「${a.t}」` : '');
+}
+function newbieCheck() {
+  const q = NEWBIE[S.q.nb]; if (!q || !q.chk()) return null;
+  return q;
+}
+function claimNewbie() {
+  const q = newbieCheck(); if (!q) return null;
+  S.q.nb++;
+  if (q.give === 'tavern') { S.first = { done: 0, rolls: [] }; S.cur.gem += 100; S.cur.gold += 3000; return { tavern: 1 }; }
+  grant([q.give]);
+  autoEquip(q.give);
+  return { comp: q.give };
+}
+function claimMain(id) { const q = MAINQ.find(x => x.id === id); if (!q || S.q.main[id] || !q.chk()) return ''; S.q.main[id] = 1; giveBundle(q.give); return bundleText(q.give); }
+function qEvent() { }
+
+// 一鍵上陣：主角固定，其他 5 格挑戰力最高的；盡量照適合的排放，滿了就放另一排
+function autoTeam() {
+  const old = S.team.slice();
+  const pickN = Object.keys(S.comps).sort((a, b) => power(b) - power(a)).slice(0, 5);
+  const t = [null, null, null, null, null, null];
+  const hp = old.indexOf('hero'); t[hp >= 0 ? hp : 0] = 'hero';
+  const fr = [0, 1, 2], bk = [3, 4, 5];
+  for (const id of pickN) {
+    const want = JOBS[jobOf(id)].row === 'front' ? fr : bk, alt = want === fr ? bk : fr;
+    const p = want.find(i => !t[i]) ?? alt.find(i => !t[i]); if (p != null) t[p] = id;
+  }
+  const changed = t.filter(id => id && !old.includes(id)).length;
+  S.team = t; return { old, changed };
+}
+// 冒險這件小事 — 即時戰鬥引擎
+// 位置：0～2 前排（上到下），3～5 後排；頭目 big=1（中頭目）/2（區域頭目），pos 'bossB'（後排三格高）或 'bossA'（佔滿）
+let B = null;
+const WAVE_T = 90;
+function mkUnit(side, id, pos) {
+  let st, job, n, rar = 'R', trait = null, ult = null, beast = false, big = 0, elite = 0, line = '';
+  if (side === 0) {
+    st = charStats(id); job = jobOf(id); n = nameOf(id); rar = rarOf(id);
+    if (id !== 'hero') { const c = CMAP[id]; trait = c.trait; ult = c.ult || JOBULT[job]; line = c.line; } else ult = JOBULT[job];
+  } else {
+    const m = id; const r = monStats(m, m.big || 0); st = r.o; job = r.job; n = m.n; beast = isBeast(m.n); big = m.big || 0; elite = m.elite || 0;
+    ult = big ? 'bossBlast' : JOBULT[job];
+  }
+  const u = {
+    side, id: side === 0 ? id : null, n, job, pos, rar, trait, ult, line, beast, big, elite,
+    hp: st.hp, mhp: st.hp, st, energy: big ? 0 : rnd(0, 30), next: rnd(0.3, 1.6), alive: true,
+    buffs: [], shield: 0, dot: [], stun: 0, slow: 0, freeze: 0, confuse: 0, charge: 0, flash: 0, atkStack: 0, shots: 0,
+    rank: side === 0 ? RANKN[charOf(id).rank] : RANKN[clamp(Math.floor((st && id.lv - 1) / 5), 0, 20)],
+  };
+  if (side === 1) u.rank = RANKN[clamp(Math.floor((id.lv - 1) / 5), 0, 20)];
+  if (trait === 'startShield') u.shield = u.mhp * 0.2;
+  if (st.fx && st.fx.shield) u.shield += u.mhp * 0.15 * st.fx.shield;
+  return u;
+}
+function startBattle(r, s) {
+  const waves = stageWaves(r, s);
+  B = {
+    r, s, waves, wi: 0, t: 0, wt: 0, over: 0, win: 0, log: [], last: '', hl: {}, gcd: {}, gUsed: 0, spd: S.set.spd || 1,
+    heroes: [], foes: [], deaths: 0, heroDied: 0, waveTimes: [], minRatio: 1, eliteKilled: 0, kills: 0, beasts: 0, bossKilled: 0,
+    hero: { dealt: 0, taken: 0, healed: 0, crit: 0, backKill: 0, multiHit: 0 }, poisoned: 0, gEffects: [], pause: 0, gap: 0, fx: [],
+  };
+  S.team.forEach((id, i) => { if (id) B.heroes.push(mkUnit(0, id, i)); });
+  B.size = B.heroes.length; B.onlyR = teamIds().every(id => id === 'hero' || CMAP[id].r === 'R');
+  B.jobs = new Set(teamIds().map(jobOf));
+  for (const u of B.heroes) if (u.trait === 'spdAura') B.heroes.forEach(x => x.buffs.push({ k: 'spd', v: 0.1, t: 9999, aura: 1 }));
+  spawnWave();
+  return B;
+}
+function spawnWave() {
+  const w = B.waves[B.wi]; B.foes = []; B.wt = 0;
+  if (w.boss) {
+    const mob = w.mobs.slice(0, 3);
+    mob.forEach((m, i) => B.foes.push(mkUnit(1, m, mob.length === 1 ? 1 : mob.length === 2 ? i * 2 : i)));
+    const b = mkUnit(1, w.boss, mob.length ? 'bossB' : 'bossA'); B.foes.push(b);
+    logp(`${w.boss.n}出現了！`, 1);
+  } else {
+    const ms = w.mobs; const front = [], back = [];
+    ms.forEach(m => (JOBS[monJob(m.n)].row === 'front' ? front : back).push(m));
+    while (front.length > 3) back.push(front.pop()); while (back.length > 3) front.push(back.pop());
+    const slots = n => n === 0 ? [] : n === 1 ? [1] : n === 2 ? [0, 2] : [0, 1, 2];
+    slots(front.length).forEach((p, i) => B.foes.push(mkUnit(1, front[i], p)));
+    slots(back.length).forEach((p, i) => B.foes.push(mkUnit(1, back[i], p + 3)));
+  }
+  for (const h of B.heroes) { h.buffs = h.buffs.filter(b => b.aura); h.next = rnd(0.2, 1.2); h.charge = 0; h.stun = h.freeze = h.confuse = 0; }
+}
+const alive = a => a.filter(u => u.alive);
+const isFront = u => u.pos === 'bossA' || (typeof u.pos === 'number' && u.pos < 3);
+function frontOf(list) { return alive(list).filter(u => isFront(u)); }
+function fx(k, u, v, c) { if (B && B.fx && u) { B.fx.push({ k, u, v, c }); if (B.fx.length > 200) B.fx.splice(0, 100); } }
+function logp(t, imp) { B.log.push(t); if (B.log.length > 40) B.log.shift(); if (imp) B.last = t; }
+function bval(u, k) { let v = 0; for (const b of u.buffs) if (b.k === k) v += b.v; return v; }
+function eff(u, k) {
+  let v = u.st[k];
+  if (k === 'pa' || k === 'ma') v *= 1 + bval(u, 'atk') + Math.min(0.2, u.atkStack);
+  if (k === 'pd' || k === 'md') { v *= 1 + bval(u, 'def') - bval(u, 'defDown'); if (u.trait === 'lowHpDef') v *= 1 + 0.6 * (1 - u.hp / u.mhp); }
+  if (k === 'spd') { v *= 1 + bval(u, 'spd'); if (u.slow > 0) v *= 0.7; }
+  return Math.max(1, v);
+}
+const interval = u => clamp(2.2 * 100 / eff(u, 'spd'), 0.45, 6) * (u.trait === 'heavyShot' ? 1.9 : 1);
+
+function step(dt) {
+  if (!B || B.over || B.pause) return;
+  if (B.intro && introScript()) return;
+  B.t += dt; B.wt += dt;
+  for (const k in B.gcd) B.gcd[k] = Math.max(0, B.gcd[k] - dt);
+  if (B.gap > 0) { B.gap -= dt; if (B.gap <= 0) spawnWave(); return; }
+  const all = B.heroes.concat(B.foes);
+  for (const u of all) {
+    if (!u.alive) continue;
+    for (const b of u.buffs) b.t -= dt; u.buffs = u.buffs.filter(b => b.t > 0);
+    u.stun = Math.max(0, u.stun - dt); u.slow = Math.max(0, u.slow - dt); u.freeze = Math.max(0, u.freeze - dt); u.flash = Math.max(0, u.flash - dt);
+    for (const d of u.dot) { d.t -= dt; d.acc += d.dps * dt; if (d.acc >= 1 && (d.acc >= u.mhp * 0.02 || d.acc >= 30)) { const x = Math.floor(d.acc); d.acc -= x; fx('dot', u, hurt(u, x, null, 1)); if (!u.alive) break; } }
+    u.dot = u.dot.filter(d => d.t > 0);
+    if (u.regen && u.alive) { u.regen.t -= dt; heal(u, u.mhp * 0.01 * dt, null, 2); if (u.regen.t <= 0) u.regen = null; }
+  }
+  if (B.timeStop > 0) B.timeStop -= dt;
+  for (const u of all) {
+    if (!u.alive || B.over) continue;
+    if (u.side === 1 && B.timeStop > 0) continue;
+    if (u.stun > 0 || u.freeze > 0) continue;
+    if (u.charge > 0) { u.charge -= dt; if (u.charge <= 0) bossBlast(u); continue; }
+    u.next -= dt;
+    if (u.next <= 0) { u.next = interval(u); if (u.confuse > 0) { u.confuse = 0; logp(`${u.n}一臉困惑，忘了要做什麼。`); continue; } act(u); }
+  }
+  const hp = alive(B.heroes).reduce((a, u) => a + u.hp, 0), mhp = B.heroes.reduce((a, u) => a + u.mhp, 0);
+  B.minRatio = Math.min(B.minRatio, hp / mhp);
+  if (!alive(B.heroes).length) return end(0, '全隊倒下了……');
+  if (!alive(B.foes).length) {
+    B.waveTimes.push(B.wt);
+    if (B.wi >= B.waves.length - 1) return end(1, '過關！');
+    B.wi++; B.gap = 1; logp(`第 ${B.wi + 1} 波敵人來了！`, 1); return;
+  }
+  if (B.wt >= WAVE_T) return end(0, '時間到，撤退了。');
+}
+function end(win, msg) { B.over = 1; B.win = win; logp(msg, 1); }
+
+function pickTarget(u) {
+  const foes = u.side === 0 ? B.foes : B.heroes, al = alive(foes); if (!al.length) return null;
+  const job = u.job;
+  let pool = al;
+  if (job === 'kni' || job === 'war' || job === 'adv' || job === 'rog') {
+    const backs = al.filter(x => !isFront(x));
+    const rogBack = job === 'rog' && backs.length && Math.random() < (u.st.fx.jobfx.rog ? 0.7 : 0.5);
+    if (rogBack) pool = backs; else { const fr = frontOf(foes); if (fr.length) pool = fr; }
+  }
+  const taunts = pool.filter(x => x.trait === 'taunt' || bval(x, 'taunt') > 0 || x.job === 'kni' && x.side === 0 && x.st.fx.jobfx.kni);
+  if (taunts.length && Math.random() < 0.6) pool = taunts;
+  return pick(pool);
+}
+function act(u) {
+  fx('atk', u);
+  if (u.energy >= 100) { u.energy = 0; return ultimate(u); }
+  u.energy = Math.min(100, u.energy + (u.big ? 20 : 25));
+  if (u.job === 'sag') {
+    const al = alive(u.side === 0 ? B.heroes : B.foes); const low = al.reduce((a, x) => x.hp / x.mhp < a.hp / a.mhp ? x : a, al[0]);
+    if (low && low.hp / low.mhp < 0.85) {
+      let k = 1.2; if (u.trait === 'randHeal') k *= rnd(0.3, 1.8); if (u.trait === 'cleanseHeal') { k *= 0.6; cleanseU(low); }
+      heal(low, eff(u, 'ma') * k * (u.st.fx.jobfx.sag ? 1.15 : 1), u);
+      if (u.trait === 'regenAll') alive(u.side === 0 ? B.heroes : B.foes).forEach(x => x.regen = { t: 4 });
+      if (u.trait === 'randomBuff') randomBuff(u);
+      return;
+    }
+    if (u.trait === 'regenAll') alive(u.side === 0 ? B.heroes : B.foes).forEach(x => x.regen = { t: 4 });
+    if (u.trait === 'randomBuff') randomBuff(u);
+  }
+  const t = pickTarget(u); if (!t) return;
+  if (u.trait === 'frontAoe') { const fr = frontOf(u.side === 0 ? B.foes : B.heroes); const ts = fr.length ? fr : [t]; ts.forEach(x => attack(u, x, 0.6)); countMulti(u, ts.length); return; }
+  if (u.trait === 'randomSpell') {
+    const r = Math.random();
+    if (r < 0.33) { const ts = alive(u.side === 0 ? B.foes : B.heroes); ts.forEach(x => attack(u, x, 0.6)); countMulti(u, ts.length); logp(`${u.n}唸了一個咒語……竟然是群體法術！`); }
+    else if (r < 0.66) { attack(u, t, 1.7); }
+    else { attack(u, t, 0.9, { burn: 1 }); }
+    return;
+  }
+  if (u.trait === 'twin') { attack(u, t, 0.6); if (t.alive) attack(u, t, 0.6); return; }
+  attack(u, t, u.trait === 'heavyShot' ? 3 : 1);
+  if (u.trait === 'doubleHit' && Math.random() < 0.25 && t.alive) attack(u, t, 1);
+  if (u.trait === 'selfAtkUp') u.atkStack += 0.02;
+}
+function countMulti(u, n) { if (u.id === 'hero' && n >= 3) B.hero.multiHit++; }
+function attack(u, t, mul, o) {
+  o = o || {};
+  if (!t || !t.alive) return 0;
+  const magic = JOBS[u.job].atk === 'm';
+  const hitC = clamp(0.85 + (eff(u, 'hit') - eff(t, 'agi')) / 200, 0.3, 0.95);
+  if (!o.sure && Math.random() > hitC) {
+    if (u.side === 0) S.st.misses++;
+    if (Math.random() < 0.25) logp(pick([`${u.n}自信滿滿地一擊……打到了空氣。`, `${t.n}輕鬆閃過了${u.n}的攻擊。`, `${u.n}的攻擊落空了。`]));
+    fx('miss', t); return 0;
+  }
+  const atk = eff(u, magic ? 'ma' : 'pa');
+  let def = eff(t, magic ? 'md' : 'pd'); if (o.pierce) def *= 1 - o.pierce;
+  let d = atk * atk / (atk + def) * mul * rnd(0.92, 1.08);
+  if (u.trait === 'beastBonus' && t.beast) d *= 1.3;
+  if (u.trait === 'dotBonus' && t.dot.length) d *= 1.4;
+  if (u.trait === 'drunk') d *= 1;
+  let critC = 0.05 + (u.job === 'arc' ? 0.1 : 0) + 0.15 * (u.st.fx.crit || 0) + (u.st.fx.jobfx.arc && u.job === 'arc' ? 0.1 : 0);
+  const crit = o.crit || Math.random() < critC;
+  if (crit) { d *= 1.6; if (u.id === 'hero') { B.hero.crit++; S.st.crit++; } }
+  const dealt = hurt(t, d, u);
+  fx('hit', t, dealt, crit);
+  if (u.st.fx.lifesteal) heal(u, dealt * 0.1 * u.st.fx.lifesteal, null, 2);
+  if (t.alive) {
+    if (u.trait === 'poison' || o.poison) { addDot(t, atk * 0.15, 5, 'poison'); B.poisoned++; if (u.side === 0) reqEvent('poisoned', 1); }
+    if (u.trait === 'burn' || o.burn) addDot(t, atk * 0.2, 4, 'burn');
+    if (u.trait === 'stunChance' && Math.random() < 0.12) { t.stun = 1; logp(`${t.n}被${u.n}打暈了！`); }
+    if (u.trait === 'slowChance' && Math.random() < 0.25) t.slow = 3;
+    if (u.trait === 'confuse' && Math.random() < 0.12) { t.confuse = 1; }
+    if (u.trait === 'dispel') t.buffs = t.buffs.filter(b => b.aura || b.k === 'defDown');
+    if (t.trait === 'stunOnHit' && Math.random() < 0.15) { u.stun = 1; logp(`${t.n}：「要不要考慮一下保險？」${u.n}聽得發呆了。`); }
+    if (t.st.fx.counter && Math.random() < 0.2) attack(t, u, 0.6);
+    if (!t.big) t.energy = Math.min(100, t.energy + 8);
+  }
+  return dealt;
+}
+function addDot(t, dps, dur, k) { if (t.trait === 'immuneDot') return; const ex = t.dot.find(d => d.k === k); if (ex) { ex.t = dur; ex.dps = Math.max(ex.dps, dps); } else t.dot.push({ k, dps, t: dur, acc: 0 }); }
+function hurt(t, d, src, isDot) {
+  if (!t.alive) return 0;
+  if (t.side === 0 && B.invul > B.t) return 0;
+  if (t.side === 0) d *= 1 - bval(t, 'guard');
+  // 不動要塞：替隊友承受
+  if (t.side === 0 && !isDot) { const fort = B.heroes.find(x => x.alive && x !== t && bval(x, 'fortress') > 0); if (fort) { t = fort; d *= 0.5; } }
+  d = Math.max(1, Math.round(d));
+  if (t.side === 0 && d === 1 && !isDot) S.st.oneDmg++;
+  let rest = d;
+  if (t.shield > 0) { const a = Math.min(t.shield, rest); t.shield -= a; rest -= a; }
+  t.hp -= rest;
+  if (B.intro && t.hp < 1 && (t.side === 0 || B.phase < 4)) t.hp = 1;
+  if (src && src.side === 0 && src.id === 'hero') B.hero.dealt += d;
+  if (t.id === 'hero') B.hero.taken += d;
+  if (src && bval(t, 'reflect') > 0 && src.alive) { const rf = Math.round(d * 0.5); src.hp -= rf; if (src.hp <= 0) kill(src, t); }
+  if (t.hp <= 0) kill(t, src);
+  return d;
+}
+function kill(t, src) {
+  t.hp = 0; t.alive = false; t.charge = 0; t.dot = [];
+  if (t.side === 0) { B.deaths++; if (t.id === 'hero') { B.heroDied = 1; logp(`${t.n}倒下了！守護技能的冷卻時間加倍！`, 1); } else logp(`${t.n}倒下了。`, 1); if (t.id === 'barton') S.st.bartonDown++; }
+  else {
+    B.kills++; if (t.beast) B.beasts++; if (t.elite) B.eliteKilled++;
+    if (t.big) { B.bossKilled = 1; logp(`${t.n}被打倒了！`, 1); } else logp(`${t.n}被打倒了。`);
+    if (src && src.id === 'hero' && !isFront(t) && B.wt <= 10) { B.hero.backKill++; S.st.backKill++; }
+    // 小怪全倒，頭目站出來
+    const boss = B.foes.find(x => x.alive && x.pos === 'bossB');
+    if (boss && !B.foes.some(x => x.alive && !x.big)) { boss.pos = 'bossA'; logp(`${boss.n}：「沒用的東西，還是得靠我自己！」`, 1); }
+  }
+}
+function heal(t, v, src, quiet) {
+  if (!t.alive) return 0; v = Math.round(v); const real = Math.min(v, t.mhp - t.hp); t.hp += real;
+  if (src && src.id === 'hero') B.hero.healed += real;
+  if (quiet !== 2 && real > 0) fx('heal', t, real);
+  return real;
+}
+function cleanseU(u) { u.dot = []; u.stun = u.slow = u.freeze = u.confuse = 0; u.buffs = u.buffs.filter(b => b.k !== 'defDown'); }
+function randomBuff(u) { const al = alive(u.side === 0 ? B.heroes : B.foes); const t = pick(al); const k = pick(['atk', 'def', 'spd']); t.buffs.push({ k, v: 0.25, t: 5 }); }
+function bossBlast(u) {
+  if (!u.alive) return;
+  const ts = alive(B.heroes); logp(`${u.n}放出了「毀滅一擊」！`, 1); fx('ult', u);
+  ts.forEach(t => attack(u, t, 1.5, { sure: 1 }));
+}
+function ultimate(u) {
+  const my = u.side === 0 ? B.heroes : B.foes, op = u.side === 0 ? B.foes : B.heroes;
+  const name = ULTN[u.ult] || '大招';
+  if (u.ult === 'bossBlast') { u.charge = 2.5; logp(`${u.n}正在蓄力……（快用閃光彈或無敵瞬間！）`, 1); return; }
+  logp(`${u.n}施放了「${name}」！` + (u.line && Math.random() < 0.6 ? ' ' + u.line : ''), 1); fx('ult', u);
+  const t = pickTarget(u); if (!t && u.ult !== 'healAll' && u.ult !== 'holyLight' && u.ult !== 'anthem' && u.ult !== 'guard' && u.ult !== 'fortress' && u.ult !== 'reflect') return;
+  switch (u.ult) {
+    case 'advStrike': if (t) attack(u, t, 1.8); heal(u, u.mhp * 0.1, null, 1); break;
+    case 'guard': u.buffs.push({ k: 'def', v: 0.5, t: 5 }, { k: 'taunt', v: 1, t: 5 }); break;
+    case 'heavy': if (t) attack(u, t, 2.5); break;
+    case 'backstab': { const backs = alive(op).filter(x => !isFront(x)); attack(u, backs.length ? pick(backs) : t, 2.2); break; }
+    case 'pierce': if (t) attack(u, t, 2.2, { pierce: 0.5 }); break;
+    case 'aoe': { const ts = alive(op); ts.forEach(x => attack(u, x, 0.9)); countMulti(u, ts.length); break; }
+    case 'healAll': alive(my).forEach(x => heal(x, x.mhp * 0.25, u, 1)); break;
+    case 'fortress': u.buffs.push({ k: 'fortress', v: 1, t: 4 }, { k: 'def', v: 0.3, t: 4 }); break;
+    case 'reflect': u.buffs.push({ k: 'reflect', v: 1, t: 5 }, { k: 'taunt', v: 1, t: 5 }); break;
+    case 'frontSmash': { const fr = frontOf(op); (fr.length ? fr : alive(op)).forEach(x => { attack(u, x, 1.8); x.buffs.push({ k: 'defDown', v: 0.3, t: 6 }); }); break; }
+    case 'multi': for (let i = 0; i < 6; i++) { const x = t && t.alive ? t : pickTarget(u); if (x) attack(u, x, 0.6); } break;
+    case 'backAll': { const backs = alive(op).filter(x => !isFront(x)); (backs.length ? backs : alive(op)).forEach(x => attack(u, x, 1.6)); break; }
+    case 'execute': { const al = alive(op); const low = al.reduce((a, x) => x.hp / x.mhp < a.hp / a.mhp ? x : a, al[0]); if (low) attack(u, low, 4); break; }
+    case 'arrowRain': { const ts = alive(op); ts.forEach(x => attack(u, x, 1.3)); break; }
+    case 'snipe': if (t) attack(u, t, 3, { crit: 1, pierce: 1, sure: 1 }); break;
+    case 'meteor': { const ts = alive(op); ts.forEach(x => attack(u, x, 1.6)); break; }
+    case 'freezeAll': { alive(op).forEach(x => { attack(u, x, 0.8); if (x.alive && !x.big) x.freeze = 2.5; else if (x.alive) x.freeze = 1.2; }); break; }
+    case 'holyLight': { alive(my).forEach(x => heal(x, x.mhp * 0.4, u, 1)); const dead = my.find(x => !x.alive && x.id === 'hero') || my.find(x => !x.alive); if (dead) revive(dead, 0.3); break; }
+    case 'anthem': alive(my).forEach(x => x.buffs.push({ k: 'atk', v: 0.3, t: 6 }, { k: 'spd', v: 0.3, t: 6 })); break;
+    default: if (t) attack(u, t, 2);
+  }
+}
+function revive(u, r) { u.alive = true; u.hp = Math.round(u.mhp * r); u.next = 0.5; logp(`${u.n}復活了！`, 1); }
+
+// 守護技能
+function gskReady(k) { return !(B.gcd[k] > 0) && !B.over; }
+function useGsk(k) {
+  if (!B || B.over || !gskReady(k)) return;
+  const my = alive(B.heroes), op = alive(B.foes), hero = B.heroes.find(x => x.id === 'hero');
+  const heroDown = hero && !hero.alive;
+  switch (k) {
+    case 'heal': my.forEach(x => heal(x, x.mhp * 0.2, null, 1)); break;
+    case 'emerg': { const low = my.reduce((a, x) => x.hp / x.mhp < a.hp / a.mhp ? x : a, my[0]); if (low) heal(low, low.mhp * 0.5, null, 1); break; }
+    case 'guard': my.forEach(x => x.buffs.push({ k: 'guard', v: 0.4, t: 5 })); break;
+    case 'warcry': my.forEach(x => x.buffs.push({ k: 'atk', v: 0.3, t: 8 })); break;
+    case 'cleanse': my.forEach(cleanseU); break;
+    case 'flash': op.forEach(x => { x.stun = 2; if (x.charge > 0) { x.charge = 0; logp(`${x.n}的蓄力被打斷了！`, 1); } }); break;
+    case 'barrier': { const v = (hero ? hero.mhp : 300) * 0.3; my.forEach(x => x.shield += v); break; }
+    case 'gale': my.forEach(x => x.buffs.push({ k: 'spd', v: 0.5, t: 6 })); break;
+    case 'armbrk': op.forEach(x => x.buffs.push({ k: 'defDown', v: 0.3, t: 8 })); break;
+    case 'revive': { const dead = B.heroes.find(x => !x.alive && x.id === 'hero') || B.heroes.find(x => !x.alive); if (!dead) return; revive(dead, 0.3); break; }
+    case 'energy': my.forEach(x => x.energy = Math.min(100, x.energy + 50)); break;
+    case 'invul': B.invul = B.t + 2; break;
+    case 'timestop': B.timeStop = 4; break;
+  }
+  B.gcd[k] = GSK[k].cd * (heroDown && k !== 'revive' ? 2 : 1);
+  B.gUsed++; S.st.gskEver = 1; qDaily('gsk', 1);
+  logp(`守護技能「${GSK[k].n}」！`, 1);
+}
+
+// 戰鬥結算
+function finishBattle() {
+  const r = B.r, s = B.s, key = stageKey(r, s), res = { win: B.win };
+  if (!B.win) { save(); return res; }
+  const conds = starConds(r, s), old = S.prog.stars[key] || [0, 0, 0], got = old.slice();
+  conds.forEach((c, i) => { if (!got[i] && starMet(c)) got[i] = 1; });
+  const newStars = got.filter(Boolean).length - old.filter(Boolean).length;
+  S.prog.stars[key] = got; if (newStars > 0) qWeekly('star', newStars);
+  S.prog.clear[key] = 1;
+  const g = stageReward(r, s, { waves: B.waves });
+  res.g = g; res.lv = applyReward(r, s, g); res.newStars = newStars; res.stars = got;
+  // 轉職任務
+  const jq = jobQuest();
+  if (jq) {
+    if (jq.key === 'adv') { if (r === 0 && s === 5 && B.gUsed === 0) { S.q.jobq.adv = 1; res.jobDone = jq.n; } }
+    else {
+      const k = JOBQ[S.hero.job].k; let v = 0;
+      if (k === 'taken' || k === 'dealt' || k === 'healed') v = B.hero[k];
+      if (['taken', 'dealt', 'healed'].includes(k)) { if (v >= jq.v) { S.q.jobq[jq.key] = 1; res.jobDone = jq.n; } else S.q.jobp = Math.max(S.q.jobp || 0, v); }
+      else { S.q.jobp = (S.q.jobp || 0) + B.hero[k]; if (S.q.jobp >= jq.v) { S.q.jobq[jq.key] = 1; S.q.jobp = 0; res.jobDone = jq.n; } }
+      if (res.jobDone) S.q.jobp = 0;
+    }
+  }
+  const fast = B.waveTimes.filter(t => t <= 45).length;
+  battleQuests({ r, s, win: 1, waves: B.waves, kills: B.kills, beasts: B.beasts, elites: B.eliteKilled, boss: B.bossKilled, gskUsed: B.gUsed, fastWaves: fast, qitem: g.qitem });
+  if (B.bossKilled && s === 10 && B.onlyR) S.st.rOnlyBoss = 1;
+  save();
+  return res;
+}
+function starMet(c) {
+  const ids = teamIds();
+  switch (c) {
+    case 'clear': return B.win;
+    case 'noDeath': return B.deaths === 0;
+    case 'heroAlive': return !B.heroDied;
+    case 'fast45': return B.waveTimes.every(t => t <= 45);
+    case 'fast60': return B.waveTimes.every(t => t <= 60);
+    case 'noGsk': return B.gUsed === 0;
+    case 'gsk1': return B.gUsed <= 1;
+    case 'max4': return B.size <= 4;
+    case 'max5': return B.size <= 5;
+    case 'needWar': return B.jobs.has('war');
+    case 'needArc': return B.jobs.has('arc');
+    case 'needMag': return B.jobs.has('mag');
+    case 'needKni': return B.jobs.has('kni');
+    case 'needRog': return B.jobs.has('rog');
+    case 'noSag': return !B.jobs.has('sag');
+    case 'onlyR': return B.onlyR;
+    case 'elite': return B.eliteKilled > 0;
+    case 'half': return B.minRatio >= 0.5;
+  }
+  return false;
+}
+
+// ---------- 開場教學戰鬥 ----------
+function startIntro() {
+  B = {
+    r: 0, s: 0, intro: 1, phase: 0, waves: [{ mobs: [{ n: '果凍史萊姆', lv: 1 }, { n: '果凍史萊姆', lv: 1 }, { n: '果凍史萊姆', lv: 2 }] }], wi: 0, t: 0, wt: 0, over: 0, win: 0, log: [], last: '', gcd: {}, gUsed: 0, spd: 1,
+    heroes: [], foes: [], deaths: 0, heroDied: 0, waveTimes: [], minRatio: 1, eliteKilled: 0, kills: 0, beasts: 0, bossKilled: 0,
+    hero: { dealt: 0, taken: 0, healed: 0, crit: 0, backKill: 0, multiHit: 0 }, poisoned: 0, pause: 0, gap: 0, fx: [], size: 2, onlyR: 1, jobs: new Set(),
+  };
+  const m = mkUnit(0, 'mira', 1); m.next = 99; B.heroes.push(m);
+  spawnWave();
+  B.foes.forEach(f => { f.st.pa = Math.round(f.st.pa * 0.6); f.st.ma = Math.round(f.st.ma * 0.6); f.hp = f.mhp = f.mhp * 2; f.next = rnd(0.3, 0.9); });
+  logp('米拉：「不、不要過來！我只是來採藥草的！」', 1);
+  return B;
+}
+// 回傳 true 表示這一格時間不要再往下跑
+function introScript() {
+  const m = B.heroes.find(x => x.id === 'mira');
+  if (B.phase === 0 && B.t > 2.6) {
+    B.phase = 1;
+    const h = mkUnit(0, 'hero', 1); h.next = 0.6; B.heroes.push(h); m.pos = 4; m.next = 1.2;
+    logp('——就在這時，一個人影擋在了米拉前面！', 1); B.rebuild = 1; B.pause = 1; B.tutStep = 'intro1'; return true;
+  }
+  if (B.phase === 1 && B.t > 6) { B.phase = 2; B.pause = 1; B.tutStep = 'intro4'; return true; }
+  if (B.phase === 2 && B.t > 8) {
+    B.phase = 3; B.heroes.forEach(x => { x.hp = Math.max(1, Math.round(x.mhp * 0.35)); });
+    logp('史萊姆們一起撲了過來！', 1); B.pause = 1; B.tutStep = 'intro5'; return true;
+  }
+  return false;
+}
+// 冒險這件小事 — 雲端存檔（每個人自己的私人存檔，換裝置也能接著玩）
+const CLOUD = { db: null, uid: null, t: 0, timer: null, pending: 1 };
+function cloudDoc() { return CLOUD.db.doc('data/users/' + CLOUD.uid + '/main2'); }
+function cloudPush(now) {
+  if (!CLOUD.db || !S) return;
+  clearTimeout(CLOUD.timer);
+  const go = () => { const j = JSON.stringify(S); if (j === CLOUD.last) return; CLOUD.last = j; cloudDoc().set({ json: j, ts: S.ts || Date.now() }).catch(() => { CLOUD.last = null; }); };
+  if (now) go(); else CLOUD.timer = setTimeout(go, 8000);
+}
+function cloudWipe() { if (CLOUD.db) cloudDoc().delete().catch(() => { }); CLOUD.last = null; }
+async function cloudInit() {
+  const use = window.claude && window.claude.use;
+  if (!use) { CLOUD.pending = 0; return; }
+  const done = setTimeout(() => { CLOUD.pending = 0; }, 10000);
+  try {
+    const [u, db] = await Promise.all([use('user'), use('db')]);
+    if (!u || !db) { CLOUD.pending = 0; return; }
+    CLOUD.uid = await u.id(); CLOUD.db = db;
+    const snap = await cloudDoc().get();
+    clearTimeout(done); CLOUD.pending = 0;
+    if (!snap.exists) { if (S) cloudPush(1); return; }
+    const d = snap.data(); let o; try { o = JSON.parse(d.json); } catch (e) { return; }
+    if (!o || !o.hero) return;
+    if (!S) { S = o; try { localStorage.setItem(SAVEKEY, d.json); } catch (e) { } CLOUD.last = d.json; migrate(); resetPeriodic(); guildFill(); if ($('.title')) titleScreen(); toast('已讀取雲端存檔'); return; }
+    if (o.introDone && (o.ts || 0) > (S.ts || 0) + 5000) {
+      ask(`找到一份比較新的雲端存檔（${esc(o.name)}，主角 Lv ${o.hero.lv}）。要讀取它嗎？<br><span class="sub">目前這台裝置的進度：${esc(S.name)}，主角 Lv ${S.hero.lv}</span>`, '讀取雲端', () => { S = o; migrate(); save(); CLOUD.last = null; cloudPush(1); titleScreen(); toast('已讀取雲端存檔'); });
+    } else cloudPush(1);
+  } catch (e) { CLOUD.pending = 0; }
+}
+// 冒險這件小事 — 標題畫面、開場劇情、教學（由米拉講解）
+const TUT = { a: null };
+const hn = () => (S && S.introDone ? esc(S.name) : '勇者') + '大人';
+// 說明卡片（也用在設定的「教學回顧」）
+const TUTCARD = {
+  team: ['排隊伍', '前排適合騎士、戰士、盜賊，負責擋攻擊；後排適合弓手、法師、賢者，比較安全。到「隊伍」分頁點格子就能換人。'],
+  gear: ['裝備', '在角色畫面按「自動裝備」，會幫你挑最適合這個職業的裝備。也可以點裝備欄位自己挑。'],
+  rank: ['升階', '每 5 等就能升一次階，升階會讓主要數值變強（每階約 +5%，升到新的字母約 +17%），也能穿更高階的裝備。不升階也能繼續練等，只是會比較弱。在角色畫面或村莊的「訓練所」都能升階。F 階只要金幣，E 階以後還需要突破碎片。'],
+  job15: ['轉職', '主角 15 等時，要轉職才能升到 E 階。先完成轉職任務「冒險家的覺悟」：不使用守護技能，打倒蘑菇森林第 5 關的樹墩老大。完成後到村莊的「轉職所」選擇職業。'],
+  gsk2: ['守護技能', '戰鬥中唯一能由你決定的，就是守護技能。到「隊伍」分頁的守護技能欄位，選擇要帶進戰鬥的技能。欄位會在 E1、C1 時增加。'],
+  tavern: ['酒館', '村莊的酒館可以招募新夥伴。「普通招募」用金幣，只會出 R 和 SR；「高級招募」用寶石，才有機會出 SSR。新手有一次免費招募，必定是 SR 以上的夥伴！'],
+  dup: ['結晶與資質', '抽到已經有的夥伴，會變成他的「專屬結晶」，可以提升資質，每 +1 全數值 +5%，最高 +5。用不到的結晶，5 個可以換成 1 個同稀有度的通用結晶。'],
+  shard: ['突破碎片', 'E 級以後升階需要突破碎片。怪物會掉各職業的碎片，用不到的職業碎片，5 個可以換 1 個通用碎片，通用碎片可以當任何職業的碎片用。在「背包 › 道具」裡兌換。'],
+  enhance: ['強化與分解', '在村莊的「武器庫」點裝備就能強化，+10 以內一定成功，失敗也只會損失材料。不要的裝備可以分解成強化石和金幣，有「一鍵分解」。'],
+  sweep: ['掃蕩', '三顆星都拿到的關卡可以「掃蕩」：直接拿獎勵，不用再看戰鬥。每天可以掃蕩 5 次，也可以用寶石多買 3 次。星星可以分次拿，每個區域收集到 10、20、30 顆星還有獎勵。'],
+  guild: ['公會', '村莊的「冒險者公會」裡有各種任務。公會任務會給公會點數和冒險家勳章。公會點數可以在村莊的「商店」換碎片、強化石和經驗藥水。冒險家勳章用來提升主角的資質。'],
+  potion: ['經驗藥水', '經驗藥水可以在「訓練所」給夥伴喝，直接增加經驗值，但夥伴的等級不能超過主角。主角不能喝，主角要靠冒險變強！'],
+  req: ['夥伴委託', '有些夥伴會拜託你幫忙。在「冒險者公會 › 委託」可以看到，完成後會增加好感度，還會解鎖他們的小故事。'],
+};
+function card(key) { const c = TUTCARD[key]; return [{ text: `<b>${c[0]}</b><br>${c[1]}` }]; }
+function tutRun(key, steps, done) {
+  if (TUT.a) return false;
+  TUT.a = { key, steps, i: 0, done };
+  tutShow(0); return true;
+}
+function tutClear() { cancelAnimationFrame(TUT.raf); }
+function tutHole() {
+  const T = TUT.a, h = $('#tuthole'); if (!T || !h) return;
+  if (T.el && document.body.contains(T.el)) { const r = T.el.getBoundingClientRect(); h.style.cssText = `left:${r.left - 4}px;top:${r.top - 4}px;width:${r.width + 8}px;height:${r.height + 8}px`; }
+  else h.style.cssText = 'left:50%;top:-20px;width:0;height:0';
+  TUT.raf = requestAnimationFrame(tutHole);
+}
+function tutShow(tries) {
+  const T = TUT.a; if (!T) return;
+  tutClear();
+  const st = T.steps[T.i];
+  if (!st) return tutEnd();
+  let el = null;
+  if (st.sel) { el = document.querySelector(st.sel); if (!el || !el.getBoundingClientRect().width) { if (tries < 25) return setTimeout(() => tutShow(tries + 1), 120); T.i++; return tutShow(0); } }
+  const click = st.click && el && !el.disabled;
+  T.el = el; T.click = click;
+  if (el) el.scrollIntoView({ block: 'nearest' });
+  const ov = $('#tut'); ov.classList.add('on');
+  const r = el ? el.getBoundingClientRect() : null, top = r && r.top + r.height / 2 > innerHeight / 2;
+  const txt = typeof st.text === 'function' ? st.text() : st.text;
+  ov.innerHTML = `<div id="tuthole"${el ? '' : ' class="none"'}></div><div id="tutbox" style="${top ? 'top:calc(14px + env(safe-area-inset-top))' : 'bottom:calc(80px + env(safe-area-inset-bottom))'}"><div class="row"><b>米拉</b><span class="sub" id="tutskip" style="font-size:12px;padding:4px">跳過教學</span></div><div style="margin:4px 0 10px;line-height:1.65">${txt.replace(/\{name\}/g, hn())}</div>${click ? '<div class="sub" style="font-size:12px">點亮著的地方</div>' : '<button class="pri" id="tutnext" style="width:100%">' + (T.i === T.steps.length - 1 ? '知道了' : '下一步') + '</button>'}</div>`;
+  $('#tutskip').onclick = () => tutEnd(1);
+  if (!click) $('#tutnext').onclick = () => { T.i++; tutShow(0); };
+  tutHole();
+}
+function tutEnd(skip) {
+  const T = TUT.a; if (!T) return; TUT.a = null; tutClear(); $('#tut').classList.remove('on'); $('#tut').innerHTML = '';
+  if (S) { S.tut = S.tut || {}; if (T.key) S.tut[T.key] = 1; save(); }
+  if (T.done) T.done(skip);
+  setTimeout(tutCheck, 400);
+}
+// 教學中只能點亮著的地方
+window.addEventListener('click', e => {
+  const T = TUT.a; if (!T) return;
+  if (e.target.closest('#tutbox')) return;
+  if (T.click && T.el && T.el.contains(e.target)) { setTimeout(() => { if (TUT.a === T) { T.i++; tutShow(0); } }, 80); return; }
+  e.stopPropagation(); e.preventDefault();
+}, true);
+
+// 什麼時候出現教學
+function tutCheck() {
+  if (!S || !S.introDone || TUT.a) return;
+  if ($('#sheet').classList.contains('on') || $('#dlg').classList.contains('on') || $('#bat').classList.contains('on')) return;
+  const D = S.tut || (S.tut = {});
+  const go = (k, steps) => { if (D[k]) return false; return tutRun(k, steps); };
+  if (!D.gear && S.st.wins >= 1 && Object.values(S.items).some(it => !it.on && canWear('hero', it) && gearScore('hero', it) > (S.hero.gear[it.slot] ? gearScore('hero', S.items[S.hero.gear[it.slot]]) : 0)))
+    return go('gear', [
+      { sel: '.tabs div:nth-child(2)', click: 1, text: '{name}，剛剛撿到新裝備了！我們去換上吧。點「隊伍」。' },
+      { sel: '#app [data-cid="hero"]', click: 1, text: '點您自己。' },
+      { sel: '#autoeq', click: 1, text: '按「自動裝備」，會幫您挑最適合的裝備。' },
+      { text: '換好了！之後撿到更好的裝備，記得來按「自動裝備」。也可以點裝備欄位自己挑喔。' },
+    ]);
+  const ri = rankUpInfo('hero');
+  if (!D.rank && S.hero.rank < 2 && trainReady('hero'))
+    return go('rank', [
+      { sel: '.tabs div:nth-child(2)', click: 1, text: '{name}可以「升階」了！升階會讓您變得更強。點「隊伍」。' },
+      { sel: '#app [data-cid="hero"]', click: 1, text: '格子上出現「可升階」了，點您自己。' },
+      { sel: '#rankbtn', click: 1, text: '按「升階」！' },
+      { text: TUTCARD.rank[1] },
+    ]);
+  if (!D.job15 && S.hero.job === 'adv' && S.hero.lv >= 15) return go('job15', card('job15'));
+  if (!D.gsk2 && S.gsk.own.length >= 2 && gskSlots() >= 2 && S.gsk.eq.length < 2)
+    return go('gsk2', [
+      { sel: '.tabs div:nth-child(2)', click: 1, text: '{name}，守護技能的欄位變成 2 格了！點「隊伍」。' },
+      { sel: '#gs1', click: 1, text: '點第 2 格。' },
+      { text: '選一個想帶進戰鬥的技能，按「裝上」。' },
+    ]);
+  if (!D.tavern && S.q.nb >= NEWBIE.length) return go('tavern', card('tavern'));
+  if (!D.dup && Object.values(S.crys).some(n => n > 0)) return go('dup', card('dup'));
+  if (!D.shard && JOBKEYS.some(j => S.shard[j] > 0)) return go('shard', card('shard'));
+  if (!D.sweep && Object.values(S.prog.stars).some(a => a[0] && a[1] && a[2])) return go('sweep', card('sweep'));
+  if (!D.guild && S.cur.gp > 0) return go('guild', card('guild'));
+  if (!D.potion && S.cur.pot > 0) return go('potion', card('potion'));
+  if (!D.enhance && S.cur.stone >= 4 && Object.values(S.items).some(it => it.on)) return go('enhance', card('enhance'));
+  if (!D.req && Object.keys(REQ).some(id => S.comps[id])) return go('req', card('req'));
+}
+
+// ---------- 標題畫面與開場 ----------
+function titleScreen() {
+  $('.tabs').innerHTML = ''; $('.tabs').style.display = 'none';
+  const has = S && S.introDone;
+  $('#app').innerHTML = `<div class="title"><div class="tt">冒險這件小事</div><div class="sub">一個只有文字和格子的冒險故事</div>
+  <button class="pri" id="tgo" style="width:100%;padding:14px;font-size:16px;margin-top:40px">${has ? '繼續冒險' : '開始遊戲'}</button>
+  ${has ? `<div class="sub" style="margin-top:14px;font-size:12.5px">${esc(S.name)}・${jobName('hero')}・${RANKN[S.hero.rank]}　Lv ${S.hero.lv}</div>` : ''}</div>`;
+  $('#tgo').onclick = () => { if (CLOUD.pending && !has) { toast('讀取雲端存檔中，請稍等一下……'); return; } if (has) { $('.tabs').style.display = ''; render(); } else story(); };
+}
+const STORY_L = [
+  '這是一個冒險者多到滿街跑的世界。',
+  '公會的告示板上貼滿了委託，酒館裡坐滿了等著被招募的傭兵。',
+  '而你，只是一個剛出發的見習冒險家。',
+  '某天，在蘑菇森林的小路上——',
+  '一個背著草藥籃的少女，正被史萊姆團團包圍……',
+];
+function story() {
+  let i = 0;
+  const draw = () => {
+    $('#app').innerHTML = `<div class="story" id="st"><div class="sl">${STORY_L.slice(0, i + 1).map((t, k) => `<p class="${k === i ? 'new' : ''}">${t}</p>`).join('')}</div><div class="sub" style="font-size:12px;margin-top:24px">點一下繼續</div></div>`;
+    $('#st').onclick = () => { i++; if (i >= STORY_L.length) introBattle(); else draw(); };
+  };
+  draw();
+}
+function introBattle() {
+  S = newState('你'); S.introDone = 0;
+  S.comps.mira = { lv: 1, exp: 0, rank: 0, apt: 0, gear: {} };
+  const w = makeGear(0, { slot: 'wpn', job: 'war', q: 0 }); w.n = '新手木劍'; equip('hero', w.uid);
+  resetPeriodic(); guildFill();
+  startIntro();
+  $('#bat').classList.add('on'); document.body.style.overflow = 'hidden';
+  buildBat(); LT = performance.now(); cancelAnimationFrame(RAF); RAF = requestAnimationFrame(loop);
+}
+const INTRO_T = {
+  intro1: [
+    { sel: '#bgrid', text: '咦……？有人來救我了！' },
+    { sel: '#bgrid', text: '左邊兩排是我們，右邊是敵人。戰鬥是<b>自動</b>的，大家會自己攻擊。打中時格子會晃一下，還會跳出傷害數字。' },
+    { sel: '#bgrid [data-id="hero"]', text: '這是勇者大人！格子下面的線是<b>血量</b>，被打倒的格子會變成虛線。' },
+  ],
+  intro4: [{ sel: '#bgrid [data-id="mira"]', text: '我是<b>賢者</b>，站在後排幫大家補血。後排比較安全喔！' }],
+  intro5: [
+    { sel: '#g_heal', click: 1, text: '大家的血量好低！勇者大人，在對的時機按下<b>守護技能</b>，是您唯一能做的事。現在按「全體回血」！' },
+    { text: '好厲害！之後的戰鬥，就交給您的判斷了！' },
+  ],
+};
+function introTut() {
+  const k = B.tutStep; B.tutStep = null;
+  tutRun(null, INTRO_T[k], () => { if (B) { B.pause = 0; if (k === 'intro5') B.phase = 4; } });
+}
+function introEnd() {
+  $('#bat').classList.remove('on'); document.body.style.overflow = '';
+  $('.tabs').style.display = '';
+  $('#app').innerHTML = '';
+  sheet(`<div class="big">米拉</div><p>謝、謝謝您救了我！請問勇者大人怎麼稱呼？</p><input type="text" id="nm" maxlength="6" placeholder="輸入你的名字"><button class="pri mt" style="width:100%" id="nmok">就叫這個名字</button>`);
+  $('#nmok').onclick = () => {
+    const n = ($('#nm').value || '').trim(); if (!n) { toast('請輸入名字'); return; }
+    S.name = n; S.introDone = 1; save();
+    sheet(`<div class="big">米拉</div><p>${esc(n)}大人……請讓我跟著您去冒險！我會補血！</p><p class="sub">米拉成為你的夥伴了！（賢者・R）</p><button class="pri" style="width:100%" id="nmgo">好，一起走吧</button>`);
+    $('#nmgo').onclick = () => {
+      $('#sheet').classList.remove('on'); render();
+      tutRun('team', [
+        { sel: '.tabs div:nth-child(2)', click: 1, text: '{name}，先把我排進隊伍吧！點「隊伍」。' },
+        { sel: '#app [data-slot="4"]', click: 1, text: '點後排的空格。' },
+        { sel: '#sheet [data-cid="mira"]', click: 1, text: '選擇我！賢者適合站在後排。' },
+        { text: TUTCARD.team[1] + '<br>之後拿到新夥伴，都可以這樣安排。' },
+        { sel: '.tabs div:nth-child(1)', click: 1, text: '準備好了！回「村莊」看看吧。' },
+        { sel: '#b_gate', click: 1, text: '這裡是我們的村子，每棟建築都有不同的功能。現在從「村口」出發冒險吧！' },
+      ]);
+    };
+  };
+}
+// 冒險這件小事 — 畫面
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+let VB = null, TAB = 'village', SEG = { bat: 'adv', bag: 'gear' }, OPENR = null, QTAB = 'main';
+const H = {};   // 點擊處理
+let hid = 0;
+function on(fn) { const k = 'h' + (hid++); H[k] = fn; return `data-h="${k}"`; }
+document.addEventListener('click', e => { const el = e.target.closest('[data-h]'); if (!el) return; const f = H[el.dataset.h]; if (f) f(e, el); });
+function ask(msg, ok, fn, no, nofn) { const d = $('#dlg'); d.innerHTML = `<div class="in"><div style="margin-bottom:12px">${msg}</div><div class="btns">${no === 0 ? '' : `<button id="dno">${no || '取消'}</button>`}<button class="pri" id="dok">${ok || '確定'}</button></div></div>`; d.classList.add('on'); if ($('#dno')) $('#dno').onclick = () => { d.classList.remove('on'); if (nofn) nofn(); }; $('#dok').onclick = () => { d.classList.remove('on'); if (fn) fn(); }; }
+function info(html) { ask(html, '關閉', null, 0); }
+function toast(t, ms) { const el = $('#toast'); el.textContent = t; el.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => el.style.display = 'none', ms || 2200); }
+function sheet(html) { $('#sheet .in').innerHTML = html; $('#sheet').classList.add('on'); }
+function closeSheet() { $('#sheet').classList.remove('on'); setTimeout(tutCheck, 350); }
+$('#sheet').addEventListener('click', e => { if (e.target.id === 'sheet') closeSheet(); });
+const stars = a => [0, 1, 2].map(i => a && a[i] ? '★' : '☆').join('');
+const rk = id => RANKN[charOf(id).rank];
+const gname = it => `${it.n}<span class="tag">${TIERS[it.tier]}</span> ${QN[it.q]}${it.enh ? ' +' + it.enh : ''}`;
+const tierWhy = it => { const m = Math.max(...['hero', ...Object.keys(S.comps)].map(id => Math.floor(charOf(id).rank / 3))); return it.tier > m ? `需要 ${TIERS[it.tier]} 階` : ''; };
+const gnameF = it => `${it.n}<span class="tag">${TIERS[it.tier]} 階</span> ${QFULL[it.q]}${it.enh ? ' +' + it.enh : ''}`;
+const rankDot = id => id === 'hero' ? trainReady('hero') || jobReady() : trainReady(id);
+let TF = { open: 0, job: 'all', rar: 'all', sort: 0 };   // 隊伍頁：其他角色的收納、篩選、排序
+const SORTN = ['等級', '稀有度', '取得順序'];
+
+function render() {
+  if (!S || !S.introDone) return;
+  setTimeout(tutCheck, 350);
+  const f = { village: vVillage, team: vTeam, bat: vBattle, bag: vBag }[TAB] || vVillage;
+  $('#app').innerHTML = f();
+  const tabs = [['village', '村莊'], ['team', '隊伍'], ['bat', '戰鬥'], ['bag', '背包']];
+  $('.tabs').innerHTML = tabs.map(([k, n]) => `<div class="${TAB === k ? 'on' : ''}" ${on(() => { if (k === 'village') VB = null; TAB = k; render(); scrollTo(0, 0); })}>${n}${k === 'village' && BLD.some(b => bldDot(b[0])) ? '<i class="dot"></i>' : ''}${k === 'team' && (teamGap() || teamIds().some(rankDot)) ? '<i class="dot"></i>' : ''}</div>`).join('');
+}
+function teamGap() { return S.team.some(x => !x) && Object.keys(S.comps).some(id => !S.team.includes(id)); }
+function anyClaim() {
+  if (newbieCheck()) return true;
+  if (curMain().some(q => q.chk())) return true;
+  if (S.q.guild.some(q => q.p >= q.v)) return true;
+  if (DAILY.some(q => !S.q.daily.got[q.k] && (S.q.daily.p[q.k] || 0) >= q.v)) return true;
+  return false;
+}
+
+// ---------- 主頁 ----------
+function teamGrid() {
+  let h = '<div class="grid2"><div class="sub" style="text-align:center;font-size:11px">後排</div><div class="sub" style="text-align:center;font-size:11px">前排</div>';
+  for (let row = 0; row < 3; row++) for (const p of [row + 3, row]) {
+    const id = S.team[p];
+    if (!id) { h += `<div class="cell empty" data-slot="${p}" ${on(() => slotPick(p))}>＋</div>`; continue; }
+    const c = charOf(id), dot = rankDot(id);
+    h += `<div class="cell c2" data-slot="${p}" data-cid="${id}" ${on(() => charSheet(id))}><div class="row"><span>${esc(nameOf(id))}<span class="tag">${id === 'hero' ? '主角' : rarOf(id)}</span></span><span class="sub">${fmt(power(id))}</span></div><div class="sub" style="font-size:11.5px">${jobName(id)}・${rk(id)} Lv ${c.lv}${dot ? ' <b class="red">可升階</b>' : ''}</div>${dot ? '<i class="dot"></i>' : ''}</div>`;
+  }
+  return h + '</div>';
+}
+const BLD = [['guild', '冒險者公會', '任務'], ['tavern', '酒館', '招募夥伴'], ['train', '訓練所', '升階・資質'], ['job', '轉職所', '主角轉職'], ['smith', '武器庫', '強化・分解'], ['shop', '商店', '公會商店'], ['arena', '競技場', '施工中']];
+function jobReady() { const i = rankUpInfo('hero'); return !!((i.job || i.adv || i.awak) && i.ok); }
+function trainReady(id) { const i = rankUpInfo(id); return !!(i.ok && !i.job && !i.adv && !i.awak); }
+function bldDot(k) {
+  if (k === 'guild') return anyClaim();
+  if (k === 'tavern') return !!(S.first && !S.first.done);
+  if (k === 'train') return teamIds().some(trainReady);
+  if (k === 'job') return jobReady();
+  return false;
+}
+function goBld(k) { if (k === 'arena') { toast('競技場還在施工中，敬請期待！'); return; } if (k === 'tavern' && S.q.nb < NEWBIE.length) { toast('酒館還沒開張，先完成新手任務吧'); return; } TAB = 'village'; VB = k; render(); scrollTo(0, 0); }
+function vVillage() {
+  if (VB) return vBuilding();
+  const h = S.hero, cap = MAXLV, nx = nextStage();
+  const nb = NEWBIE[S.q.nb], m = curMain()[0], jq = jobQuest();
+  const tip = nb ? `【新手】${nb.n}${nb.chk() ? '（可以領取）' : '：' + nb.d}` : jq && h.lv >= 15 ? `【轉職】${jq.n}` : m ? `【主線】${m.n}${m.chk() ? '（可以領取）' : ''}` : '';
+  return `<div class="box">
+    <div class="row"><span class="big">${esc(S.name)}</span><span>${jobName('hero')}・${rk('hero')}　Lv ${h.lv}</span></div>
+    ${S.title ? `<div class="sub" style="font-size:12px">「${esc(S.title)}」</div>` : ''}
+    <div class="bar"><i style="width:${h.lv >= cap ? 100 : h.exp / needExp(h.lv) * 100}%"></i></div>
+    ${rankDot('hero') ? `<div class="red" style="font-size:12px;margin-top:4px">可以升階了！去${jobReady() ? '轉職所' : '訓練所'}看看吧。</div>` : ''}
+    <div class="row sub mt" style="font-size:12.5px"><span>金幣 ${fmt(S.cur.gold)}</span><span>寶石 ${fmt(S.cur.gem)}</span><span>勳章 ${S.cur.medal}</span><span ${on(settingsSheet)} style="padding:0 4px">⚙︎</span></div>
+  </div>
+  <div class="sub" style="text-align:center;margin:14px 0 8px">── 新手村 ──</div>
+  <div class="vil">${BLD.map(([k, n, d]) => `<div class="bld${k === 'arena' ? ' off' : ''}" id="b_${k}" ${on(() => goBld(k))}><div class="bn">${n}</div><div class="bd">${d}</div>${bldDot(k) ? '<i class="dot"></i>' : ''}</div>`).join('')}</div>
+  ${tip ? `<div class="sub mt2" style="font-size:12.5px;text-align:center" ${on(() => goBld('guild'))}>${tip} ›</div>` : ''}
+  <div style="height:76px"></div>
+  <div class="gatefix"><button class="pri gate" id="b_gate" ${on(() => stageSheet(nx[0], nx[1]))}><span class="b" style="font-size:15px">出發冒險</span><span style="font-size:12.5px;opacity:.85">・${REGIONS[nx[0]].n} 第 ${nx[1]} 關</span></button></div>`;
+}
+function vBuilding() {
+  const b = BLD.find(x => x[0] === VB);
+  const body = { guild: questBody, tavern: vTavern, train: trainBody, job: jobBody, smith: smithBody, shop: shopBody }[VB];
+  return `<div class="row" style="margin-bottom:10px"><span ${on(() => { VB = null; render(); })} style="padding:6px 0">← 村莊</span><span class="big">${b[1]}</span><span style="width:40px"></span></div>${NPC[VB] ? `<div class="sub" style="font-size:12.5px;margin-bottom:10px">${NPC[VB]}</div>` : ''}${body()}`;
+}
+const NPC = {
+  guild: '櫃檯小姐：「歡迎光臨冒險者公會！今天也有很多委託喔。」',
+  tavern: '酒館老闆：「想找夥伴？坐吧，這裡的人只要給錢什麼都肯幹。」',
+  train: '教官：「想變強？流汗吧！還有……帶錢來。」',
+  job: '轉職導師：「每個冒險家都會走到岔路口。選好你的路。」',
+  smith: '鐵匠：「強化失敗？那是你的運氣問題，不是我的手藝問題。」',
+  shop: '商人：「公會點數這邊換！童叟無欺……大概。」',
+};
+function nextStage() {
+  for (let r = 0; r < 7; r++) for (let s = 1; s <= 10; s++) if (!S.prog.clear[stageKey(r, s)]) return isOpen(r, s) ? [r, s] : [r, s];
+  return [6, 10];
+}
+function doNewbie() {
+  const r = claimNewbie(); if (!r) return;
+  save(); render();
+  if (r.tavern) { sheet(`<div class="big">酒館開張了！</div><p>酒館老闆送你一次<b>免費招募</b>，必定是 SR 以上的夥伴！另外送你 100 寶石和 3,000 金幣。</p><button class="pri" style="width:100%" ${on(() => { closeSheet(); goBld('tavern'); })}>去酒館</button>`); return; }
+  const c = CMAP[r.comp];
+  sheet(`<div class="big">${c.n} 成為你的夥伴了！</div><p class="sub">${JOBS[c.job].n}（${JOBS[c.job].row === 'front' ? '適合前排' : '適合後排'}）・${c.r}　${c.desc}</p><p>${c.line}</p><p class="sub" style="font-size:12.5px">到「隊伍」分頁把${c.n}排進隊伍吧。</p><button class="pri" style="width:100%" ${on(() => { closeSheet(); TAB = 'team'; render(); })}>去排隊伍</button>`);
+}
+function settingsSheet() {
+  sheet(`<div class="big">設定</div>
+  <h3>備份</h3><p class="sub" style="font-size:12px">把下面的文字複製起來存好，換手機時貼回來就能還原。</p>
+  <textarea id="bk" style="width:100%;height:70px;font-size:10px" readonly>${btoa(unescape(encodeURIComponent(JSON.stringify(S))))}</textarea>
+  <div class="btns mt"><button ${on(() => { const t = $('#bk'); t.select(); try { navigator.clipboard.writeText(t.value); toast('已複製'); } catch (e) { document.execCommand('copy'); toast('已複製'); } })}>複製備份</button>
+  </div><h3>還原備份</h3><textarea id="rs" style="width:100%;height:60px;font-size:12px" placeholder="把備份文字貼在這裡"></textarea><button class="mt" style="width:100%" ${on(() => { const v = $('#rs').value; if (!v.trim()) { toast('請先貼上備份文字'); return; } let o; try { o = JSON.parse(decodeURIComponent(escape(atob(v.trim())))); if (!o.hero) throw 0; } catch (e) { toast('備份文字不正確'); return; } ask('還原後，目前的進度會被備份取代，確定嗎？', '還原', () => { S = o; save(); closeSheet(); render(); toast('已還原'); }); })}>還原備份</button>
+  <h3>教學回顧</h3><div class="btns">${Object.keys(TUTCARD).map(k => `<button class="sm" style="flex:none" ${on(() => info(`<b>${TUTCARD[k][0]}</b><br>${TUTCARD[k][1]}`))}>${TUTCARD[k][0]}</button>`).join('')}</div>
+  <h3>重新開始</h3><button style="width:100%" class="red" ${on(() => ask('確定要刪除所有進度，重新開始嗎？這個動作不能復原。', '刪除', () => { try { localStorage.removeItem(SAVEKEY); } catch (e) { } cloudWipe(); S = null; $('#sheet').classList.remove('on'); boot(); }))}>刪除進度</button>`);
+}
+
+// ---------- 任務 ----------
+function qReady(tab) {
+  if (tab === 'main') return (newbieCheck() ? 1 : 0) + MAINQ.filter(q => !S.q.main[q.id] && q.chk()).length;
+  if (tab === 'guild') return S.q.nb < NEWBIE.length ? 0 : S.q.guild.filter(g => g.p >= g.v).length;
+  if (tab === 'daily' || tab === 'weekly') { const W = tab === 'weekly', Q = W ? S.q.weekly : S.q.daily; return (W ? WEEKLY : DAILY).filter(q => !Q.got[q.k] && (Q.p[q.k] || 0) >= q.v).length; }
+  if (tab === 'req') return Object.keys(REQ).filter(id => { if (!S.comps[id]) return false; const q = REQ[id], st = S.q.req[id] || { p: 0 }; return !st.done && (q.k === 'item' ? S.qitem[q.item] : st.p) >= q.v; }).length;
+  if (tab === 'ach') return ACH.filter(a => !S.q.ach[a.id] && achProg(a) >= a.v).length;
+  return 0;
+}
+function claimAll(tab) {
+  const b = { cur: { ...S.cur }, shard: S.shard.g, comps: Object.keys(S.comps) }, extra = [];
+  let n = 0;
+  if (tab === 'main') {
+    for (let g = 0; g < 10 && newbieCheck(); g++) { const r = claimNewbie(); n++; if (r && r.tavern) extra.push('酒館開張了！送你一次免費招募'); }
+    MAINQ.forEach(q => { if (claimMain(q.id)) n++; });
+  }
+  if (tab === 'guild') for (let g = 0; g < 30; g++) { const i = S.q.guild.findIndex(x => x.p >= x.v); if (i < 0) break; claimGuild(i); n++; }
+  if (tab === 'daily' || tab === 'weekly') (tab === 'weekly' ? WEEKLY : DAILY).forEach(q => { if (claimDaily(q.k, tab === 'weekly')) n++; });
+  if (tab === 'req') Object.keys(REQ).forEach(id => { if (S.comps[id] && claimReq(id)) { n++; extra.push(`解鎖了${CMAP[id].n}的小故事`); } });
+  if (tab === 'ach') ACH.forEach(a => { const t = claimAch(a.id); if (t) { n++; if (a.t) extra.push(`獲得稱號「${a.t}」`); } });
+  save(); render();
+  if (!n) { toast('沒有可以領的'); return; }
+  const got = Object.keys(S.cur).filter(k => S.cur[k] > (b.cur[k] || 0)).map(k => `${CURN[k]} ×${fmt(S.cur[k] - (b.cur[k] || 0))}`);
+  if (S.shard.g > b.shard) got.push(`通用碎片 ×${S.shard.g - b.shard}`);
+  const nc = Object.keys(S.comps).filter(id => !b.comps.includes(id));
+  sheet(`<div class="big">領取了 ${n} 項</div><div class="mt">${got.join('、') || '—'}</div>${nc.length ? `<div class="mt b">新夥伴：${nc.map(id => CMAP[id].n).join('、')}</div><div class="sub" style="font-size:12.5px">到「隊伍」分頁把他們排進隊伍吧。</div>` : ''}${extra.length ? `<div class="mt">${extra.join('<br>')}</div>` : ''}<button class="pri mt" style="width:100%" ${on(closeSheet)}>好</button>`);
+}
+function questBody() {
+  const tabs = [['main', '主線'], ['guild', '公會'], ['daily', '每日'], ['weekly', '每週'], ['req', '委託'], ['ach', '成就']];
+  let b = '';
+  if (QTAB === 'main') {
+    const nb = NEWBIE[S.q.nb]; if (nb) b += `<div class="row"><span>【新手】${nb.n}<br><span class="sub">${nb.d}</span></span>${nb.chk() ? `<button class="sm pri" ${on(doNewbie)}>領取</button>` : ''}</div>`;
+    const jq = jobQuest(); if (jq) b += `<div><span>【轉職】${jq.n}<br><span class="sub">${jq.d}</span></span></div>`;
+    MAINQ.filter(q => !S.q.main[q.id]).slice(0, 6).forEach(m => { const ok = m.chk(); b += `<div class="row"><span>${m.n}<br><span class="sub">${m.d}　獎勵：${bundleText(m.give)}</span></span>${ok ? `<button class="sm pri" ${on(() => { toast('獲得 ' + claimMain(m.id)); save(); render(); })}>領取</button>` : ''}</div>`; });
+  }
+  if (QTAB === 'guild') {
+    if (S.q.nb < NEWBIE.length) b = '<div class="sub">完成新手任務後開放</div>';
+    else S.q.guild.forEach((g, i) => { const ok = g.p >= g.v; b += `<div class="row"><span>${g.n}<br><span class="sub">${g.d}　公會點數 ${g.gp}${g.medal ? '＋勳章' : ''}</span></span>${ok ? `<button class="sm pri" ${on(() => { toast('獲得 ' + claimGuild(i)); save(); render(); })}>領取</button>` : `<span><span class="sub">${g.p}/${g.v}</span><br><button class="sm" ${on(() => { const e = rerollGuild(i); if (e) toast(e); save(); render(); })}>換一個</button></span>`}</div>`; });
+    b += `<p class="sub" style="font-size:12px">換一個任務要 300 金幣。公會點數可以在村莊的「商店」換東西。</p>`;
+  }
+  if (QTAB === 'daily' || QTAB === 'weekly') {
+    const W = QTAB === 'weekly', Q = W ? S.q.weekly : S.q.daily, L = W ? WEEKLY : DAILY;
+    L.forEach(q => { const p = Math.min(q.v, Q.p[q.k] || 0), got = Q.got[q.k]; b += `<div class="row"><span>${q.n}</span>${got ? '<span class="sub">已領</span>' : p >= q.v ? `<button class="sm pri" ${on(() => { toast('獲得 ' + claimDaily(q.k, W)); save(); render(); })}>領取</button>` : `<span class="sub">${p}/${q.v}</span>`}</div>`; });
+    b += `<p class="sub" style="font-size:12px">每項獎勵：${bundleText(W ? WEEKGIVE : DAILYGIVE)}；全部完成另外送${W ? '寶石 150、通用碎片 3' : '寶石 30'}。</p>`;
+  }
+  if (QTAB === 'req') {
+    const ids = Object.keys(REQ).filter(id => S.comps[id]);
+    if (!ids.length) b = '<div class="sub">招募到特定夥伴後，他們會來拜託你幫忙。</div>';
+    ids.forEach(id => {
+      const q = REQ[id], st = S.q.req[id] || { p: 0 }; const have = q.k === 'item' ? S.qitem[q.item] : st.p;
+      b += `<div class="row"><span>${CMAP[id].n}：「${q.n}」<br><span class="sub">${q.d}</span></span>${st.done ? '<span class="sub">完成</span>' : have >= q.v ? `<button class="sm pri" ${on(() => { toast(claimReq(id)); save(); render(); })}>完成</button>` : `<span class="sub">${Math.min(have, q.v)}/${q.v}</span>`}</div>`;
+      if (st.done) b += `<div class="sub" style="font-size:12.5px">📖 ${STORY[id]}</div>`;
+    });
+  }
+  if (QTAB === 'ach') {
+    const titles = ACH.filter(a => S.q.ach[a.id] && a.t).map(a => a.t);
+    if (titles.length) b += `<div><span class="sub">稱號：</span>${['', ...titles].map(t => `<button class="sm" style="margin:2px;${S.title === t ? 'background:var(--fg);color:var(--inv)' : ''}" ${on(() => { S.title = t; save(); render(); })}>${t || '不顯示'}</button>`).join('')}</div>`;
+    ACH.forEach(a => { const p = achProg(a), got = S.q.ach[a.id]; b += `<div class="row"><span>${a.n}${a.t ? `<span class="tag">稱號</span>` : ''}<br><span class="sub">${a.d}　勳章 ${a.m}</span></span>${got ? '<span class="sub">已領</span>' : p >= a.v ? `<button class="sm pri" ${on(() => { toast('獲得 ' + claimAch(a.id)); save(); render(); })}>領取</button>` : `<span class="sub">${Math.min(p, a.v)}/${a.v}</span>`}</div>`; });
+  }
+  const nr = qReady(QTAB);
+  return `<div class="seg" style="font-size:12.5px">${tabs.map(([k, n]) => `<div class="${QTAB === k ? 'on' : ''}" ${on(() => { QTAB = k; render(); })}>${n}</div>`).join('')}</div>${nr ? `<button class="pri" id="claimall" style="width:100%;margin-bottom:8px" ${on(() => claimAll(QTAB))}>一鍵領取（${nr}）</button>` : ''}<div class="box list" style="padding:2px 8px">${b || '<div class="sub">沒有</div>'}</div>`;
+}
+
+// ---------- 隊伍 ----------
+function vTeam() {
+  const all = Object.keys(S.comps).filter(id => !S.team.includes(id));
+  let ids = all.filter(id => (TF.job === 'all' || CMAP[id].job === TF.job) && (TF.rar === 'all' || CMAP[id].r === TF.rar));
+  const order = Object.keys(S.comps);
+  ids.sort(TF.sort === 0 ? (a, b) => S.comps[b].lv - S.comps[a].lv || power(b) - power(a) : TF.sort === 1 ? (a, b) => RORD[CMAP[a].r] - RORD[CMAP[b].r] || power(b) - power(a) : (a, b) => order.indexOf(a) - order.indexOf(b));
+  const eq = S.gsk.eq, n = gskSlots();
+  let g = '';
+  for (let i = 0; i < 3; i++) g += i < n ? `<button class="sm" id="gs${i}" ${on(() => gskPick(i))}>${eq[i] ? GSK[eq[i]].n : '＋ 空'}</button>` : `<button class="sm" disabled>${i === 1 ? 'E1 開放' : 'C1 開放'}</button>`;
+  const chip = (cur, v, t, fn) => `<button class="sm${cur === v ? ' pri' : ''}" style="flex:none" ${on(fn)}>${t}</button>`;
+  let o = `<div class="row"><h3 style="margin:0">出戰隊伍</h3><span class="sub">戰力 ${fmt(teamPower())}</span></div>
+  <div style="margin-top:6px">${teamGrid()}</div>
+  <div class="btns mt"><button id="autoteam" ${on(doAutoTeam)}>一鍵上陣</button></div>
+  <h3>守護技能</h3><div class="gsk" style="margin-top:0">${g}</div>
+  <h3 ${on(() => { TF.open = TF.open ? 0 : 1; render(); })} style="cursor:pointer">其他角色（${all.length}）<span class="sub" style="font-weight:400"> ${TF.open ? '▾ 收起' : '▸ 展開'}</span></h3>`;
+  if (!TF.open) return o;
+  o += `<div class="chips">${chip(TF.job, 'all', '全部', () => { TF.job = 'all'; render(); })}${JOBKEYS.map(j => chip(TF.job, j, JOBS[j].n, () => { TF.job = j; render(); })).join('')}</div>
+  <div class="chips">${['all', 'SSR', 'SR', 'R'].map(r => chip(TF.rar, r, r === 'all' ? '全部' : r, () => { TF.rar = r; render(); })).join('')}<button class="sm" style="flex:none;margin-left:auto" ${on(() => { TF.sort = (TF.sort + 1) % 3; render(); })}>排序：${SORTN[TF.sort]}</button></div>
+  <div class="box list" style="padding:2px 8px">${ids.map(id => `<div class="row" data-cid="${id}" ${on(() => charSheet(id))}><span>${esc(nameOf(id))}<span class="tag">${rarOf(id)}</span>${rankDot(id) ? '<span class="tag red">可升階</span>' : ''}<br><span class="sub" style="font-size:12px">${jobName(id)}・${rk(id)}　Lv ${charOf(id).lv}${charOf(id).apt ? '　資質+' + charOf(id).apt : ''}</span></span><span class="sub">${fmt(power(id))} ›</span></div>`).join('') || `<div class="sub">${all.length ? '沒有符合條件的角色' : '所有角色都在隊伍裡了'}</div>`}</div>`;
+  return o;
+}
+function doAutoTeam() {
+  const r = autoTeam(); save(); render();
+  if (!r.changed && r.old.join() === S.team.join()) { toast('目前已經是戰力最高的陣容了'); return; }
+  ask(`已更換 ${r.changed} 人，換成戰力最高的陣容。`, '好', null, '復原', () => { S.team = r.old; save(); render(); toast('已復原'); });
+}
+function gskPick(i) {
+  const cur = S.gsk.eq[i];
+  sheet(`<div class="big">選擇守護技能</div><div class="list mt">${Object.keys(GSK).map(k => {
+    const own = S.gsk.own.includes(k), used = S.gsk.eq.includes(k);
+    return `<div class="row"><span>${GSK[k].n}<span class="sub">（冷卻 ${GSK[k].cd} 秒）</span><br><span class="sub" style="font-size:12px">${GSK[k].d}${own ? '' : '　取得：' + GSK[k].how}</span></span>${own ? (used ? (k === cur ? `<button class="sm" ${on(() => { S.gsk.eq.splice(i, 1); save(); closeSheet(); render(); })}>卸下</button>` : '<span class="sub">已裝</span>') : `<button class="sm pri" ${on(() => { S.gsk.eq[i] = k; S.gsk.eq = S.gsk.eq.filter(Boolean); save(); closeSheet(); render(); })}>裝上</button>`) : '<span class="sub">未取得</span>'}</div>`;
+  }).join('')}</div>`);
+}
+function slotPick(p) {
+  const cur = S.team[p], others = Object.keys(S.comps).filter(id => !S.team.includes(id)).sort((a, b) => power(b) - power(a));
+  const rowN = p < 3 ? '前排' : '後排';
+  let h = `<div class="big">${rowN}第 ${p % 3 + 1} 格</div>`;
+  if (cur) h += `<p>目前：${esc(nameOf(cur))}</p>`;
+  const swap = S.team.map((id, i) => id && i !== p ? `<button class="sm" style="margin:2px" ${on(() => { S.team[i] = S.team[p]; S.team[p] = id; save(); closeSheet(); render(); })}>和${esc(nameOf(id))}換位</button>` : '').join('');
+  if (swap) h += `<div>${swap}</div>`;
+  if (cur && cur !== 'hero') h += `<button class="mt" style="width:100%" ${on(() => { S.team[p] = null; save(); closeSheet(); render(); })}>讓${esc(nameOf(cur))}下場</button>`;
+  h += `<h3>換上其他夥伴</h3><div class="list">${others.map(id => `<div class="row" data-cid="${id}" ${on(() => doSwap(p, id))}><span>${CMAP[id].n}<span class="tag">${CMAP[id].r}</span><br><span class="sub" style="font-size:12px">${JOBS[CMAP[id].job].n}（${JOBS[CMAP[id].job].row === 'front' ? '適合前排' : '適合後排'}）・${rk(id)} Lv ${S.comps[id].lv}</span></span><span class="sub">${fmt(power(id))}</span></div>`).join('') || '<div class="sub">沒有其他夥伴了</div>'}</div>`;
+  sheet(h);
+}
+function doSwap(p, id) {
+  const cur = S.team[p];
+  if (cur === 'hero') { toast('主角一定要出戰，可以先和別人換位'); return; }
+  S.team[p] = id;
+  if (cur && SLOTS.some(s => charOf(cur).gear[s])) {
+    sheet(`<div class="big">要把${esc(nameOf(cur))}的裝備轉給${CMAP[id].n}嗎？</div><p class="sub">穿不了的裝備（例如職業專屬）會放回背包。</p>
+    <div class="btns"><button class="pri" ${on(() => { const r = transferGear(cur, id); save(); closeSheet(); render(); toast(`轉移了 ${r.moved} 件` + (r.back.length ? `，${r.back.length} 件放回背包` : '')); })}>一鍵轉移</button><button ${on(() => { save(); closeSheet(); render(); })}>不用</button></div>`);
+  } else { save(); closeSheet(); render(); }
+}
+function lvLine(id) {
+  const c = charOf(id), lim = capOf(id), isH = id === 'hero';
+  return `<div class="row mt"><span>Lv ${c.lv}${!isH && c.lv >= lim && lim < MAXLV ? `（不能超過主角 Lv ${S.hero.lv}）` : ''}</span><span class="sub">${c.lv >= lim ? (lim >= MAXLV ? '最高等級' : '已達上限') : fmt(c.exp) + '/' + fmt(needExp(c.lv))}</span></div><div class="bar"><i style="width:${c.lv >= lim ? 100 : c.exp / needExp(c.lv) * 100}%"></i></div>`;
+}
+function charSheet(id) {
+  const c = charOf(id), st = charStats(id), isH = id === 'hero';
+  const C = isH ? null : CMAP[id], p = S.team.indexOf(id);
+  let h = `<div class="row"><span class="big">${esc(nameOf(id))}</span><span>${jobName(id)}・${RANKN[c.rank]}　${isH ? '主角' : C.r}</span></div>`;
+  h += `<div class="btns mt">${p >= 0 ? `<button ${on(() => slotPick(p))}>換人・換位</button>` : `<button ${on(() => { const q = S.team.indexOf(null); if (q < 0) { toast('隊伍滿了，先點隊伍裡的人換下來'); return; } S.team[q] = id; save(); closeSheet(); render(); toast(`${nameOf(id)} 上陣了`); })}>上陣</button>`}</div>`;
+  if (C) h += `<p class="sub" style="margin:6px 0 4px">${C.desc}<br>特色：${C.feat}</p>`;
+  h += lvLine(id);
+  h += `<div class="box mt" style="display:grid;grid-template-columns:1fr 1fr;gap:3px 12px;font-size:13px">${STATK.map(k => `<div class="row"><span class="sub">${STATN[k]}</span><span>${fmt(st[k])}</span></div>`).join('')}</div>`;
+  h += rankBlock(id, charSheet);
+  h += `<div class="btns mt"><button ${on(() => { closeSheet(); goBld('train'); })}>去訓練所：資質・經驗藥水</button></div>`;
+  // 裝備
+  h += `<h3>裝備</h3><div class="box list" style="padding:2px 8px">${SLOTS.map(s => { const it = c.gear[s] && S.items[c.gear[s]]; return `<div class="row" ${on(() => gearPick(id, s))}><span><span class="sub">${SLOTN[s]}</span>　${it ? `${gname(it)}<br><span class="sub" style="font-size:12px">${gearLine(it)}</span>` : '<span class="sub">空</span>'}</span><span class="sub">›</span></div>`; }).join('')}</div>
+  <div class="btns mt"><button id="autoeq" ${on(() => { const n = autoEquip(id); toast(n ? `換上了 ${n} 件更好的裝備` : '目前已經是最好的了'); save(); charSheet(id); render(); })}>自動裝備</button><button ${on(() => { unequipAll(id); save(); charSheet(id); render(); })}>一鍵脫裝</button></div>`;
+  sheet(h);
+}
+function gearPick(id, slot) {
+  const c = charOf(id), cur = c.gear[slot] && S.items[c.gear[slot]];
+  const inTeam = new Set(teamIds());
+  const list = Object.values(S.items).filter(it => it.slot === slot && it !== cur && !(it.on && inTeam.has(it.on))).sort((a, b) => gearScore(id, b) - gearScore(id, a));
+  let h = `<div class="big">${esc(nameOf(id))}的${SLOTN[slot]}</div>`;
+  if (cur) h += `<div class="box mt">${gnameF(cur)}<br><span class="sub">${gearLine(cur)}</span>${cur.fx ? `<br><span class="sub">${LEGFX[cur.fx]}</span>` : ''}<div class="btns mt"><button class="sm" ${on(() => { unequipSlot(id, slot); save(); charSheet(id); render(); })}>脫下</button></div></div>`;
+  h += `<h3>可以換的裝備</h3><div class="list">${list.map(it => { const why = wearWhy(id, it); return `<div class="row" style="${why ? 'opacity:.5' : ''}"><span>${gname(it)}<br><span class="sub" style="font-size:12px">${gearLine(it)}${it.on ? '　（' + esc(nameOf(it.on)) + '身上）' : ''}</span></span>${why ? `<span class="sub" style="font-size:12px">${why}</span>` : `<button class="sm" ${on(() => { equip(id, it.uid); save(); charSheet(id); render(); })}>穿上</button>`}</div>`; }).join('') || '<div class="sub">沒有可以換的</div>'}</div>`;
+  sheet(h);
+}
+
+function rankBlock(id, again) {
+  const c = charOf(id), info = rankUpInfo(id), isH = id === 'hero';
+  if (info.max) return `<h3>階級</h3><div class="sub">已經是最高階級 S3</div>`;
+  if (isH && (info.job || info.adv || info.awak)) return `<h3>升階到 ${RANKN[c.rank + 1]}</h3><div class="sub" style="font-size:12.5px">這次升階是${info.job ? '轉職' : info.awak ? '覺醒' : '轉職進階'}（主角 Lv ${info.lv}），要到「轉職所」進行。</div><button class="mt ${info.ok ? 'pri' : ''}" style="width:100%" ${on(() => { closeSheet(); goBld('job'); })}>去轉職所</button>`;
+  const jb = jobOf(id);
+  let h = `<h3>升階到 ${RANKN[c.rank + 1]}</h3><div class="sub" style="font-size:12.5px">需要：Lv ${info.lv}、金幣 ${fmt(info.need.gold)}${info.need.shard ? `、${JOBS[jb].n}碎片 ${info.need.shard}（有 ${S.shard[jb]}，通用碎片 ${S.shard.g} 可補）` : ''}<br>升階後主要數值提升約 ${(c.rank + 1) % 3 === 0 ? 17 : 5}%</div>`;
+  if (!info.ok) h += `<div class="${info.lvlow ? 'sub' : 'red'}" style="font-size:12.5px">${info.lvlow ? info.why : '可升階・' + info.why}</div>`;
+  h += `<button id="rankbtn" class="mt ${info.ok ? 'pri' : ''}" style="width:100%" ${info.ok ? '' : 'disabled'} ${on(() => { const e = rankUp(id); toast(e || '升階成功！'); save(); again(id); render(); })}>升階</button>`;
+  return h;
+}
+// ---------- 訓練所 ----------
+function trainBody() {
+  const ids = ['hero', ...Object.keys(S.comps)].sort((a, b) => (S.team.includes(b) - S.team.includes(a)) || power(b) - power(a));
+  return `<div class="box list" style="padding:2px 8px">${ids.map(id => { const c = charOf(id); return `<div class="row" data-cid="${id}" ${on(() => trainSheet(id))}><span>${esc(nameOf(id))}${S.team.includes(id) ? '<span class="tag">出戰</span>' : ''}<br><span class="sub" style="font-size:12px">${jobName(id)}・${rk(id)}　Lv ${c.lv}　資質 +${c.apt}</span></span><span class="${rankDot(id) ? 'b red' : 'sub'}">${rankDot(id) ? '可升階 ›' : '›'}</span></div>`; }).join('')}</div>
+  <p class="sub" style="font-size:12px">經驗藥水剩 ${S.cur.pot} 瓶・通用碎片 ${S.shard.g}・冒險家勳章 ${S.cur.medal}</p>`;
+}
+function trainSheet(id) {
+  const c = charOf(id), apt = aptInfo(id), isH = id === 'hero';
+  let h = `<div class="row"><span class="big">${esc(nameOf(id))}</span><span>${jobName(id)}・${RANKN[c.rank]}</span></div>`;
+  h += lvLine(id) + rankBlock(id, trainSheet);
+  h += `<h3>資質 +${c.apt} / +5</h3>`;
+  if (apt.max) h += `<div class="sub">已經點滿了</div>`;
+  else h += `<div class="sub" style="font-size:12.5px">下一級需要 ${apt.n} 個${apt.what}，目前有 ${apt.have}。每 +1 全數值 +5%。</div><button class="mt ${apt.ok ? 'pri' : ''}" style="width:100%" ${apt.ok ? '' : 'disabled'} ${on(() => { const e = aptUp(id); toast(e || '資質提升！'); save(); trainSheet(id); render(); })}>提升資質</button>`;
+  if (!isH) h += `<h3>經驗藥水</h3><button style="width:100%" ${on(() => { const e = usePotion(id); toast(e || '喝下經驗藥水！'); save(); trainSheet(id); render(); })}>喝一瓶（剩 ${S.cur.pot}）</button>`;
+  sheet(h);
+}
+// ---------- 轉職所 ----------
+const JOBROLE = { kni: '前排坦克，血多防高，保護隊友', war: '前排輸出，攻擊力高', rog: '前排刺客，速度快，能繞到後排偷襲', arc: '後排遠程，單體輸出，常常爆擊', mag: '後排法師，魔法攻擊，能打好幾個敵人', sag: '後排補師，補血和強化隊友' };
+function jobBody() {
+  const h = S.hero, info = rankUpInfo('hero'), jq = jobQuest();
+  let o = `<div class="box"><div class="row"><span>目前職業</span><span class="b">${jobName('hero')}</span></div>`;
+  if (h.job !== 'adv') o += `<div class="sub" style="font-size:12.5px;margin-top:6px">${JOBTIER[h.job].map((n, i) => i === h.jt - 1 ? `<b style="color:var(--fg)">${n}</b>` : n).join(' → ')} → 覺醒</div>`;
+  o += `</div>`;
+  if (jq) o += `<h3>轉職任務</h3><div class="box">${jq.n}<br><span class="sub" style="font-size:12.5px">${jq.d}${jq.k && jq.p ? `（目前 ${fmt(jq.p)}）` : ''}</span></div>`;
+  if (info.job) {
+    o += `<h3>選擇職業（主角 15 等，突破到 E1）</h3>`;
+    if (!info.ok) o += `<div class="red" style="font-size:12.5px;margin-bottom:6px">${info.why}</div>`;
+    o += `<div class="box list" style="padding:2px 8px">${JOBKEYS.map(j => `<div class="row"><span>${JOBS[j].n}<br><span class="sub" style="font-size:12px">${JOBROLE[j]}</span></span><button class="sm ${info.ok ? 'pri' : ''}" ${info.ok ? '' : 'disabled'} ${on(() => ask(`確定轉職成「${JOBS[j].n}」嗎？轉職後不能更改。`, '轉職', () => { const e = rankUp('hero', j); toast(e || '轉職成功！'); save(); render(); }))}>選這個</button></div>`).join('')}</div><p class="sub" style="font-size:12px">需要金幣 ${fmt(info.need.gold)}</p>`;
+  } else if (info.adv || info.awak) {
+    const nx = info.awak ? '覺醒・' + JOBTIER[h.job][4] : JOBTIER[h.job][h.jt];
+    o += `<h3>${info.awak ? '覺醒' : '轉職進階'}：${nx}</h3><div class="sub" style="font-size:12.5px">需要：金幣 ${fmt(info.need.gold)}${info.need.shard ? `、${JOBS[h.job].n}碎片 ${info.need.shard}（有 ${S.shard[h.job]}，通用 ${S.shard.g}）` : ''}</div>${info.ok ? '' : `<div class="red" style="font-size:12.5px">${info.why}</div>`}<button class="mt ${info.ok ? 'pri' : ''}" style="width:100%" ${info.ok ? '' : 'disabled'} ${on(() => { const e = rankUp('hero'); toast(e || (info.awak ? '覺醒了！獲得守護技能「時間停止」' : '轉職進階成功！')); save(); render(); })}>${info.awak ? '覺醒' : '轉職進階'}</button>`;
+  } else {
+    const nextLv = h.job === 'adv' ? 15 : [30, 45, 60, 75, 90].find(v => v > h.lv) || null;
+    o += `<p class="sub" style="font-size:12.5px">${nextLv ? `主角 ${nextLv} 等時，就能在這裡${h.job === 'adv' ? '選擇職業' : nextLv === 90 ? '覺醒' : '轉職進階'}。` : '你已經完成所有轉職了。'}</p>`;
+  }
+  return o;
+}
+// ---------- 武器庫、商店 ----------
+function smithBody() {
+  const list = Object.values(S.items).sort((a, b) => !!b.on - !!a.on || b.tier - a.tier || b.q - a.q || b.enh - a.enh);
+  return `<div class="row"><span class="sub">強化石 ${S.cur.stone}・金幣 ${fmt(S.cur.gold)}</span><button class="sm" ${on(dismantleSheet)}>一鍵分解</button></div>
+  <div class="box list mt" style="padding:2px 8px">${list.map(it => `<div class="row" ${on(() => gearSheet(it.uid))} style="${tierWhy(it) ? 'opacity:.5' : ''}"><span>${gname(it)}${tierWhy(it) ? `<span class="sub" style="font-size:12px">　${tierWhy(it)}</span>` : ''}<br><span class="sub" style="font-size:12px">${gearLine(it)}${it.on ? '　' + esc(nameOf(it.on)) + '穿著' : ''}</span></span><span class="sub">強化 ›</span></div>`).join('') || '<div class="sub">還沒有裝備</div>'}</div>`;
+}
+function shopBody() {
+  return `<div class="row"><span>公會點數</span><span class="b">${fmt(S.cur.gp)}</span></div><div class="box list mt" style="padding:2px 8px">${GSHOP.map(it => `<div class="row"><span>${it.n}<br><span class="sub" style="font-size:12px">${it.c} 點</span></span><button class="sm" ${on(() => { if (it.pick) { shopJob(it.id); return; } const e = buyShop(it.id); toast(e || '購買成功'); save(); render(); })}>購買</button></div>`).join('')}</div><p class="sub" style="font-size:12px">公會點數從冒險者公會的任務和夥伴委託取得。</p>`;
+}
+
+// ---------- 戰鬥分頁 ----------
+function vBattle() {
+  let h = `<div class="seg"><div class="${SEG.bat === 'adv' ? 'on' : ''}" ${on(() => { SEG.bat = 'adv'; render(); })}>冒險</div><div class="${SEG.bat === 'pvp' ? 'on' : ''}" ${on(() => { SEG.bat = 'pvp'; render(); })}>PVP</div></div>`;
+  if (SEG.bat === 'pvp') return h + `<div class="box"><div class="big">PVP 競技場</div><p class="sub">即將推出。到時候可以和其他冒險家的隊伍對戰，戰鬥上限 90 秒，時間到比剩餘血量。</p></div>`;
+  if (OPENR == null) OPENR = nextStage()[0];
+  for (let r = 0; r < 7; r++) {
+    const open = isOpen(r, 1), tot = starTotal(r);
+    h += `<div class="box mt" ${open ? '' : 'style="opacity:.5"'}><div class="row" ${open ? on(() => { OPENR = OPENR === r ? -1 : r; render(); }) : ''}><span class="big">${TIERS[r]}・${REGIONS[r].n}</span><span class="sub">${open ? `★ ${tot}/30 ${OPENR === r ? '▾' : '▸'}` : '🔒 打倒上一區頭目後開放'}</span></div>`;
+    if (open && OPENR === r) {
+      h += `<div class="btns mt">${STARREW.map((sr, i) => { const got = S.prog.starRew[r + '-' + i], ok = tot >= sr.need; return `<button class="sm ${ok && !got ? 'pri' : ''}" ${ok && !got ? on(() => { toast('獲得 ' + claimStarRew(r, i)); save(); render(); }) : 'disabled'}>${sr.need}★ ${got ? '已領' : ''}</button>`; }).join('')}</div><div class="list mt">`;
+      for (let s = 1; s <= 10; s++) {
+        const k = stageKey(r, s), op = isOpen(r, s), st = S.prog.stars[k];
+        const tag = s === 10 ? `<span class="tag">頭目 ${REGIONS[r].boss}</span>` : s === 5 ? `<span class="tag">中頭目 ${REGIONS[r].mid}</span>` : '';
+        h += `<div class="row" ${op ? on(() => stageSheet(r, s)) : ''} style="${op ? '' : 'opacity:.4'}"><span>第 ${s} 關 ${tag}<br><span class="sub" style="font-size:12px">Lv ${stageLv(r, s)}</span></span><span class="stars">${op ? stars(st) : '🔒'}</span></div>`;
+      }
+      h += '</div>';
+    }
+    h += '</div>';
+  }
+  return h;
+}
+function stageSheet(r, s) {
+  if (!isOpen(r, s)) { toast('還沒解鎖'); return; }
+  const k = stageKey(r, s), st = S.prog.stars[k] || [], conds = starConds(r, s), lay = REGIONS[r].L[Math.min(4, Math.floor((s - 1) / 2))];
+  const can3 = st[0] && st[1] && st[2];
+  sheet(`<div class="big">${REGIONS[r].n} 第 ${s} 關</div><div class="sub">敵人等級 Lv ${stageLv(r, s)}　你的戰力 ${fmt(teamPower())}</div>
+  <h3>出現的敵人</h3><div>${lay.join('、')}${s === 5 ? '、<b>' + REGIONS[r].mid + '</b>' : s === 10 ? '、<b>' + REGIONS[r].boss + '</b>' : ''}</div>
+  <h3>星星條件（可以分次拿）</h3><div class="list">${conds.map((c, i) => `<div class="row"><span>${c === 'clear' ? '過關' : STARC[c]}</span><span>${st[i] ? '★' : '☆'}</span></div>`).join('')}</div>
+  <div class="btns mt"><button class="pri" ${on(() => { closeSheet(); goBattle(r, s); })}>挑戰</button><button ${can3 && swLeft() ? '' : 'disabled'} ${on(() => doSweep(r, s))}>${can3 ? `掃蕩（剩 ${swLeft()}/${swMax()}）` : '三星後可掃蕩'}</button></div>
+  ${can3 ? sweepBuyLine(() => stageSheet(r, s)) : ''}`);
+}
+function sweepBuyLine(again) {
+  const w = swState();
+  let t = `<p class="sub" style="font-size:12px">掃蕩每天 ${S.pass ? 15 : 5} 次，凌晨 4 點重置。`;
+  if (w.buy < SWBUY.length) t += ` <button class="sm" style="flex:none" ${on(() => ask(`用 ${SWBUY[w.buy]} 寶石多買 1 次掃蕩嗎？（今天還能買 ${SWBUY.length - w.buy} 次）`, '購買', () => { const e = buySweep(); toast(e || '掃蕩次數 +1'); save(); render(); again(); }))}>${SWBUY[w.buy]} 寶石 +1 次</button>`;
+  else t += ' 今天的加購已經買滿了。';
+  if (!S.pass) t += `<br>通行證：每天掃蕩 15 次（即將推出）`;
+  return t + '</p>';
+}
+function goBattle(r, s) {
+  const gap = S.team.filter(x => !x).length;
+  if (teamGap()) ask(`隊伍還有 ${gap} 個空位，要先去安排嗎？`, '去安排', () => { TAB = 'team'; render(); }, '直接出發', () => battleStart(r, s));
+  else battleStart(r, s);
+}
+function doSweep(r, s) {
+  const x = sweep(r, s); if (x.err) { toast(x.err); if (swLeft() < 1) stageSheet(r, s); return; }
+  save(); render(); resultSheet({ win: 1, g: x.g, lv: x.lv, sweep: 1 }, r, s);
+}
+// ---------- 戰鬥畫面 ----------
+let RAF = null, LT = 0, CELLS = {};
+function battleStart(r, s) {
+  if (!teamIds().length) return;
+  startBattle(r, s);
+  $('#bat').classList.add('on'); document.body.style.overflow = 'hidden';
+  buildBat(); LT = performance.now(); cancelAnimationFrame(RAF); RAF = requestAnimationFrame(loop);
+}
+function buildBat() {
+  const gs = S.gsk.eq.slice(0, gskSlots());
+  $('#bat').innerHTML = `<div class="row"><span class="b">${B.intro ? '蘑菇森林的小路' : REGIONS[B.r].n + ' 第 ' + B.s + ' 關'}</span><span id="bwave" class="sub"></span></div>
+  <div class="bg" id="bgrid"></div><div class="blog mt" id="blog"></div>
+  <div class="gsk">${[0, 1, 2].map(i => gs[i] ? `<button id="g_${gs[i]}" ${on(() => { useGsk(gs[i]); })}>${GSK[gs[i]].n}</button>` : '<button disabled class="sub">—</button>').join('')}</div>
+  <div class="btns mt"><button id="bspd" ${on(() => { B.spd = B.spd === 1 ? 2 : 1; S.set.spd = B.spd; })}>1 倍速</button><button ${B.intro ? 'style="display:none"' : ''} ${on(() => { if (B.over) return; ask('確定要撤退嗎？這場戰鬥不會有獎勵。', '撤退', () => { if (!B.over) end(0, '撤退了。'); }); })}>撤退</button></div>`;
+  buildCells();
+}
+function cellPos(u) {
+  if (u.side === 0) return `grid-column:${u.pos < 3 ? 2 : 1};grid-row:${u.pos % 3 + 1}`;
+  if (u.pos === 'bossA') return 'grid-column:4/6;grid-row:1/4';
+  if (u.pos === 'bossB') return 'grid-column:5;grid-row:1/4';
+  return `grid-column:${u.pos < 3 ? 4 : 5};grid-row:${u.pos % 3 + 1}`;
+}
+function buildCells() {
+  CELLS = {}; B.wbuilt = B.wi;
+  const g = $('#bgrid'); let h = '';
+  const all = B.heroes.concat(B.foes);
+  all.forEach((u, i) => {
+    u.k = 'c' + i; const did = u.side === 0 ? ` data-id="${u.id}"` : '';
+    if (u.big)  h += `<div class="bc boss" id="${u.k}"${did} style="${cellPos(u)}"><span class="bn">${esc(u.n)}</span><span class="sub">頭目・${u.rank}</span><span class="st"></span><div class="hb"><i></i></div></div>`;
+    else h += `<div class="bc${u.elite ? ' elite' : ''}" id="${u.k}"${did} style="${cellPos(u)}"><div class="t"><span>${esc(u.n)}</span><span class="sub">${u.rank}</span></div><span class="st"></span><div class="hb"><i></i></div></div>`;
+  });
+  g.innerHTML = h;
+  all.forEach(u => CELLS[u.k] = { el: $('#' + u.k), pos: u.pos });
+}
+function loop(now) {
+  const dt = Math.min(0.1, (now - LT) / 1000); LT = now;
+  if (B && !B.over) { const n = B.spd; for (let i = 0; i < n; i++) step(dt); }
+  drawBat();
+  if (B && B.tutStep && !TUT.a) introTut();
+  if (B && B.over) { setTimeout(() => battleEnd(), 900); return; }
+  RAF = requestAnimationFrame(loop);
+}
+function anim(el, c) { el.classList.remove(c); void el.offsetWidth; el.classList.add(c); }
+function pop(el, t, c) { const ps = el.querySelectorAll('.pop'); if (ps.length > 2) ps[0].remove(); const p = document.createElement('span'); p.className = 'pop ' + c; p.textContent = t; el.appendChild(p); setTimeout(() => p.remove(), 950); }
+function drawFx() {
+  for (const e of B.fx) {
+    const c = CELLS[e.u.k]; if (!c) continue; const el = c.el;
+    if (e.k === 'atk') anim(el, e.u.side === 0 ? 'lr' : 'll');
+    else if (e.k === 'hit') { anim(el, 'shk'); pop(el, (e.c ? '爆擊 ' : '-') + fmt(e.v), e.c ? 'crit' : ''); }
+    else if (e.k === 'heal') pop(el, '+' + fmt(e.v), 'heal');
+    else if (e.k === 'dot') pop(el, '-' + fmt(e.v), 'dot');
+    else if (e.k === 'miss') pop(el, '落空', 'miss');
+    else if (e.k === 'ult') anim(el, 'ult');
+  }
+  B.fx.length = 0;
+}
+function drawBat() {
+  if ((B.wbuilt !== B.wi && B.gap <= 0) || B.rebuild) { B.rebuild = 0; buildCells(); }
+  drawFx();
+  for (const u of B.heroes.concat(B.foes)) {
+    const c = CELLS[u.k]; if (!c) continue; const el = c.el;
+    if (c.pos !== u.pos) { el.setAttribute('style', cellPos(u)); c.pos = u.pos; }
+    el.classList.toggle('dead', !u.alive);
+    const r = u.hp / u.mhp, bar = el.querySelector('.hb i'); bar.style.width = (r * 100) + '%'; bar.classList.toggle('low', r < 0.3);
+    const tags = []; if (u.charge > 0) tags.push('蓄力中'); if (u.stun > 0) tags.push('暈'); if (u.freeze > 0) tags.push('凍'); if (u.dot.length) tags.push('毒');
+    if (u.shield > 0) tags.push('盾'); if (u.alive && u.energy >= 100) tags.push('大招');
+    el.querySelector('.st').textContent = tags.join(' ');
+  }
+  $('#bwave').textContent = `第 ${B.wi + 1}/${B.waves.length} 波　${Math.max(0, Math.ceil(WAVE_T - B.wt))} 秒`;
+  const lg = $('#blog'); const lines = B.log.slice(-14); const html = lines.map(esc).join('<br>'); if (lg._h !== html) { lg.innerHTML = html; lg._h = html; }
+  for (const k of S.gsk.eq) { const b = $('#g_' + k); if (!b) continue; const cd = B.gcd[k] || 0; b.classList.toggle('cd', cd > 0); b.textContent = cd > 0 ? `${GSK[k].n} ${Math.ceil(cd)}` : GSK[k].n; }
+  $('#bspd').textContent = (B.spd || 1) + ' 倍速';
+}
+function battleEnd() {
+  if (!B || B.ended) return; B.ended = 1;
+  if (B.intro) { introEnd(); return; }
+  const res = finishBattle(), r = B.r, s = B.s;
+  $('#bat').classList.remove('on'); document.body.style.overflow = '';
+  render(); resultSheet(res, r, s);
+}
+function resultSheet(res, r, s) {
+  let h = `<div class="big">${res.win ? (res.sweep ? '掃蕩完成' : '過關！') : '失敗了……'}</div>`;
+  if (!res.win) {
+    h += `<p class="sub">可以試試：升級或升階、換上更好的裝備（自動裝備）、調整前後排、戰鬥中用守護技能。</p>`;
+    h += `<div class="btns"><button class="pri" ${on(() => { closeSheet(); battleStart(r, s); })}>再試一次</button><button ${on(closeSheet)}>返回</button></div>`;
+    sheet(h); return;
+  }
+  const g = res.g;
+  if (res.stars) h += `<div class="stars big">${stars(res.stars)}</div>${res.newStars ? `<div class="sub">新拿到 ${res.newStars} 顆星</div>` : ''}`;
+  const sh = Object.keys(g.shard).map(j => `${JOBS[j].n}碎片 ${g.shard[j]}`);
+  h += `<h3>獎勵</h3><div>經驗值 ${fmt(g.exp)}（主角 ×1.5）、金幣 ${fmt(g.gold)}、強化石 ${g.stone}${g.gem ? '、寶石 ' + g.gem : ''}${g.pot ? '、經驗藥水 ' + g.pot : ''}${g.gshard ? '、通用碎片 ' + g.gshard : ''}${g.qitem ? `、${COLLECT[r]} ${g.qitem}` : ''}</div>`;
+  if (sh.length) h += `<div class="sub" style="font-size:12.5px">${sh.join('、')}</div>`;
+  if (g.gear.length) h += `<div class="mt">${g.gear.map(it => gname(it)).join('<br>')}</div>`;
+  const lv = Object.keys(res.lv || {}); if (lv.length) h += `<div class="mt green">${lv.map(id => esc(nameOf(id)) + ' 升到 Lv ' + charOf(id).lv).join('、')}</div>`;
+  const rr = teamIds().filter(id => lv.includes(id) && rankDot(id));
+  if (rr.length) h += `<div class="mt red" style="font-size:12.5px">${rr.map(id => esc(nameOf(id))).join('、')} 可以升階了！到隊伍點他看看。</div>`;
+  if (g.newGsk) h += `<div class="mt b">獲得新的守護技能「${GSK[g.newGsk].n}」！到「隊伍」分頁裝上。</div>`;
+  if (res.jobDone) h += `<div class="mt b">完成轉職任務「${res.jobDone}」！去主角的升階畫面看看。</div>`;
+  if (g.first) h += `<div class="mt b">第一次打倒頭目，獲得額外獎勵！</div>`;
+  const nx = s < 10 ? [r, s + 1] : r < 6 ? [r + 1, 1] : null;
+  h += `<div class="btns mt2"><button ${res.sweep && !swLeft() ? 'disabled' : ''} ${on(() => { closeSheet(); res.sweep ? doSweep(r, s) : battleStart(r, s); })}>${res.sweep ? `再掃一次（剩 ${swLeft()}）` : '再打一次'}</button>${nx && isOpen(nx[0], nx[1]) ? `<button class="pri" ${on(() => { closeSheet(); stageSheet(nx[0], nx[1]); })}>下一關</button>` : ''}<button ${on(closeSheet)}>返回</button></div>`;
+  sheet(h);
+}
+
+// ---------- 酒館 ----------
+const RORD = { SSR: 0, SR: 1, R: 2 };
+function compInfo(id) { const c = CMAP[id]; info(`<div class="big">${c.n}<span class="tag">${c.r}</span></div><div class="sub">${JOBS[c.job].n}・${JOBS[c.job].row === 'front' ? '適合前排' : '適合後排'}</div><p style="margin:8px 0 4px">${c.desc}</p><div>特色：${c.feat}</div><p class="sub" style="font-size:12.5px">${c.line}</p>`); }
+function pullGrid(list) {
+  // list: [{id, dup}]
+  const L = list.slice().sort((a, b) => RORD[CMAP[a.id].r] - RORD[CMAP[b.id].r]);
+  const cnt = { SSR: 0, SR: 0, R: 0 }, jc = {};
+  L.forEach(x => { const c = CMAP[x.id]; cnt[c.r]++; jc[c.job] = (jc[c.job] || 0) + 1; });
+  const sum = ['SSR', 'SR', 'R'].filter(r => cnt[r]).map(r => `${r} ${cnt[r]}`).join('・') + '｜' + JOBKEYS.filter(j => jc[j]).map(j => `${JOBS[j].n} ${jc[j]}`).join('、');
+  return `<div class="sub" style="font-size:12px;margin:4px 0 6px">${sum}</div><div class="pg">${L.map(x => { const c = CMAP[x.id]; return `<div class="pc r${c.r}" ${on(() => compInfo(x.id))}><div class="row"><span>${c.n}</span><span class="pr">${c.r}</span></div><div class="pj">${JOBS[c.job].n}・${JOBS[c.job].row === 'front' ? '前排' : '後排'}${x.dup === 1 ? '・結晶+1' : x.dup === 0 ? '・NEW' : ''}</div></div>`; }).join('')}</div><div class="sub" style="font-size:11.5px;margin-top:4px">點格子可以看個性和戰鬥特色</div>`;
+}
+function vTavern() {
+  if (S.q.nb < NEWBIE.length) return `<div class="box"><div class="big">酒館</div><p class="sub">完成新手任務「酒館開張」後開放。</p></div>`;
+  let h = '';
+  const f = S.first;
+  if (f && !f.done) {
+    h += `<div class="box"><div class="big">新手免費招募</div><p class="sub" style="font-size:12.5px">免費抽 1 次，必定是 SR 以上的夥伴（SSR 約 12%）。</p><button class="pri" id="firstbtn" style="width:100%" ${on(() => { const res = firstRoll(); if (!res) return; save(); render(); sheet(`<div class="big">招募結果</div>${pullGrid(res)}<button class="mt pri" style="width:100%" ${on(() => { closeSheet(); TAB = 'team'; render(); })}>去隊伍安排出戰</button>`); })}>免費抽 1 次</button></div>`;
+  }
+  h += `<div class="box mt"><div class="row"><span class="big">普通招募</span><span class="sub">金幣 ${fmt(S.cur.gold)}</span></div><p class="sub" style="font-size:12.5px">機率：SR 5%、R 95%（不會出 SSR）</p>
+  <div class="btns"><button ${on(() => doPull('n', 1))}>1 次（1,000）</button><button ${on(() => doPull('n', 10))}>10 次（9,000）</button></div></div>
+  <div class="box mt"><div class="row"><span class="big">高級招募</span><span class="sub">寶石 ${fmt(S.cur.gem)}</span></div><p class="sub" style="font-size:12.5px">機率：SSR 3%、SR 22%、R 75%；十連抽保底 SR 以上</p>
+  <div class="btns"><button ${on(() => doPull('p', 1))}>1 次（100）</button><button class="pri" ${on(() => doPull('p', 10))}>10 次（900）</button></div></div>
+  <p class="sub" style="font-size:12px">抽到已經有的夥伴，會變成他的專屬結晶，可以提升資質。新手任務送的夥伴不在招募名單裡。</p>`;
+  return h;
+}
+function doPull(k, n) {
+  const r = pull(k, n); if (r.err) { toast(r.err); return; } save(); render();
+  sheet(`<div class="big">招募結果</div>${pullGrid(r.res)}<button class="mt" style="width:100%" ${on(closeSheet)}>好</button>`);
+}
+
+// ---------- 背包 ----------
+function vBag() {
+  let h = `<div class="seg">${[['gear', '裝備'], ['item', '道具']].map(([k, n]) => `<div class="${SEG.bag === k ? 'on' : ''}" ${on(() => { SEG.bag = k; render(); })}>${n}</div>`).join('')}</div>`;
+  if (SEG.bag === 'gear') {
+    const list = Object.values(S.items).sort((a, b) => b.tier - a.tier || b.q - a.q || b.enh - a.enh);
+    h += `<div class="row"><span class="sub">共 ${list.length} 件・強化和分解在村莊的「武器庫」</span></div>`;
+    h += `<div class="box list mt" style="padding:2px 8px">${list.map(it => `<div class="row" ${on(() => bagGear(it.uid))} style="${tierWhy(it) ? 'opacity:.5' : ''}"><span>${gname(it)}${tierWhy(it) ? `<span class="sub" style="font-size:12px">　${tierWhy(it)}</span>` : ''}<br><span class="sub" style="font-size:12px">${gearLine(it)}${it.on ? '　穿在' + esc(nameOf(it.on)) + '身上' : ''}</span></span><span class="sub">›</span></div>`).join('') || '<div class="sub">還沒有裝備</div>'}</div>`;
+  }
+  if (SEG.bag === 'item') {
+    h += `<div class="box list" style="padding:2px 8px">${['gold', 'gem', 'medal', 'gp', 'stone', 'pot'].map(k => `<div class="row"><span>${CURN[k]}</span><span>${fmt(S.cur[k])}</span></div>`).join('')}</div>`;
+    h += `<h3>突破碎片（5 個職業碎片可換 1 個通用碎片）</h3><div class="box list" style="padding:2px 8px">${JOBKEYS.map(j => `<div class="row"><span>${JOBS[j].n}碎片　${S.shard[j]}</span><button class="sm" ${on(() => { const e = shardToG(j); toast(e || '換到 1 個通用碎片'); save(); render(); })}>5 換 1</button></div>`).join('')}<div class="row"><span class="b">通用碎片　${S.shard.g}</span></div></div>`;
+    h += `<h3>通用結晶（10 個低階 ↔ 1 個高階）</h3><div class="box list" style="padding:2px 8px">${['R', 'SR', 'SSR'].map(r => `<div class="row"><span>${r} 通用結晶　${S.gcrys[r]}</span><span>${RUP[r] ? `<button class="sm" ${on(() => { toast(gUp(r) || '兌換成功'); save(); render(); })}>10 換 1 ${RUP[r]}</button>` : `<button class="sm" ${on(() => { toast(ssrToMedal() || '換到 1 個冒險家勳章'); save(); render(); })}>3 換勳章</button>`}${RDN[r] ? ` <button class="sm" ${on(() => { toast(gDown(r) || '兌換成功'); save(); render(); })}>拆成 10 ${RDN[r]}</button>` : ''}</span></div>`).join('')}</div>`;
+    const cs = Object.keys(S.crys).filter(id => S.crys[id] > 0);
+    h += `<h3>專屬結晶（5 個可換 1 個同稀有度通用結晶）</h3><div class="box list" style="padding:2px 8px">${cs.map(id => `<div class="row"><span>${CMAP[id].n}的結晶<span class="tag">${CMAP[id].r}</span>　${S.crys[id]}</span><button class="sm" ${on(() => { toast(crysToG(id) || '兌換成功'); save(); render(); })}>5 換 1</button></div>`).join('') || '<div class="sub">抽到重複的夥伴就會得到結晶</div>'}</div>`;
+    h += `<h3>任務物品</h3><div class="box list" style="padding:2px 8px">${COLLECT.map((n, i) => S.qitem[i] ? `<div class="row"><span>${n}</span><span>${S.qitem[i]}</span></div>` : '').join('') || '<div class="sub">沒有</div>'}</div>`;
+  }
+  return h;
+}
+function shopJob(id) { sheet(`<div class="big">要哪個職業的碎片？</div><div class="btns mt">${JOBKEYS.map(j => `<button ${on(() => { const e = buyShop(id, j); toast(e || '購買成功'); save(); closeSheet(); render(); })}>${JOBS[j].n}</button>`).join('')}</div>`); }
+function bagGear(uid) {
+  const it = S.items[uid]; if (!it) return;
+  sheet(`<div class="big">${gnameF(it)}</div><div class="sub">${TIERS[it.tier]} 級${SLOTN[it.slot]}${it.job ? '・' + JOBS[it.job].n + '專屬（' + JOBFX[it.job] + '）' : '・通用'}${it.on ? '　穿在' + esc(nameOf(it.on)) + '身上' : ''}</div><div class="box mt">${gearLine(it)}${it.fx ? `<br>${LEGFX[it.fx]}` : ''}</div><div class="btns mt"><button class="pri" ${on(() => wearTo(uid))}>給誰穿</button><button ${on(() => { closeSheet(); goBld('smith'); })}>去武器庫</button></div>`);
+}
+function gearSheet(uid) {
+  const it = S.items[uid]; if (!it) { closeSheet(); return; }
+  const inf = enhanceInfo(it), d = dismantleGain(it);
+  let h = `<div class="big">${gnameF(it)}</div><div class="sub">${TIERS[it.tier]} 級${SLOTN[it.slot]}${it.job ? '・' + JOBS[it.job].n + '專屬（' + JOBFX[it.job] + '）' : '・通用'}${it.on ? '　穿在' + esc(nameOf(it.on)) + '身上' : ''}</div>
+  <div class="box mt">${gearLine(it)}${it.fx ? `<br>${LEGFX[it.fx]}` : ''}</div>`;
+  if (inf.max) h += `<p class="sub">已經強化到 +15</p>`;
+  else h += `<h3>強化到 +${it.enh + 1}</h3><div class="sub" style="font-size:12.5px">成功率 ${Math.round(inf.rate * 100)}%　需要強化石 ${inf.stone}（有 ${S.cur.stone}）、金幣 ${fmt(inf.gold)}${inf.rate < 1 ? '<br>失敗只會損失材料，裝備不會降級或壞掉。' : ''}</div><button class="pri mt" style="width:100%" ${on(() => { const r = enhance(uid); if (r.err) toast(r.err); else toast(r.ok ? '強化成功！' : '強化失敗了……'); save(); gearSheet(uid); render(); })}>強化</button>`;
+  h += `<div class="btns mt">${it.on ? '' : `<button ${on(() => ask('確定要分解嗎？', '分解', () => { dismantle([uid]); save(); closeSheet(); render(); toast(`獲得強化石 ${d.stone}、金幣 ${d.gold}`); }))}>分解</button>`}</div>`;
+  sheet(h);
+}
+function wearTo(uid) {
+  const it = S.items[uid], ids = ['hero', ...Object.keys(S.comps)];
+  sheet(`<div class="big">誰要穿？</div><div class="list mt">${ids.map(id => { const why = wearWhy(id, it); return `<div class="row"><span>${esc(nameOf(id))}<span class="sub">　${jobName(id)}・${rk(id)}</span></span>${why ? `<span class="sub">${why}</span>` : `<button class="sm" ${on(() => { equip(id, uid); save(); closeSheet(); render(); toast('穿上了'); })}>穿上</button>`}</div>`; }).join('')}</div>`);
+}
+let DISQ = { 0: 1, 1: 1, 2: 0 };
+function dismantleSheet() {
+  const sel = Object.values(S.items).filter(it => !it.on && !it.enh && it.q < 3 && DISQ[it.q]);
+  let st = 0, g = 0; sel.forEach(it => { const d = dismantleGain(it); st += d.stone; g += d.gold; });
+  sheet(`<div class="big">一鍵分解</div><p class="sub" style="font-size:12.5px">穿在身上的、強化過的、傳說品質的裝備不會被分解。</p>
+  <div class="btns">${[0, 1, 2].map(q => `<button class="sm ${DISQ[q] ? 'pri' : ''}" ${on(() => { DISQ[q] = DISQ[q] ? 0 : 1; dismantleSheet(); })}>${QFULL[q]}</button>`).join('')}</div>
+  <p>會分解 ${sel.length} 件，獲得強化石 ${st}、金幣 ${fmt(g)}</p>
+  <button class="pri" style="width:100%" ${sel.length ? '' : 'disabled'} ${on(() => { const r = dismantle(sel.map(i => i.uid)); save(); closeSheet(); render(); toast(`分解了 ${r.n} 件`); })}>分解</button>`);
+}
+
+// ---------- 開始 ----------
+function boot() {
+  if (!S) load();
+  if (S) { migrate(); resetPeriodic(); guildFill(); save(); }
+  titleScreen();
+}
+function migrate() { S.tut = S.tut || {}; if (S.introDone == null) S.introDone = 1; S.q.jobq = S.q.jobq || {}; S.set = S.set || { spd: 1 }; S.qitem = S.qitem || [0, 0, 0, 0, 0, 0, 0]; }
+cloudInit();
+document.addEventListener('visibilitychange', () => { if (document.hidden && S) { save(); cloudPush(1); } });
+boot();
+</script></body></html>
