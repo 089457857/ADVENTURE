@@ -1,4 +1,4 @@
-<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><meta name="theme-color" content="#1b1b1b"><meta name="apple-mobile-web-app-capable" content="yes"><title>冒險這件小事</title><meta name="claude:search" content="冒險這件小事是一款手機文字 RPG：用黑框格子代替圖片，6 打 6 即時自動戰鬥，玩家在對的時機按守護技能。可以在酒館招募 50 位有幹話個性的夥伴、升級升階、轉職、穿裝備強化、解任務，從蘑菇森林一路打到虛空。類似放置型抽卡手遊。"><style>
+<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><meta name="theme-color" content="#1b1b1b"><meta name="apple-mobile-web-app-capable" content="yes"><title>冒險這件小事</title><meta name="claude:search" content="冒險這件小事是一款手機像素 RPG：小小的英雄，大大的冒險。6 打 6 即時自動戰鬥，玩家在對的時機按守護技能。可以在酒館招募 50 位有幹話個性的夥伴、升級升階、轉職、穿裝備強化、解任務，從蘑菇森林一路打到虛空。類似放置型抽卡手遊。"><style>
 :root,:root[data-theme=light]{--bg:#f6f5f1;--card:#fff;--fg:#1b1b1b;--sub:#6b6b6b;--line:#1b1b1b;--soft:#d9d7d0;--red:#c8372d;--green:#2a8a57;--inv:#fff}
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#111;--card:#1a1a1a;--fg:#eee;--sub:#9a9a9a;--line:#e6e6e6;--soft:#3a3a3a;--red:#ff6b5e;--green:#4cc985;--inv:#111}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -1475,7 +1475,7 @@ function tutCheck() {
 function titleScreen() {
   $('.tabs').innerHTML = ''; $('.tabs').style.display = 'none';
   const has = S && S.introDone;
-  $('#app').innerHTML = `<div class="title"><div class="tt">冒險這件小事</div><div class="sub">一個只有文字和格子的冒險故事</div>
+  $('#app').innerHTML = `<div class="title"><div class="tt">冒險這件小事</div><div class="sub">小小的英雄，大大的冒險</div>
   <button class="pri" id="tgo" style="width:100%;padding:14px;font-size:16px;margin-top:40px">${has ? '繼續冒險' : '開始遊戲'}</button>
   ${has ? `<div class="sub" style="margin-top:14px;font-size:12.5px">${esc(S.name)}・${jobName('hero')}・${RANKN[S.hero.rank]}　Lv ${S.hero.lv}</div>` : ''}</div>`;
   $('#tgo').onclick = () => { if (CLOUD.pending && !has) { toast('讀取雲端存檔中，請稍等一下……'); return; } if (has) { $('.tabs').style.display = ''; render(); } else story(); };
