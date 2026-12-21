@@ -167,12 +167,39 @@ button,div,span{touch-action:manipulation}
 .gb::after{content:"";position:absolute;left:0;right:0;bottom:0;height:var(--p,0%);background:rgba(0,0,0,.6);transition:height .2s}
 .gb.cd{border-color:#666;color:#ccc;font-size:18px}
 .spdb{pointer-events:auto;width:46px;height:46px;border-radius:50%;border:2px solid #fff;background:rgba(20,20,28,.7);color:#fff;font-weight:800;font-size:15px;padding:0}
+
+/* 九宮格陣型 */
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
+.grid3 .gh{text-align:center;font-size:11px;color:var(--sub)}
+.cell.c3{display:block;position:relative;min-height:54px;padding:5px 6px;font-size:12.5px;line-height:1.35;overflow:hidden}
+.cell.c3 b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cell.c3 .sub{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cell.c3 .dot{top:-4px;right:-4px}
+.grid3 .cell.empty{min-height:54px;font-size:12px}
+.cell.sel{border-color:var(--acc,#c99a2e);box-shadow:0 0 0 2px var(--acc,#c99a2e) inset;background:color-mix(in srgb,var(--acc,#c99a2e) 14%,var(--card))}
+.cell.tgt{border-color:var(--acc,#c99a2e);color:var(--acc,#c99a2e)}
+.selbar{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px;padding:6px 8px;border:1.5px solid var(--acc,#c99a2e);border-radius:3px;font-size:12.5px}
+.selbar .btns{flex:none;margin:0}
+.selbar .sub{font-size:11px}
+
+/* 勝利畫面 MVP */
+.mvp{display:flex;align-items:center;gap:10px;margin:8px 0 4px;padding:8px;border:1.5px solid var(--acc,#c99a2e);border-radius:4px;background:color-mix(in srgb,var(--acc,#c99a2e) 10%,var(--card))}
+.mvpimg{flex:none;width:96px;height:84px;background-size:288px 84px;background-position:0 0;background-repeat:no-repeat;image-rendering:pixelated}
+.mvpt{display:inline-block;font-size:11px;font-weight:700;letter-spacing:1px;color:#fff;background:var(--acc,#c99a2e);padding:1px 6px;border-radius:3px}
+
+/* 劇情對話 */
+.sdlg{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.35);display:flex;align-items:flex-end;justify-content:center;padding:12px 12px calc(16px + env(safe-area-inset-bottom))}
+.sdlg .sbox{width:100%;max-width:460px;background:var(--card);border:2px solid var(--line);border-radius:6px;padding:10px 12px 8px;min-height:96px}
+.sdlg .swho{display:inline-block;font-weight:700;font-size:13px;color:var(--inv);background:var(--fg);padding:1px 8px;border-radius:3px;margin-bottom:6px}
+.sdlg .stxt{font-size:15px;line-height:1.55}
+.sdlg .snext{text-align:right;font-size:11px;color:var(--sub);margin-top:4px}
+.sdlg .sskip{position:fixed;top:calc(12px + env(safe-area-inset-top));right:12px}
 </style></head><body><div id="app"></div><div class="tabs"></div><div id="bat"></div><div id="sheet"><div class="in"></div></div><div id="toast"></div><div id="dlg"></div><div id="tut"></div><script>
 // 冒險這件小事 — 遊戲資料
 const JOBS = {
   adv:  { n: '冒險家', row: 'front', atk: 'p', base: { hp: 120, pa: 14, ma: 10, pd: 8, md: 8, spd: 100, agi: 10, hit: 95 } },
   kni:  { n: '騎士', row: 'front', atk: 'p', base: { hp: 165, pa: 12, ma: 4, pd: 14, md: 8, spd: 82, agi: 5, hit: 90 } },
-  war:  { n: '戰士', row: 'front', atk: 'p', base: { hp: 135, pa: 18, ma: 4, pd: 9, md: 6, spd: 95, agi: 8, hit: 92 } },
+  war:  { n: '戰士', row: 'front', atk: 'p', base: { hp: 135, pa: 17, ma: 4, pd: 9, md: 6, spd: 95, agi: 8, hit: 92 } },
   rog:  { n: '盜賊', row: 'front', atk: 'p', base: { hp: 100, pa: 16, ma: 4, pd: 6, md: 6, spd: 125, agi: 20, hit: 98 } },
   arc:  { n: '弓手', row: 'back', atk: 'p', base: { hp: 95, pa: 17, ma: 4, pd: 5, md: 6, spd: 105, agi: 12, hit: 105 } },
   mag:  { n: '法師', row: 'back', atk: 'm', base: { hp: 85, pa: 4, ma: 20, pd: 4, md: 12, spd: 100, agi: 8, hit: 95 } },
@@ -312,7 +339,7 @@ const GEARN = { head: ['頭盔', '帽子', '頭冠'], body: ['鎧甲', '皮甲',
 const QN = ['普', '良', '稀', '傳'];
 const QFULL = ['普通', '精良', '稀有', '傳說'];
 const LEGFX = { lifesteal: '吸血：造成傷害的 10% 回復血量', counter: '反擊：被攻擊時 20% 機率反擊', shield: '開場獲得 15% 血量的護盾', crit: '爆擊率 +15%' };
-const JOBFX = { kni: '嘲諷能力提升', war: '物攻額外 +8%', rog: '更常攻擊後排', arc: '爆擊率 +10%', mag: '魔攻額外 +8%', sag: '補血量 +15%' };
+const JOBFX = { kni: '嘲諷能力提升', war: '吸血額外 +5%', rog: '更常攻擊後排', arc: '爆擊率 +10%', mag: '魔攻額外 +8%', sag: '補血量 +15%' };
 const ENHRATE = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0.5, 0.4, 0.3, 0.15, 0.05];
 const enhMul = e => { let m = 0; for (let i = 1; i <= e; i++) m += i <= 10 ? 0.05 : i <= 13 ? 0.08 : 0.12; return 1 + m; };
 // 依職業看重的數值（自動裝備評分）
@@ -418,6 +445,44 @@ const GSHOP = [
   { id: 'pot', n: '經驗藥水 ×3', c: 40, give: { pot: 3 } },
   { id: 'medal', n: '冒險家勳章', c: 300, give: { medal: 1 } },
 ];
+
+// ---------- 劇情：蘑菇森林 ----------
+// [說話的人, 台詞]；{name} = 主角名字。關卡前（-pre）在第一次挑戰時出現，-post 在第一次打贏後出現
+const STORYD = {
+  '0-1-pre': [
+    ['村長', '喔喔，你就是救了米拉的冒險者吧！我有件小事想拜託你。'],
+    ['村長', '最近森林裡的蘑菇長得特別快，還會跑出來嚇人。幫我把它們趕回去就好，真的只是小事！'],
+    ['米拉', '蘑菇……會跑？'],
+    ['{name}', '冒險就是從小事開始的。走吧！'],
+  ],
+  '0-5-pre': [
+    ['米拉', '{name}大人，你看那邊！那個樹墩……在冒紫色的煙？'],
+    ['樹墩老大', '吼——！這片森林……是我的地盤！'],
+    ['米拉', '它身上一直噴出紫色的孢子……平常的樹墩不會這樣吧？'],
+    ['{name}', '先打倒它再說！'],
+  ],
+  '0-10-pre': [
+    ['米拉', '越往森林深處，紫色的孢子就越多……'],
+    ['米拉', '剛剛在路上撿到這個奇怪的徽章，上面畫著一隻眼睛。'],
+    ['巨菇王', '渺小的人類……「那個人」給了我力量，這片森林將被孢子覆蓋！'],
+    ['{name}', '「那個人」是誰？'],
+    ['巨菇王', '打贏我，再來問吧！'],
+  ],
+  '0-10-post': [
+    ['巨菇王', '呃啊……「那個人」……不會放過你們的……'],
+    ['米拉', '紫色的孢子消失了！森林恢復正常了！'],
+    ['村長', '做得好！不過……這個徽章，我好像在哪裡看過。'],
+    ['村長', '對了，最近往冰雪地區的商隊都沒有回來……也許跟這件事有關。'],
+    ['{name}', '看來這件小事，沒那麼小。'],
+  ],
+};
+// 新手夥伴加入時的台詞
+const JOINL = {
+  barton: '我是村口的守門員巴頓。村長說森林最近怪怪的……我、我跟你一起去看看！',
+  strong: '我在打鐵舖聽說了，森林裡的蘑菇越長越大。用我打的劍試試看吧！',
+  lily: '這隻菁英怪我追了三天……謝啦！我爸說最近的獵物都不太對勁，我要查清楚。',
+  erin: '我是魔法學院的轉學生艾琳！我在森林裡感覺到奇怪的魔力，紫色的……應該吧？',
+};
 // 冒險這件小事 — 核心系統
 const SAVEKEY = 'adv-small-v2';
 let S = null;
@@ -434,7 +499,7 @@ function newState(name) {
   return {
     v: 1, name: name || '冒險家', title: '',
     hero: { lv: 1, exp: 0, rank: 0, apt: 0, job: 'adv', jt: 0, awak: 0, gear: {} },
-    comps: {}, team: ['hero', null, null, null, null, null],
+    comps: {}, team: [null, 'hero', null, null, null, null, null, null, null],
     gsk: { own: ['heal'], eq: ['heal'] },
     cur: { gold: 500, gem: 0, medal: 0, gp: 0, stone: 0, pot: 0 },
     shard: { kni: 0, war: 0, rog: 0, arc: 0, mag: 0, sag: 0, g: 0 },
@@ -497,14 +562,21 @@ function charStats(id) {
     if (it.fx) fx[it.fx] = (fx[it.fx] || 0) + 1;
     if (it.job) fx.jobfx[it.job] = 1;
   }
-  if (fx.jobfx.war && job === 'war') o.pa *= 1.08;
   if (fx.jobfx.mag && job === 'mag') o.ma *= 1.08;
   for (const k of STATK) o[k] = Math.round(o[k]);
   o.fx = fx;
   return o;
 }
 function power(id) { const s = charStats(id); return Math.round(s.hp / 4 + s.pa + s.ma + s.pd * 1.2 + s.md * 1.2 + s.spd / 2 + s.agi / 2 + s.hit / 3); }
+// 九宮格：位置 p = 排 × 3 + 路；排 0 前排、1 中排、2 後排；路 0 上、1 中、2 下。最多 6 人
+const TEAM_MAX = 6;
+const colOfP = p => Math.floor(p / 3), laneOfP = p => p % 3;
+const COLN = ['前排', '中排', '後排'], LANEN = ['上路', '中路', '下路'];
 const teamIds = () => S.team.filter(Boolean);
+const teamFull = () => teamIds().length >= TEAM_MAX;
+// 依職業找適合的空格（前排職業從前排找起，後排職業從後排找起；同一排先放中路）
+const JOBCOL = { adv: [0, 1, 2], kni: [0, 1, 2], war: [0, 1, 2], rog: [0, 1, 2], arc: [2, 1, 0], mag: [2, 1, 0], sag: [2, 1, 0] };
+function freeCellFor(id, t) { t = t || S.team; for (const c of JOBCOL[jobOf(id)]) for (const l of [1, 0, 2]) if (!t[c * 3 + l]) return c * 3 + l; return -1; }
 const teamPower = () => teamIds().reduce((a, id) => a + power(id), 0);
 
 function addExp(id, e) {
@@ -976,22 +1048,21 @@ function claimNewbie() {
 function claimMain(id) { const q = MAINQ.find(x => x.id === id); if (!q || S.q.main[id] || !q.chk()) return ''; S.q.main[id] = 1; giveBundle(q.give); return bundleText(q.give); }
 function qEvent() { }
 
-// 一鍵上陣：主角固定，其他 5 格挑戰力最高的；盡量照適合的排放，滿了就放另一排
+// 一鍵上陣：主角留在原本的格子，其他 5 人挑戰力最高的，依職業排位置
 function autoTeam() {
   const old = S.team.slice();
-  const pickN = Object.keys(S.comps).sort((a, b) => power(b) - power(a)).slice(0, 5);
-  const t = [null, null, null, null, null, null];
-  const hp = old.indexOf('hero'); t[hp >= 0 ? hp : 0] = 'hero';
-  const fr = [0, 1, 2], bk = [3, 4, 5];
-  for (const id of pickN) {
-    const want = JOBS[jobOf(id)].row === 'front' ? fr : bk, alt = want === fr ? bk : fr;
-    const p = want.find(i => !t[i]) ?? alt.find(i => !t[i]); if (p != null) t[p] = id;
-  }
+  const pickN = Object.keys(S.comps).sort((a, b) => power(b) - power(a)).slice(0, TEAM_MAX - 1);
+  const t = Array(9).fill(null);
+  const hp = old.indexOf('hero'); t[hp >= 0 ? hp : 1] = 'hero';
+  // 前排職業先排，前排才不會被後排職業佔走
+  pickN.sort((a, b) => JOBCOL[jobOf(a)][0] - JOBCOL[jobOf(b)][0]);
+  for (const id of pickN) { const p = freeCellFor(id, t); if (p >= 0) t[p] = id; }
   const changed = t.filter(id => id && !old.includes(id)).length;
   S.team = t; return { old, changed };
 }
 // 冒險這件小事 — 即時戰鬥引擎
-// 位置：0～2 前排（上到下），3～5 後排；頭目 big=1（中頭目）/2（區域頭目），pos 'bossB'（後排三格高）或 'bossA'（佔滿）
+// 位置：九宮格 0～8，排 = floor(pos/3)（0 前、1 中、2 後），路 = pos%3（0 上、1 中、2 下）
+// 頭目 big=1（中頭目）/2（區域頭目）固定站中排中路（pos 4），算整個中排、每一路都打得到
 let B = null;
 const WAVE_T = 90;
 function mkUnit(side, id, pos) {
@@ -1028,26 +1099,40 @@ function startBattle(r, s) {
   spawnWave();
   return B;
 }
-function spawnWave() {
-  const w = B.waves[B.wi]; B.foes = []; B.wt = 0;
-  if (w.boss) {
-    const mob = w.mobs.slice(0, 3);
-    mob.forEach((m, i) => B.foes.push(mkUnit(1, m, mob.length === 1 ? 1 : mob.length === 2 ? i * 2 : i)));
-    const b = mkUnit(1, w.boss, mob.length ? 'bossB' : 'bossA'); B.foes.push(b);
-    logp(`${w.boss.n}出現了！`, 1);
-  } else {
-    const ms = w.mobs; const front = [], back = [];
-    ms.forEach(m => (JOBS[monJob(m.n)].row === 'front' ? front : back).push(m));
-    while (front.length > 3) back.push(front.pop()); while (back.length > 3) front.push(back.pop());
-    const slots = n => n === 0 ? [] : n === 1 ? [1] : n === 2 ? [0, 2] : [0, 1, 2];
-    slots(front.length).forEach((p, i) => B.foes.push(mkUnit(1, front[i], p)));
-    slots(back.length).forEach((p, i) => B.foes.push(mkUnit(1, back[i], p + 3)));
+// 敵人自動排位：耐打的放前排、遠程和法術放後排、盜賊放中排；同一排先放中路
+const MONCOL = { kni: [0, 1, 2], war: [0, 1, 2], adv: [0, 1, 2], rog: [1, 0, 2], arc: [2, 1, 0], mag: [2, 1, 0], sag: [2, 1, 0] };
+function autoPlace(ms, taken) {
+  const used = new Set(taken || []), out = [];
+  for (const m of ms) {
+    let p = -1;
+    for (const c of MONCOL[monJob(m.n)]) { for (const l of [1, 0, 2]) if (!used.has(c * 3 + l)) { p = c * 3 + l; break; } if (p >= 0) break; }
+    if (p < 0) continue; used.add(p); out.push([m, p]);
   }
+  return out;
+}
+function spawnWave() {
+  const w = B.waves[B.wi]; B.foes = []; B.wt = 0; B.bossAlone = 0;
+  if (w.boss) {
+    // 頭目站中排中路，小怪站在頭目前面（前排）幫忙擋
+    const mob = w.mobs.slice(0, 3), lanes = mob.length === 1 ? [1] : mob.length === 2 ? [0, 2] : [0, 1, 2];
+    mob.forEach((m, i) => B.foes.push(mkUnit(1, m, lanes[i])));
+    B.foes.push(mkUnit(1, w.boss, 4));
+    logp(`${w.boss.n}出現了！`, 1);
+  } else autoPlace(w.mobs).forEach(([m, p]) => B.foes.push(mkUnit(1, m, p)));
   for (const h of B.heroes) { h.buffs = h.buffs.filter(b => b.aura); h.next = rnd(0.2, 1.2); h.charge = 0; h.stun = h.freeze = h.confuse = 0; }
 }
 const alive = a => a.filter(u => u.alive);
-const isFront = u => u.pos === 'bossA' || (typeof u.pos === 'number' && u.pos < 3);
-function frontOf(list) { return alive(list).filter(u => isFront(u)); }
+const colOf = u => u.big ? 1 : Math.floor(u.pos / 3);
+const laneOf = u => u.big ? -1 : u.pos % 3;          // -1：頭目，每一路都算
+// 最前面還有人的那一排、最後面還有人的那一排（只有一排時，沒有「後排」）
+function frontOf(list) { const al = alive(list); if (!al.length) return []; const c = Math.min(...al.map(colOf)); return al.filter(u => colOf(u) === c); }
+function backOf(list) { const al = alive(list); if (!al.length) return []; const lo = Math.min(...al.map(colOf)), hi = Math.max(...al.map(colOf)); return hi > lo ? al.filter(u => colOf(u) === hi) : []; }
+const isFront = u => { const side = u.side === 0 ? B.heroes : B.foes; return frontOf(side).includes(u); };
+const laneDist = (a, b) => laneOf(a) < 0 || laneOf(b) < 0 ? 0 : Math.abs(laneOf(a) - laneOf(b));
+// 優先打同一路；同一路沒有就打最近的那一路，一樣近就隨機
+function pickNear(u, pool) { if (!pool.length) return null; const d = Math.min(...pool.map(x => laneDist(u, x))); return pick(pool.filter(x => laneDist(u, x) === d)); }
+// 跟 t 同一路的敵人（弓手穿透用）；打到頭目時，用射手自己那一路
+function laneMates(list, t, u) { const L = laneOf(t) >= 0 ? laneOf(t) : laneOf(u); return alive(list).filter(x => x === t || laneOf(x) === L || x.big); }
 function fx(k, u, v, c) { if (B && B.fx && u) { B.fx.push({ k, u, v, c }); if (B.fx.length > 200) B.fx.splice(0, 100); } }
 function logp(t, imp) { B.log.push(t); if (B.log.length > 40) B.log.shift(); if (imp) B.last = t; }
 function bval(u, k) { let v = 0; for (const b of u.buffs) if (b.k === k) v += b.v; return v; }
@@ -1095,19 +1180,23 @@ function step(dt) {
   if (B.wt >= WAVE_T) return end(0, '時間到，撤退了。');
 }
 function end(win, msg) { B.over = 1; B.win = win; logp(msg, 1); }
+// MVP：傷害 + 治療 × 1.5（補師的數字通常比較小，加權後才有機會）
+function mvpOf() {
+  let best = null, bs = -1, dmg = 0, hl = 0;
+  for (const u of B.heroes) { const d = u.dmgT || 0, h = u.healT || 0; dmg += d; hl += h; const sc = d + h * 1.5; if (sc > bs) { bs = sc; best = u; } }
+  return best ? { id: best.id, dmg: best.dmgT || 0, heal: best.healT || 0, teamDmg: dmg, teamHeal: hl } : null;
+}
 
 function pickTarget(u) {
   const foes = u.side === 0 ? B.foes : B.heroes, al = alive(foes); if (!al.length) return null;
-  const job = u.job;
-  let pool = al;
-  if (job === 'kni' || job === 'war' || job === 'adv' || job === 'rog') {
-    const backs = al.filter(x => !isFront(x));
-    const rogBack = job === 'rog' && backs.length && Math.random() < (u.st.fx.jobfx.rog ? 0.7 : 0.5);
-    if (rogBack) pool = backs; else { const fr = frontOf(foes); if (fr.length) pool = fr; }
-  }
-  const taunts = pool.filter(x => x.trait === 'taunt' || bval(x, 'taunt') > 0 || x.job === 'kni' && x.side === 0 && x.st.fx.jobfx.kni);
-  if (taunts.length && Math.random() < 0.6) pool = taunts;
-  return pick(pool);
+  // 嘲諷優先：不管站在哪一排都會被拉去打（大招的嘲諷一定中，特性的嘲諷 60%）
+  const forced = al.filter(x => bval(x, 'taunt') > 0);
+  if (forced.length) return pickNear(u, forced);
+  const passive = al.filter(x => x.trait === 'taunt' || x.job === 'kni' && x.side === 0 && x.st.fx.jobfx.kni);
+  if (passive.length && Math.random() < 0.6) return pickNear(u, passive);
+  // 盜賊：有機會繞到最後面那一排
+  if (u.job === 'rog') { const bk = backOf(foes); if (bk.length && Math.random() < (u.st.fx.jobfx.rog ? 0.7 : 0.5)) return pickNear(u, bk); }
+  return pickNear(u, frontOf(foes));
 }
 function act(u) {
   fx('atk', u);
@@ -1157,12 +1246,16 @@ function attack(u, t, mul, o) {
   if (u.trait === 'beastBonus' && t.beast) d *= 1.3;
   if (u.trait === 'dotBonus' && t.dot.length) d *= 1.4;
   if (u.trait === 'drunk') d *= 1;
+  // 戰士・狂怒：每損失 10% 血量，傷害 +4%（最多 +36%）
+  if (u.side === 0 && u.job === 'war') d *= 1 + 0.04 * Math.min(9, Math.floor((1 - u.hp / u.mhp) * 10));
   let critC = 0.05 + (u.job === 'arc' ? 0.1 : 0) + 0.15 * (u.st.fx.crit || 0) + (u.st.fx.jobfx.arc && u.job === 'arc' ? 0.1 : 0);
   const crit = o.crit || Math.random() < critC;
   if (crit) { d *= 1.6; if (u.id === 'hero') { B.hero.crit++; S.st.crit++; } }
   const dealt = hurt(t, d, u);
   fx('hit', t, dealt, crit);
   if (u.st.fx.lifesteal) heal(u, dealt * 0.1 * u.st.fx.lifesteal, null, 2);
+  // 戰士・吸血：回復造成傷害的 8%（大招 30%，職業裝備再 +5%）
+  if (u.side === 0 && u.job === 'war' && u.alive) heal(u, dealt * ((o.ult ? 0.3 : 0.08) + (u.st.fx.jobfx.war ? 0.05 : 0)), null, 2);
   if (t.alive) {
     if (u.trait === 'poison' || o.poison) { addDot(t, atk * 0.15, 5, 'poison'); B.poisoned++; if (u.side === 0) reqEvent('poisoned', 1); }
     if (u.trait === 'burn' || o.burn) addDot(t, atk * 0.2, 4, 'burn');
@@ -1189,6 +1282,7 @@ function hurt(t, d, src, isDot) {
   if (t.shield > 0) { const a = Math.min(t.shield, rest); t.shield -= a; rest -= a; }
   t.hp -= rest;
   if (B.intro && t.hp < 1 && (t.side === 0 || B.phase < 4)) t.hp = 1;
+  if (src && src.side === 0) src.dmgT = (src.dmgT || 0) + d;
   if (src && src.side === 0 && src.id === 'hero') B.hero.dealt += d;
   if (t.id === 'hero') B.hero.taken += d;
   if (src && bval(t, 'reflect') > 0 && src.alive) { const rf = Math.round(d * 0.5); src.hp -= rf; if (src.hp <= 0) kill(src, t); }
@@ -1201,14 +1295,15 @@ function kill(t, src) {
   else {
     B.kills++; if (t.beast) B.beasts++; if (t.elite) B.eliteKilled++;
     if (t.big) { B.bossKilled = 1; logp(`${t.n}被打倒了！`, 1); } else logp(`${t.n}被打倒了。`);
-    if (src && src.id === 'hero' && !isFront(t) && B.wt <= 10) { B.hero.backKill++; S.st.backKill++; }
+    if (src && src.id === 'hero' && colOf(t) > 0 && B.wt <= 10) { B.hero.backKill++; S.st.backKill++; }
     // 小怪全倒，頭目站出來
-    const boss = B.foes.find(x => x.alive && x.pos === 'bossB');
-    if (boss && !B.foes.some(x => x.alive && !x.big)) { boss.pos = 'bossA'; logp(`${boss.n}：「沒用的東西，還是得靠我自己！」`, 1); }
+    const boss = B.foes.find(x => x.alive && x.big);
+    if (boss && !B.bossAlone && !B.foes.some(x => x.alive && !x.big)) { B.bossAlone = 1; logp(`${boss.n}：「沒用的東西，還是得靠我自己！」`, 1); }
   }
 }
 function heal(t, v, src, quiet) {
   if (!t.alive) return 0; v = Math.round(v); const real = Math.min(v, t.mhp - t.hp); t.hp += real;
+  if (src && src.side === 0) src.healT = (src.healT || 0) + real;
   if (src && src.id === 'hero') B.hero.healed += real;
   if (quiet !== 2 && real > 0) fx('heal', t, real);
   return real;
@@ -1229,16 +1324,16 @@ function ultimate(u) {
   switch (u.ult) {
     case 'advStrike': if (t) attack(u, t, 1.8); heal(u, u.mhp * 0.1, null, 1); break;
     case 'guard': u.buffs.push({ k: 'def', v: 0.5, t: 5 }, { k: 'taunt', v: 1, t: 5 }); break;
-    case 'heavy': if (t) attack(u, t, 2.5); break;
-    case 'backstab': { const backs = alive(op).filter(x => !isFront(x)); attack(u, backs.length ? pick(backs) : t, 2.2); break; }
-    case 'pierce': if (t) attack(u, t, 2.2, { pierce: 0.5 }); break;
-    case 'aoe': { const ts = alive(op); ts.forEach(x => attack(u, x, 0.9)); countMulti(u, ts.length); break; }
+    case 'heavy': if (t) attack(u, t, 2.5, { ult: 1 }); break;
+    case 'backstab': { const backs = backOf(op); attack(u, backs.length ? pickNear(u, backs) : t, 2.2); break; }
+    case 'pierce': if (t) { const ts = laneMates(op, t, u); fx('lane', u, t); ts.forEach(x => attack(u, x, 1.6, { pierce: 0.5 })); countMulti(u, ts.length); } break;
+    case 'aoe': { const ts = frontOf(op); fx('col', u, ts); ts.forEach(x => attack(u, x, 1.4)); countMulti(u, ts.length); break; }
     case 'healAll': alive(my).forEach(x => heal(x, x.mhp * 0.25, u, 1)); break;
     case 'fortress': u.buffs.push({ k: 'fortress', v: 1, t: 4 }, { k: 'def', v: 0.3, t: 4 }); break;
     case 'reflect': u.buffs.push({ k: 'reflect', v: 1, t: 5 }, { k: 'taunt', v: 1, t: 5 }); break;
     case 'frontSmash': { const fr = frontOf(op); (fr.length ? fr : alive(op)).forEach(x => { attack(u, x, 1.8); x.buffs.push({ k: 'defDown', v: 0.3, t: 6 }); }); break; }
     case 'multi': for (let i = 0; i < 6; i++) { const x = t && t.alive ? t : pickTarget(u); if (x) attack(u, x, 0.6); } break;
-    case 'backAll': { const backs = alive(op).filter(x => !isFront(x)); (backs.length ? backs : alive(op)).forEach(x => attack(u, x, 1.6)); break; }
+    case 'backAll': { const backs = backOf(op); (backs.length ? backs : alive(op)).forEach(x => attack(u, x, 1.6)); break; }
     case 'execute': { const al = alive(op); const low = al.reduce((a, x) => x.hp / x.mhp < a.hp / a.mhp ? x : a, al[0]); if (low) attack(u, low, 4); break; }
     case 'arrowRain': { const ts = alive(op); ts.forEach(x => attack(u, x, 1.3)); break; }
     case 'snipe': if (t) attack(u, t, 3, { crit: 1, pierce: 1, sure: 1 }); break;
@@ -1349,7 +1444,7 @@ function introScript() {
   const m = B.heroes.find(x => x.id === 'mira');
   if (B.phase === 0 && B.t > 2.6) {
     B.phase = 1;
-    const h = mkUnit(0, 'hero', 1); h.next = 0.6; B.heroes.push(h); m.pos = 4; m.next = 1.2;
+    const h = mkUnit(0, 'hero', 1); h.next = 0.6; B.heroes.push(h); m.pos = 7; m.next = 1.2;
     logp('——就在這時，一個人影擋在了米拉前面！', 1); B.rebuild = 1; B.pause = 1; B.tutStep = 'intro1'; return true;
   }
   if (B.phase === 1 && B.t > 6) { B.phase = 2; B.pause = 1; B.tutStep = 'intro4'; return true; }
@@ -1393,7 +1488,7 @@ const TUT = { a: null };
 const hn = () => (S && S.introDone ? esc(S.name) : '勇者') + '大人';
 // 說明卡片（也用在設定的「教學回顧」）
 const TUTCARD = {
-  team: ['排隊伍', '前排適合騎士、戰士、盜賊，負責擋攻擊；後排適合弓手、法師、賢者，比較安全。到「隊伍」分頁點格子就能換人。'],
+  team: ['排隊伍', '隊伍是九宮格，最多 6 人。敵人會先打最前面那一排，所以騎士、戰士適合站前排擋攻擊；弓手、法師、賢者站後排比較安全。點一個人選起來，再點另一格就能交換位置。'],
   gear: ['裝備', '在角色畫面按「自動裝備」，會幫你挑最適合這個職業的裝備。也可以點裝備欄位自己挑。'],
   rank: ['升階', '每 5 等就能升一次階，升階會讓主要數值變強（每階約 +5%，升到新的字母約 +17%），也能穿更高階的裝備。不升階也能繼續練等，只是會比較弱。在角色畫面或村莊的「訓練所」都能升階。F 階只要金幣，E 階以後還需要突破碎片。'],
   job15: ['轉職', '主角 15 等時，要轉職才能升到 E 階。先完成轉職任務「冒險家的覺悟」：不使用守護技能，打倒蘑菇森林第 5 關的樹墩老大。完成後到村莊的「轉職所」選擇職業。'],
@@ -1552,7 +1647,7 @@ function introEnd() {
       $('#sheet').classList.remove('on'); render();
       tutRun('team', [
         { sel: '.tabs div:nth-child(2)', click: 1, text: '{name}，先把我排進隊伍吧！點「隊伍」。' },
-        { sel: '#app [data-slot="4"]', click: 1, text: '點後排的空格。' },
+        { sel: '#app [data-slot="7"]', click: 1, text: '左邊是後排，右邊是前排。點後排中間的空格。' },
         { sel: '#sheet [data-cid="mira"]', click: 1, text: '選擇我！賢者適合站在後排。' },
         { text: TUTCARD.team[1] + '<br>之後拿到新夥伴，都可以這樣安排。' },
         { sel: '.tabs div:nth-child(1)', click: 1, text: '準備好了！回「村莊」看看吧。' },
@@ -1730,13 +1825,13 @@ function drawScene() {
 }
 
 // ---------- 位置 ----------
-// 我方：pos 0～2 前排、3～5 後排（之後改成 3×3）；敵方：0～2 前排、3～5 後排、bossA / bossB
+// 九宮格位置：排 0 前、1 中、2 後；路 0 上、1 中、2 下。頭目站中排中路
 let ROWY = [214, 254, 294];
+const COLX0 = [70, 47, 24], COLX1 = [130, 153, 176];
 function homeOf(u) {
-  if (u.side === 0) { const p = u.pos; return { x: p < 3 ? 64 : 28, y: ROWY[p % 3] }; }
-  if (u.pos === 'bossA') return { x: 150, y: ROWY[2] - 8 };
-  if (u.pos === 'bossB') return { x: 174, y: ROWY[2] - 8 };
-  const p = u.pos; return { x: p < 3 ? 136 : 172, y: ROWY[p % 3] };
+  if (u.side === 1 && u.big) return { x: u.big === 2 ? 160 : 156, y: ROWY[2] - 8 };
+  const c = Math.floor(u.pos / 3), l = u.pos % 3;
+  return { x: (u.side === 0 ? COLX0 : COLX1)[c], y: ROWY[l] };
 }
 const MELEE = { adv: 1, kni: 1, war: 1, rog: 1 };
 const isMelee = u => u.side === 0 ? !!MELEE[u.job] : !u.big && !!(JOBS[u.job] && JOBS[u.job].row === 'front');
@@ -1776,6 +1871,9 @@ function pxEvent(e) {
   if (e.k === 'dot') { const p = curPos(u); PX.pops.push({ x: p.x, y: p.y - hOf(u) - 4, t: fmt(e.v), col: '#c8a0ff', t0: now, sm: 1 }); if (u.side === 1) PX.total += e.v; }
   if (e.k === 'heal') { const p = curPos(u); PX.pops.push({ x: p.x, y: p.y - hOf(u) - 6, t: '+' + fmt(e.v), col: '#7aff9a', t0: now }); }
   if (e.k === 'miss') { const p = curPos(u); PX.pops.push({ x: p.x, y: p.y - hOf(u) - 6, t: '落空', col: '#d8d8d8', t0: now, sm: 1 }); }
+  // 法師大招：被打的那一排一起炸開；弓手穿透：整路一道光
+  if (e.k === 'col' && e.v) e.v.forEach(t => { const p = curPos(t); PX.booms.push({ x: p.x, y: p.y - 8, t0: now }); });
+  if (e.k === 'lane') { const t = e.v, up = curPos(u), tp = curPos(t); PX.beams.push({ x0: up.x, y: (t.big ? up.y : tp.y) - 10, dir: u.side === 0 ? 1 : -1, t0: now }); }
   if (e.k === 'ult') { PX.rings.push({ u, t0: now }); if (u.side === 0 && u.line && (!PX.bubble || now - PX.bubble.t0 > 1.6)) PX.bubble = { u, text: u.line.replace(/^「|」$/g, ''), t0: now }; }
 }
 const scaleOf = u => u.side === 0 ? 1 : u.big === 2 ? 1 : u.big === 1 ? 1.5 : u.elite ? 1.2 : 1;
@@ -1786,7 +1884,7 @@ function pxInit(wrap) {
   PX.cv = wrap.querySelector('canvas'); PX.g = PX.cv.getContext('2d');
   const vw = wrap.clientWidth || innerWidth, vh = wrap.clientHeight || innerHeight; PX.LH = Math.max(300, Math.min(520, Math.round(PX.LW * vh / vw))); PX.GY = Math.round(PX.LH * 0.34); const mid = PX.GY + (PX.LH - PX.GY - 70) / 2 + 12; ROWY = [mid - 38, mid + 2, mid + 42];
   PX.low = document.createElement('canvas'); PX.low.width = PX.LW; PX.low.height = PX.LH; PX.lg = PX.low.getContext('2d');
-  PX.pops = []; PX.shots = []; PX.rings = []; PX.bubble = null; PX.total = 0;
+  PX.pops = []; PX.shots = []; PX.rings = []; PX.booms = []; PX.beams = []; PX.bubble = null; PX.total = 0;
   pxResize();
 }
 function pxResize() {
@@ -1822,6 +1920,10 @@ function pxDraw(now) {
   // 箭、法術
   PX.shots = PX.shots.filter(s => now - s.t0 < s.dur);
   for (const s of PX.shots) { const t = (now - s.t0) / s.dur, x = s.x0 + (s.x1 - s.x0) * t, y = s.y0 + (s.y1 - s.y0) * t; if (s.arrow) { PR(x - 3, y, 6, 1, s.col); PR(x + (s.x1 > s.x0 ? 2 : -3), y - 1, 2, 3, '#c8c8d8'); } else { PR(x - 2, y - 2, 4, 4, s.col); PG.globalAlpha = 0.5; PR(x - 3, y - 3, 6, 6, s.col); PG.globalAlpha = 1; } }
+  PX.booms = PX.booms.filter(b => now - b.t0 < 0.45);
+  for (const b of PX.booms) { const t = (now - b.t0) / 0.45, r = 3 + t * 12; PG.globalAlpha = 1 - t; PG.fillStyle = '#ffb04a'; PG.beginPath(); PG.arc(b.x, b.y, r, 0, Math.PI * 2); PG.fill(); PG.fillStyle = '#fff3b0'; PG.beginPath(); PG.arc(b.x, b.y, r * 0.5, 0, Math.PI * 2); PG.fill(); PG.globalAlpha = 1; }
+  PX.beams = PX.beams.filter(b => now - b.t0 < 0.35);
+  for (const b of PX.beams) { const t = (now - b.t0) / 0.35, x1 = b.dir > 0 ? PX.LW : 0; PG.globalAlpha = 1 - t; PR(Math.min(b.x0, x1), b.y - 1, Math.abs(x1 - b.x0), 3, '#fff3c8'); PR(Math.min(b.x0, x1), b.y, Math.abs(x1 - b.x0), 1, '#ffffff'); PG.globalAlpha = 1; }
   // 放大到螢幕
   const g = PX.g, k = PX.k; g.imageSmoothingEnabled = false; g.drawImage(PX.low, 0, 0, PX.cv.width, PX.cv.height);
   // 圖片角色畫在高解析度這層（保留細節）
@@ -1887,7 +1989,7 @@ function ask(msg, ok, fn, no, nofn) { const d = $('#dlg'); d.innerHTML = `<div c
 function info(html) { ask(html, '關閉', null, 0); }
 function toast(t, ms) { const el = $('#toast'); el.textContent = t; el.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => el.style.display = 'none', ms || 2200); }
 function sheet(html) { $('#sheet .in').innerHTML = html; $('#sheet').classList.add('on'); }
-function closeSheet() { $('#sheet').classList.remove('on'); setTimeout(tutCheck, 350); }
+function closeSheet() { FORM = null; $('#sheet').classList.remove('on'); setTimeout(tutCheck, 350); }
 $('#sheet').addEventListener('click', e => { if (e.target.id === 'sheet') closeSheet(); });
 // 往下拉關閉（內容捲到最上面時才算）
 let SD = null;
@@ -1909,9 +2011,9 @@ function render() {
   const f = { village: vVillage, team: vTeam, bat: vBattle, bag: vBag }[TAB] || vVillage;
   $('#app').innerHTML = f();
   const tabs = [['village', '村莊'], ['team', '隊伍'], ['bat', '戰鬥'], ['bag', '背包']];
-  $('.tabs').innerHTML = tabs.map(([k, n]) => `<div class="${TAB === k ? 'on' : ''}" ${on(() => { if (k === 'village') VB = null; TAB = k; render(); scrollTo(0, 0); })}>${n}${k === 'village' && BLD.some(b => bldDot(b[0])) ? '<i class="dot"></i>' : ''}${k === 'team' && (teamGap() || teamIds().some(rankDot)) ? '<i class="dot"></i>' : ''}</div>`).join('');
+  $('.tabs').innerHTML = tabs.map(([k, n]) => `<div class="${TAB === k ? 'on' : ''}" ${on(() => { if (k === 'village') VB = null; SEL = null; TAB = k; render(); scrollTo(0, 0); })}>${n}${k === 'village' && BLD.some(b => bldDot(b[0])) ? '<i class="dot"></i>' : ''}${k === 'team' && (teamGap() || teamIds().some(rankDot)) ? '<i class="dot"></i>' : ''}</div>`).join('');
 }
-function teamGap() { return S.team.some(x => !x) && Object.keys(S.comps).some(id => !S.team.includes(id)); }
+function teamGap() { return !teamFull() && Object.keys(S.comps).some(id => !S.team.includes(id)); }
 function anyClaim() {
   if (newbieCheck()) return true;
   if (curMain().some(q => q.chk())) return true;
@@ -1921,15 +2023,44 @@ function anyClaim() {
 }
 
 // ---------- 主頁 ----------
+// 九宮格：畫面上從左到右是 後排、中排、前排（敵人在右邊）
+// 點兩下交換：先點一格選起來，再點另一格就交換／移過去。SEL = 選中的格子編號，或 { add: 角色 } 準備上陣
+let SEL = null, FORM = null;   // FORM：出發前布陣視窗開著時記住關卡
 function teamGrid() {
-  let h = '<div class="grid2"><div class="sub" style="text-align:center;font-size:11px">後排</div><div class="sub" style="text-align:center;font-size:11px">前排</div>';
-  for (let row = 0; row < 3; row++) for (const p of [row + 3, row]) {
-    const id = S.team[p];
-    if (!id) { h += `<div class="cell empty" data-slot="${p}" ${on(() => slotPick(p))}>＋</div>`; continue; }
+  let h = '<div class="grid3"><div class="gh">後排</div><div class="gh">中排</div><div class="gh">前排 ▸</div>';
+  for (let lane = 0; lane < 3; lane++) for (const col of [2, 1, 0]) {
+    const p = col * 3 + lane, id = S.team[p], sel = SEL === p ? ' sel' : '';
+    if (!id) { h += `<div class="cell empty${SEL != null ? ' tgt' : ''}" data-slot="${p}" ${on(() => cellTap(p))}>${SEL != null ? '放這裡' : '＋'}</div>`; continue; }
     const c = charOf(id), dot = rankDot(id);
-    h += `<div class="cell c2" data-slot="${p}" data-cid="${id}" ${on(() => charSheet(id))}><div class="row"><span>${esc(nameOf(id))}<span class="tag">${id === 'hero' ? '主角' : rarOf(id)}</span></span><span class="sub">${fmt(power(id))}</span></div><div class="sub" style="font-size:11.5px">${jobName(id)}・${rk(id)} Lv ${c.lv}${dot ? ' <b class="red">可升階</b>' : ''}</div>${dot ? '<i class="dot"></i>' : ''}</div>`;
+    h += `<div class="cell c3${sel}" data-slot="${p}" data-cid="${id}" ${on(() => cellTap(p))}><b>${esc(nameOf(id))}</b><div class="sub">${jobName(id)}</div><div class="sub">Lv ${c.lv}・${fmt(power(id))}</div>${dot ? '<i class="dot"></i>' : ''}</div>`;
   }
-  return h + '</div>';
+  h += '</div>';
+  if (typeof SEL === 'number' && S.team[SEL]) {
+    const id = S.team[SEL];
+    h += `<div class="selbar"><span>已選：<b>${esc(nameOf(id))}</b><br><span class="sub">點另一格交換位置</span></span><span class="btns"><button class="sm" ${on(() => { SEL = null; charSheet(id); })}>查看</button>${id !== 'hero' ? `<button class="sm" ${on(() => { S.team[SEL] = null; SEL = null; save(); refreshTeam(); })}>下場</button>` : ''}<button class="sm" ${on(() => { SEL = null; refreshTeam(); })}>取消</button></span></div>`;
+  } else if (SEL && SEL.add) {
+    h += `<div class="selbar"><span>點一個格子，讓 <b>${esc(nameOf(SEL.add))}</b> 上陣<br><span class="sub">點有人的格子會換掉那個人</span></span><span class="btns"><button class="sm" ${on(() => { SEL = null; refreshTeam(); })}>取消</button></span></div>`;
+  } else h += '<p class="sub" style="font-size:11.5px;margin:4px 0 0">點角色選起來，再點另一格交換位置。敵人會先打最前面那一排。</p>';
+  return h;
+}
+function refreshTeam() { if (FORM) formSheet(FORM.r, FORM.s); else render(); }
+function cellTap(p) {
+  const id = S.team[p];
+  if (SEL && SEL.add) { const a = SEL.add; SEL = null; placeAt(p, a); return; }
+  if (typeof SEL === 'number') {
+    const q = SEL; SEL = null;
+    if (q !== p) { S.team[p] = S.team[q]; S.team[q] = id || null; save(); }
+    refreshTeam(); return;
+  }
+  if (!id) { slotPick(p); return; }
+  SEL = p; refreshTeam();
+}
+// 讓某人上到第 p 格（原本有人就換下來）
+function placeAt(p, id) {
+  const cur = S.team[p];
+  if (cur === 'hero') { toast('主角一定要出戰，不能被換下來'); refreshTeam(); return; }
+  if (!cur && teamFull()) { toast(`隊伍最多 ${TEAM_MAX} 人，先讓人下場`); refreshTeam(); return; }
+  doSwap(p, id);
 }
 const BLD = [['guild', '冒險者公會', '任務'], ['tavern', '酒館', '招募夥伴'], ['train', '訓練所', '升階・資質'], ['job', '轉職所', '主角轉職'], ['smith', '武器庫', '強化・分解'], ['shop', '商店', '公會商店'], ['arena', '競技場', '施工中']];
 function jobReady() { const i = rankUpInfo('hero'); return !!((i.job || i.adv || i.awak) && i.ok); }
@@ -1982,14 +2113,14 @@ function doNewbie() {
   save(); render();
   if (r.tavern) { sheet(`<div class="big">酒館開張了！</div><p>酒館老闆送你一次<b>免費招募</b>，必定是 SR 以上的夥伴！另外送你 100 寶石和 3,000 金幣。</p><button class="pri" style="width:100%" ${on(() => { closeSheet(); goBld('tavern'); })}>去酒館</button>`); return; }
   const c = CMAP[r.comp];
-  sheet(`<div class="big">${c.n} 成為你的夥伴了！</div><p class="sub">${JOBS[c.job].n}（${JOBS[c.job].row === 'front' ? '適合前排' : '適合後排'}）・${c.r}　${c.desc}</p><p>${c.line}</p><p class="sub" style="font-size:12.5px">到「隊伍」分頁把${c.n}排進隊伍吧。</p><button class="pri" style="width:100%" ${on(() => { closeSheet(); TAB = 'team'; render(); })}>去排隊伍</button>`);
+  sheet(`<div class="big">${c.n} 成為你的夥伴了！</div><p class="sub">${JOBS[c.job].n}（${JOBS[c.job].row === 'front' ? '適合前排' : '適合後排'}）・${c.r}　${c.desc}</p><p>「${JOINL[r.comp] || c.line.replace(/^「|」$/g, '')}」</p><p class="sub" style="font-size:12.5px">到「隊伍」分頁把${c.n}排進隊伍吧。</p><button class="pri" style="width:100%" ${on(() => { closeSheet(); TAB = 'team'; render(); })}>去排隊伍</button>`);
 }
 function settingsSheet() {
   sheet(`<div class="big">設定</div>
   <h3>備份</h3><p class="sub" style="font-size:12px">把下面的文字複製起來存好，換手機時貼回來就能還原。</p>
   <textarea id="bk" style="width:100%;height:70px;font-size:10px" readonly>${btoa(unescape(encodeURIComponent(JSON.stringify(S))))}</textarea>
   <div class="btns mt"><button ${on(() => { const t = $('#bk'); t.select(); try { navigator.clipboard.writeText(t.value); toast('已複製'); } catch (e) { document.execCommand('copy'); toast('已複製'); } })}>複製備份</button>
-  </div><h3>還原備份</h3><textarea id="rs" style="width:100%;height:60px;font-size:12px" placeholder="把備份文字貼在這裡"></textarea><button class="mt" style="width:100%" ${on(() => { const v = $('#rs').value; if (!v.trim()) { toast('請先貼上備份文字'); return; } let o; try { o = JSON.parse(decodeURIComponent(escape(atob(v.trim())))); if (!o.hero) throw 0; } catch (e) { toast('備份文字不正確'); return; } ask('還原後，目前的進度會被備份取代，確定嗎？', '還原', () => { S = o; save(); closeSheet(); render(); toast('已還原'); }); })}>還原備份</button>
+  </div><h3>還原備份</h3><textarea id="rs" style="width:100%;height:60px;font-size:12px" placeholder="把備份文字貼在這裡"></textarea><button class="mt" style="width:100%" ${on(() => { const v = $('#rs').value; if (!v.trim()) { toast('請先貼上備份文字'); return; } let o; try { o = JSON.parse(decodeURIComponent(escape(atob(v.trim())))); if (!o.hero) throw 0; } catch (e) { toast('備份文字不正確'); return; } ask('還原後，目前的進度會被備份取代，確定嗎？', '還原', () => { S = o; migrate(); save(); closeSheet(); render(); toast('已還原'); }); })}>還原備份</button>
   <h3>教學回顧</h3><div class="btns">${Object.keys(TUTCARD).map(k => `<button class="sm" style="flex:none" ${on(() => info(`<b>${TUTCARD[k][0]}</b><br>${TUTCARD[k][1]}`))}>${TUTCARD[k][0]}</button>`).join('')}</div>
   <h3>重新開始</h3><button style="width:100%" class="red" ${on(() => ask('確定要刪除所有進度，重新開始嗎？這個動作不能復原。', '刪除', () => { try { localStorage.removeItem(SAVEKEY); } catch (e) { } cloudWipe(); S = null; $('#sheet').classList.remove('on'); boot(); }))}>刪除進度</button>`);
 }
@@ -2091,24 +2222,28 @@ function gskPick(i) {
   }).join('')}</div>`);
 }
 function slotPick(p) {
-  const cur = S.team[p], others = Object.keys(S.comps).filter(id => !S.team.includes(id)).sort((a, b) => power(b) - power(a));
-  const rowN = p < 3 ? '前排' : '後排';
-  let h = `<div class="big">${rowN}第 ${p % 3 + 1} 格</div>`;
-  if (cur) h += `<p>目前：${esc(nameOf(cur))}</p>`;
-  const swap = S.team.map((id, i) => id && i !== p ? `<button class="sm" style="margin:2px" ${on(() => { S.team[i] = S.team[p]; S.team[p] = id; save(); closeSheet(); render(); })}>和${esc(nameOf(id))}換位</button>` : '').join('');
-  if (swap) h += `<div>${swap}</div>`;
-  if (cur && cur !== 'hero') h += `<button class="mt" style="width:100%" ${on(() => { S.team[p] = null; save(); closeSheet(); render(); })}>讓${esc(nameOf(cur))}下場</button>`;
-  h += `<h3>換上其他夥伴</h3><div class="list">${others.map(id => `<div class="row" data-cid="${id}" ${on(() => doSwap(p, id))}><span>${CMAP[id].n}<span class="tag">${CMAP[id].r}</span><br><span class="sub" style="font-size:12px">${JOBS[CMAP[id].job].n}（${JOBS[CMAP[id].job].row === 'front' ? '適合前排' : '適合後排'}）・${rk(id)} Lv ${S.comps[id].lv}</span></span><span class="sub">${fmt(power(id))}</span></div>`).join('') || '<div class="sub">沒有其他夥伴了</div>'}</div>`;
+  if (teamFull()) { toast(`隊伍最多 ${TEAM_MAX} 人，可以先點人選起來，再點這格移過來`); return; }
+  const others = Object.keys(S.comps).filter(id => !S.team.includes(id)).sort((a, b) => power(b) - power(a));
+  const fit = id => JOBCOL[CMAP[id].job][0] === colOfP(p) ? '適合這一排' : JOBCOL[CMAP[id].job][0] === 0 ? '適合前排' : '適合後排';
+  let h = `<div class="big">${COLN[colOfP(p)]}・${LANEN[laneOfP(p)]}</div>`;
+  h += `<div class="list mt">${others.map(id => `<div class="row" data-cid="${id}" ${on(() => doSwap(p, id))}><span>${CMAP[id].n}<span class="tag">${CMAP[id].r}</span><br><span class="sub" style="font-size:12px">${JOBS[CMAP[id].job].n}（${fit(id)}）・${rk(id)} Lv ${S.comps[id].lv}</span></span><span class="sub">${fmt(power(id))}</span></div>`).join('') || '<div class="sub">沒有其他夥伴了</div>'}</div>`;
   sheet(h);
 }
 function doSwap(p, id) {
   const cur = S.team[p];
   if (cur === 'hero') { toast('主角一定要出戰，可以先和別人換位'); return; }
   S.team[p] = id;
+  const done = () => { save(); if (FORM) formSheet(FORM.r, FORM.s); else { closeSheet(); render(); } };
   if (cur && SLOTS.some(s => charOf(cur).gear[s])) {
     sheet(`<div class="big">要把${esc(nameOf(cur))}的裝備轉給${CMAP[id].n}嗎？</div><p class="sub">穿不了的裝備（例如職業專屬）會放回背包。</p>
-    <div class="btns"><button class="pri" ${on(() => { const r = transferGear(cur, id); save(); closeSheet(); render(); toast(`轉移了 ${r.moved} 件` + (r.back.length ? `，${r.back.length} 件放回背包` : '')); })}>一鍵轉移</button><button ${on(() => { save(); closeSheet(); render(); })}>不用</button></div>`);
-  } else { save(); closeSheet(); render(); }
+    <div class="btns"><button class="pri" ${on(() => { const r = transferGear(cur, id); done(); toast(`轉移了 ${r.moved} 件` + (r.back.length ? `，${r.back.length} 件放回背包` : '')); })}>一鍵轉移</button><button ${on(done)}>不用</button></div>`);
+  } else done();
+}
+// 出發前布陣（跟隊伍頁同一個九宮格）
+function formSheet(r, s) {
+  FORM = { r, s };
+  sheet(`<div class="big">布陣</div><div class="sub" style="margin-bottom:6px">${REGIONS[r].n} 第 ${s} 關　戰力 ${fmt(teamPower())}</div>${teamGrid()}
+  <div class="btns mt"><button ${on(() => { SEL = null; const x = autoTeam(); save(); formSheet(r, s); toast(x.changed ? `換上了 ${x.changed} 人` : '已重新排好位置'); })}>一鍵上陣</button><button class="pri" ${on(() => { SEL = null; FORM = null; closeSheet(); goBattle(r, s); })}>出發</button></div>`);
 }
 function lvLine(id) {
   const c = charOf(id), lim = capOf(id), isH = id === 'hero';
@@ -2118,7 +2253,7 @@ function charSheet(id) {
   const c = charOf(id), st = charStats(id), isH = id === 'hero';
   const C = isH ? null : CMAP[id], p = S.team.indexOf(id);
   let h = `<div class="row"><span class="big">${esc(nameOf(id))}</span><span>${jobName(id)}・${RANKN[c.rank]}　${isH ? '主角' : C.r}</span></div>`;
-  h += `<div class="btns mt">${p >= 0 ? `<button ${on(() => slotPick(p))}>換人・換位</button>` : `<button ${on(() => { const q = S.team.indexOf(null); if (q < 0) { toast('隊伍滿了，先點隊伍裡的人換下來'); return; } S.team[q] = id; save(); closeSheet(); render(); toast(`${nameOf(id)} 上陣了`); })}>上陣</button>`}</div>`;
+  h += `<div class="btns mt">${p >= 0 ? `<button ${on(() => { SEL = p; if (!FORM) closeSheet(); refreshTeam(); toast('點另一格交換位置'); })}>換位置</button>` : `<button ${on(() => { SEL = { add: id }; if (FORM) refreshTeam(); else { closeSheet(); TAB = 'team'; render(); scrollTo(0, 0); } toast(teamFull() ? '隊伍滿了，點一個人換下來' : '點一個格子放上去'); })}>上陣</button>`}</div>`;
   if (C) h += `<p class="sub" style="margin:6px 0 4px">${C.desc}<br>特色：${C.feat}</p>`;
   h += lvLine(id);
   h += `<div class="box mt" style="display:grid;grid-template-columns:1fr 1fr;gap:3px 12px;font-size:13px">${STATK.map(k => `<div class="row"><span class="sub">${STATN[k]}</span><span>${fmt(st[k])}</span></div>`).join('')}</div>`;
@@ -2166,7 +2301,7 @@ function trainSheet(id) {
   sheet(h);
 }
 // ---------- 轉職所 ----------
-const JOBROLE = { kni: '前排坦克，血多防高，保護隊友', war: '前排輸出，攻擊力高', rog: '前排刺客，速度快，能繞到後排偷襲', arc: '後排遠程，單體輸出，常常爆擊', mag: '後排法師，魔法攻擊，能打好幾個敵人', sag: '後排補師，補血和強化隊友' };
+const JOBROLE = { kni: '前排坦克，血多防高，保護隊友', war: '前排輸出，血越少打越痛，打人會吸血', rog: '前排刺客，速度快，能繞到後排偷襲', arc: '後排遠程，常常爆擊，大招能射穿一整路', mag: '後排法師，魔法攻擊，大招炸敵人最前面一整排', sag: '後排補師，補血和強化隊友' };
 function jobBody() {
   const h = S.hero, info = rankUpInfo('hero'), jq = jobQuest();
   let o = `<div class="box"><div class="row"><span>目前職業</span><span class="b">${jobName('hero')}</span></div>`;
@@ -2224,7 +2359,7 @@ function stageSheet(r, s) {
   sheet(`<div class="big">${REGIONS[r].n} 第 ${s} 關</div><div class="sub">敵人等級 Lv ${stageLv(r, s)}　你的戰力 ${fmt(teamPower())}</div>
   <h3>出現的敵人</h3><div>${lay.join('、')}${s === 5 ? '、<b>' + REGIONS[r].mid + '</b>' : s === 10 ? '、<b>' + REGIONS[r].boss + '</b>' : ''}</div>
   <h3>星星條件（可以分次拿）</h3><div class="list">${conds.map((c, i) => `<div class="row"><span>${c === 'clear' ? '過關' : STARC[c]}</span><span>${st[i] ? '★' : '☆'}</span></div>`).join('')}</div>
-  <div class="btns mt"><button class="pri" ${on(() => { closeSheet(); goBattle(r, s); })}>挑戰</button><button ${can3 && swLeft() ? '' : 'disabled'} ${on(() => doSweep(r, s))}>${can3 ? `掃蕩（剩 ${swLeft()}/${swMax()}）` : '三星後可掃蕩'}</button></div>
+  <div class="btns mt"><button ${on(() => formSheet(r, s))}>布陣</button><button class="pri" ${on(() => { closeSheet(); goBattle(r, s); })}>挑戰</button><button ${can3 && swLeft() ? '' : 'disabled'} ${on(() => doSweep(r, s))}>${can3 ? `掃蕩（剩 ${swLeft()}/${swMax()}）` : '三星後可掃蕩'}</button></div>
   ${can3 ? sweepBuyLine(() => stageSheet(r, s)) : ''}`);
 }
 function sweepBuyLine(again) {
@@ -2236,7 +2371,7 @@ function sweepBuyLine(again) {
   return t + '</p>';
 }
 function goBattle(r, s) {
-  const gap = S.team.filter(x => !x).length;
+  const gap = TEAM_MAX - teamIds().length;
   if (teamGap()) ask(`隊伍還有 ${gap} 個空位，要先去安排嗎？`, '去安排', () => { TAB = 'team'; render(); }, '直接出發', () => battleStart(r, s));
   else battleStart(r, s);
 }
@@ -2246,8 +2381,20 @@ function doSweep(r, s) {
 }
 // ---------- 戰鬥畫面 ----------
 let RAF = null, LT = 0, CELLS = {};
+// 劇情對話：點一下下一句，可以跳過
+function storyDlg(lines, cb) {
+  let i = 0; const el = document.createElement('div'); el.className = 'sdlg'; document.body.appendChild(el);
+  const done = () => { el.remove(); if (cb) cb(); };
+  const draw = () => { const [who, t] = lines[i], nm = s => s.replace(/\{name\}/g, esc(S.name));
+    el.innerHTML = `<button class="sm sskip">跳過 ▸▸</button><div class="sbox"><div class="swho">${nm(who)}</div><div class="stxt">${nm(t)}</div><div class="snext">${i < lines.length - 1 ? '▼' : '（點一下開始）'}</div></div>`;
+    el.querySelector('.sskip').onclick = e => { e.stopPropagation(); done(); }; };
+  el.onclick = () => { i++; if (i >= lines.length) done(); else draw(); };
+  draw();
+}
+function storyOnce(k, cb) { S.seen = S.seen || {}; if (!STORYD[k] || S.seen[k]) return false; S.seen[k] = 1; save(); storyDlg(STORYD[k], cb); return true; }
 function battleStart(r, s) {
   if (!teamIds().length) return;
+  if (!S.prog.clear[stageKey(r, s)] && storyOnce(`${r}-${s}-pre`, () => battleStart(r, s))) return;
   startBattle(r, s);
   $('#bat').classList.add('on'); document.body.style.overflow = 'hidden';
   buildBat(); LT = performance.now(); cancelAnimationFrame(RAF); RAF = requestAnimationFrame(loop);
@@ -2270,7 +2417,7 @@ function buildCells() {
   B.wbuilt = B.wi; $('#bgrid').innerHTML = '';
   const side = (list, el) => { el.innerHTML = ''; list.forEach(u => { const d = document.createElement('div'); d.className = 'vp'; d.appendChild(portrait(u, 24)); d.dataset.k = list.indexOf(u); el.appendChild(d); }); };
   side(B.heroes, $('#vsl')); side(B.foes.filter(u => !u.big), $('#vsr'));
-  const boss = B.foes.find(u => u.big); if (boss) $('#vsr').prepend(Object.assign(document.createElement('div'), { className: 'vp boss' })).appendChild(portrait(boss, 30));
+  const boss = B.foes.find(u => u.big); if (boss) { const d = Object.assign(document.createElement('div'), { className: 'vp boss' }); d.appendChild(portrait(boss, 30)); $('#vsr').prepend(d); }
 }
 function drawFx() { for (const e of B.fx) pxEvent(e); B.fx.length = 0; }
 function drawBat() {
@@ -2297,18 +2444,43 @@ function loop(now) {
 function battleEnd() {
   if (!B || B.ended) return; B.ended = 1;
   if (B.intro) { introEnd(); return; }
-  const res = finishBattle(), r = B.r, s = B.s;
+  const mvp = B.win ? mvpOf() : null, res = finishBattle(), r = B.r, s = B.s; res.mvp = mvp;
   $('#bat').classList.remove('on'); document.body.style.overflow = '';
-  render(); resultSheet(res, r, s);
+  render();
+  if (res.win && storyOnce(`${r}-${s}-post`, () => resultSheet(res, r, s))) return;
+  resultSheet(res, r, s);
+}
+const HEROMVP = ['這點小事，交給我吧！', '冒險嘛，就是一件一件小事累積起來的。', '大家都辛苦了！下一關也一起加油！', '還好有大家在。'];
+function mvpCard(m) {
+  const id = m.id, heal = m.heal * 1.5 > m.dmg;
+  const art = typeof ART !== 'undefined' && ART[id] ? `<div class="mvpimg" style="background-image:url(${ART[id]})"></div>` : '';
+  const line = id === 'hero' ? pick(HEROMVP) : CMAP[id].line.replace(/^「|」$/g, '');
+  return `<div class="mvp">${art}<div><div class="mvpt">MVP</div><div class="big" style="margin:0">${esc(nameOf(id))}</div><div>${heal ? `治療 <b>${fmt(m.heal)}</b>` : `傷害 <b>${fmt(m.dmg)}</b>`}</div><div class="sub" style="font-size:12.5px">「${esc(line)}」</div></div></div>
+  <div class="sub" style="font-size:12px;text-align:center">全隊：傷害 ${fmt(m.teamDmg)}${m.teamHeal ? `・治療 ${fmt(m.teamHeal)}` : ''}</div>`;
+}
+// 輸了：依目前狀況給下一步的建議
+function loseTips() {
+  const t = [], ids = teamIds();
+  if (teamGap()) t.push(`隊伍還有 ${TEAM_MAX - ids.length} 個空位，多帶幾個夥伴。`);
+  const backJobs = ids.filter(id => colOfP(S.team.indexOf(id)) === 0 && ['arc', 'mag', 'sag'].includes(jobOf(id)));
+  if (backJobs.length) t.push(`${backJobs.map(nameOf).map(esc).join('、')}站在前排，容易被先打倒，試試移到後排。`);
+  const fr = ids.filter(id => colOfP(S.team.indexOf(id)) === 0);
+  if (!ids.some(id => jobOf(id) === 'kni')) t.push('隊伍裡沒有騎士，敵人會直接打你的輸出，試試讓騎士站前排擋攻擊。');
+  else if (!fr.some(id => jobOf(id) === 'kni')) t.push('騎士沒有站在前排，試試把騎士放前排擋攻擊。');
+  if (!ids.some(id => jobOf(id) === 'sag')) t.push('帶一個賢者可以幫大家補血。');
+  if (ids.some(rankDot)) t.push('有人可以升階了，到隊伍點他看看。');
+  t.push('升級、換更好的裝備（自動裝備），戰鬥中記得用守護技能。');
+  return t.slice(0, 3);
 }
 function resultSheet(res, r, s) {
   let h = `<div class="big">${res.win ? (res.sweep ? '掃蕩完成' : '過關！') : '失敗了……'}</div>`;
   if (!res.win) {
-    h += `<p class="sub">可以試試：升級或升階、換上更好的裝備（自動裝備）、調整前後排、戰鬥中用守護技能。</p>`;
+    h += `<div class="box mt" style="font-size:13px"><b>可以試試：</b><br>${loseTips().map(t => '・' + t).join('<br>')}</div>`;
     h += `<div class="btns"><button class="pri" ${on(() => { closeSheet(); battleStart(r, s); })}>再試一次</button><button ${on(closeSheet)}>返回</button></div>`;
     sheet(h); return;
   }
   const g = res.g;
+  if (res.mvp) h += mvpCard(res.mvp);
   if (res.stars) h += `<div class="stars big">${stars(res.stars)}</div>${res.newStars ? `<div class="sub">新拿到 ${res.newStars} 顆星</div>` : ''}`;
   const sh = Object.keys(g.shard).map(j => `${JOBS[j].n}碎片 ${g.shard[j]}`);
   h += `<h3>獎勵</h3><div>經驗值 ${fmt(g.exp)}（主角 ×1.5）、金幣 ${fmt(g.gold)}、強化石 ${g.stone}${g.gem ? '、寶石 ' + g.gem : ''}${g.pot ? '、經驗藥水 ' + g.pot : ''}${g.gshard ? '、通用碎片 ' + g.gshard : ''}${g.qitem ? `、${COLLECT[r]} ${g.qitem}` : ''}</div>`;
@@ -2408,7 +2580,10 @@ function boot() {
   if (S) { migrate(); resetPeriodic(); guildFill(); save(); }
   titleScreen();
 }
-function migrate() { S.tut = S.tut || {}; if (S.introDone == null) S.introDone = 1; S.q.jobq = S.q.jobq || {}; S.set = S.set || { spd: 1 }; S.qitem = S.qitem || [0, 0, 0, 0, 0, 0, 0]; }
+function migrate() {
+  // 舊存檔：6 格（前排 0～2、後排 3～5）轉成九宮格（前排 0～2、後排 6～8）
+  if (S.team.length === 6) { const t = Array(9).fill(null); S.team.forEach((id, i) => { if (id) t[i < 3 ? i : i + 3] = id; }); S.team = t; }
+  S.tut = S.tut || {}; if (S.introDone == null) S.introDone = 1; S.q.jobq = S.q.jobq || {}; S.set = S.set || { spd: 1 }; S.qitem = S.qitem || [0, 0, 0, 0, 0, 0, 0]; }
 // iPhone：擋掉雙指縮放和雙擊放大；長按不跳出拷貝選單（輸入框除外）
 ['gesturestart', 'gesturechange'].forEach(ev => document.addEventListener(ev, e => e.preventDefault(), { passive: false }));
 document.addEventListener('selectstart', e => { if (!e.target.closest || !e.target.closest('input,textarea,select')) e.preventDefault(); });
