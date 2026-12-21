@@ -194,6 +194,15 @@ button,div,span{touch-action:manipulation}
 .sdlg .stxt{font-size:15px;line-height:1.55}
 .sdlg .snext{text-align:right;font-size:11px;color:var(--sub);margin-top:4px}
 .sdlg .sskip{position:fixed;top:calc(12px + env(safe-area-inset-top));right:12px}
+
+/* 頭像：小頭像裁出待機圖的上半身；avf 顯示整個待機姿勢 */
+.av{flex:none;display:inline-block;width:var(--s);height:calc(var(--s) * .85);background-repeat:no-repeat;background-size:calc(var(--s) * 4.8) auto;background-position:calc(var(--s) * -.3) 0;image-rendering:pixelated;vertical-align:middle}
+.avf{flex:none;display:inline-block;background-repeat:no-repeat;background-size:300% auto;background-position:0 0;image-rendering:pixelated}
+.cell.c3{display:flex;gap:4px;align-items:center}
+.cell.c3 .ct{min-width:0;flex:1}
+.lh{display:flex;align-items:center;gap:8px;min-width:0}
+.pc .av{margin-right:4px}
+.chead{display:flex;align-items:center;gap:10px}
 </style></head><body><div id="app"></div><div class="tabs"></div><div id="bat"></div><div id="sheet"><div class="in"></div></div><div id="toast"></div><div id="dlg"></div><div id="tut"></div><script>
 // 冒險這件小事 — 遊戲資料
 const JOBS = {
@@ -1977,6 +1986,29 @@ function portrait(u, size) {
   if (u.side === 0) drawHum(10, 34, 1, lookOf(u), {}); else { const h = monHeight(u.n); PG.save(); const s = h > 22 ? 20 / h : 1; PG.translate(10, 19); PG.scale(s, s); PG.translate(-10, -19); drawMonArt(u, 10, 19, -1, null); PG.restore(); }
   c.style.width = c.style.height = (size || 26) + 'px'; c.style.imageRendering = 'pixelated'; return c;
 }
+
+// ---------- 介面用的頭像 ----------
+// 每個角色一個 CSS class（圖片只放一次，列表不用重複塞圖）
+(function () {
+  if (typeof document === 'undefined' || typeof ART === 'undefined') return;
+  const st = document.createElement('style'); st.textContent = Object.keys(ART).map(k => `.av-${k}{background-image:url(${ART[k]})}`).join('\n'); document.head.appendChild(st);
+})();
+let HEROAV = { key: null, el: null };
+// 主角還沒有圖：用程式畫的頭像，換職業或覺醒時重畫
+function heroAvatar() {
+  const key = S.hero.job + (S.hero.awak ? 'a' : '');
+  if (HEROAV.key === key) return;
+  const c = document.createElement('canvas'); c.width = 20; c.height = 20; const keep = PG; PG = c.getContext('2d');
+  drawHum(10, 34, 1, lookOf({ side: 0, id: 'hero' }), {}); PG = keep;
+  if (!HEROAV.el) { HEROAV.el = document.createElement('style'); document.head.appendChild(HEROAV.el); }
+  HEROAV.el.textContent = `.av-hero{background-image:url(${c.toDataURL()});background-size:100% 100%!important;background-position:0 0!important}`; HEROAV.key = key;
+}
+// s：頭像寬度（px）。full=1 顯示整個待機姿勢
+function avHTML(id, s, full) {
+  if (id === 'hero') heroAvatar();
+  else if (typeof ART === 'undefined' || !ART[id]) return '';
+  return full ? `<span class="avf av-${id}" style="width:${s}px;height:${Math.round(s * 56 / 64)}px"></span>` : `<span class="av av-${id}" style="--s:${s}px"></span>`;
+}
 // 冒險這件小事 — 畫面
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -2032,7 +2064,7 @@ function teamGrid() {
     const p = col * 3 + lane, id = S.team[p], sel = SEL === p ? ' sel' : '';
     if (!id) { h += `<div class="cell empty${SEL != null ? ' tgt' : ''}" data-slot="${p}" ${on(() => cellTap(p))}>${SEL != null ? '放這裡' : '＋'}</div>`; continue; }
     const c = charOf(id), dot = rankDot(id);
-    h += `<div class="cell c3${sel}" data-slot="${p}" data-cid="${id}" ${on(() => cellTap(p))}><b>${esc(nameOf(id))}</b><div class="sub">${jobName(id)}</div><div class="sub">Lv ${c.lv}・${fmt(power(id))}</div>${dot ? '<i class="dot"></i>' : ''}</div>`;
+    h += `<div class="cell c3${sel}" data-slot="${p}" data-cid="${id}" ${on(() => cellTap(p))}>${avHTML(id, 28)}<div class="ct"><b>${esc(nameOf(id))}</b><div class="sub">${jobName(id)}</div><div class="sub">Lv ${c.lv}・${fmt(power(id))}</div></div>${dot ? '<i class="dot"></i>' : ''}</div>`;
   }
   h += '</div>';
   if (typeof SEL === 'number' && S.team[SEL]) {
@@ -2206,7 +2238,7 @@ function vTeam() {
   if (!TF.open) return o;
   o += `<div class="chips">${chip(TF.job, 'all', '全部', () => { TF.job = 'all'; render(); })}${JOBKEYS.map(j => chip(TF.job, j, JOBS[j].n, () => { TF.job = j; render(); })).join('')}</div>
   <div class="chips">${['all', 'SSR', 'SR', 'R'].map(r => chip(TF.rar, r, r === 'all' ? '全部' : r, () => { TF.rar = r; render(); })).join('')}<button class="sm" style="flex:none;margin-left:auto" ${on(() => { TF.sort = (TF.sort + 1) % 3; render(); })}>排序：${SORTN[TF.sort]}</button></div>
-  <div class="box list" style="padding:2px 8px">${ids.map(id => `<div class="row" data-cid="${id}" ${on(() => charSheet(id))}><span>${esc(nameOf(id))}<span class="tag">${rarOf(id)}</span>${rankDot(id) ? '<span class="tag red">可升階</span>' : ''}<br><span class="sub" style="font-size:12px">${jobName(id)}・${rk(id)}　Lv ${charOf(id).lv}${charOf(id).apt ? '　資質+' + charOf(id).apt : ''}</span></span><span class="sub">${fmt(power(id))} ›</span></div>`).join('') || `<div class="sub">${all.length ? '沒有符合條件的角色' : '所有角色都在隊伍裡了'}</div>`}</div>`;
+  <div class="box list" style="padding:2px 8px">${ids.map(id => `<div class="row" data-cid="${id}" ${on(() => charSheet(id))}><span class="lh">${avHTML(id, 30)}<span>${esc(nameOf(id))}<span class="tag">${rarOf(id)}</span>${rankDot(id) ? '<span class="tag red">可升階</span>' : ''}<br><span class="sub" style="font-size:12px">${jobName(id)}・${rk(id)}　Lv ${charOf(id).lv}${charOf(id).apt ? '　資質+' + charOf(id).apt : ''}</span></span></span><span class="sub">${fmt(power(id))} ›</span></div>`).join('') || `<div class="sub">${all.length ? '沒有符合條件的角色' : '所有角色都在隊伍裡了'}</div>`}</div>`;
   return o;
 }
 function doAutoTeam() {
@@ -2226,7 +2258,7 @@ function slotPick(p) {
   const others = Object.keys(S.comps).filter(id => !S.team.includes(id)).sort((a, b) => power(b) - power(a));
   const fit = id => JOBCOL[CMAP[id].job][0] === colOfP(p) ? '適合這一排' : JOBCOL[CMAP[id].job][0] === 0 ? '適合前排' : '適合後排';
   let h = `<div class="big">${COLN[colOfP(p)]}・${LANEN[laneOfP(p)]}</div>`;
-  h += `<div class="list mt">${others.map(id => `<div class="row" data-cid="${id}" ${on(() => doSwap(p, id))}><span>${CMAP[id].n}<span class="tag">${CMAP[id].r}</span><br><span class="sub" style="font-size:12px">${JOBS[CMAP[id].job].n}（${fit(id)}）・${rk(id)} Lv ${S.comps[id].lv}</span></span><span class="sub">${fmt(power(id))}</span></div>`).join('') || '<div class="sub">沒有其他夥伴了</div>'}</div>`;
+  h += `<div class="list mt">${others.map(id => `<div class="row" data-cid="${id}" ${on(() => doSwap(p, id))}><span class="lh">${avHTML(id, 30)}<span>${CMAP[id].n}<span class="tag">${CMAP[id].r}</span><br><span class="sub" style="font-size:12px">${JOBS[CMAP[id].job].n}（${fit(id)}）・${rk(id)} Lv ${S.comps[id].lv}</span></span></span><span class="sub">${fmt(power(id))}</span></div>`).join('') || '<div class="sub">沒有其他夥伴了</div>'}</div>`;
   sheet(h);
 }
 function doSwap(p, id) {
@@ -2252,7 +2284,7 @@ function lvLine(id) {
 function charSheet(id) {
   const c = charOf(id), st = charStats(id), isH = id === 'hero';
   const C = isH ? null : CMAP[id], p = S.team.indexOf(id);
-  let h = `<div class="row"><span class="big">${esc(nameOf(id))}</span><span>${jobName(id)}・${RANKN[c.rank]}　${isH ? '主角' : C.r}</span></div>`;
+  let h = `<div class="chead">${avHTML(id, isH ? 48 : 80, !isH)}<div style="flex:1"><div class="big" style="margin:0">${esc(nameOf(id))}</div><div>${jobName(id)}・${RANKN[c.rank]}　${isH ? '主角' : C.r}</div>${isH ? '' : `<div class="sub" style="font-size:12px">${esc(C.line)}</div>`}</div></div>`;
   h += `<div class="btns mt">${p >= 0 ? `<button ${on(() => { SEL = p; if (!FORM) closeSheet(); refreshTeam(); toast('點另一格交換位置'); })}>換位置</button>` : `<button ${on(() => { SEL = { add: id }; if (FORM) refreshTeam(); else { closeSheet(); TAB = 'team'; render(); scrollTo(0, 0); } toast(teamFull() ? '隊伍滿了，點一個人換下來' : '點一個格子放上去'); })}>上陣</button>`}</div>`;
   if (C) h += `<p class="sub" style="margin:6px 0 4px">${C.desc}<br>特色：${C.feat}</p>`;
   h += lvLine(id);
@@ -2287,12 +2319,12 @@ function rankBlock(id, again) {
 // ---------- 訓練所 ----------
 function trainBody() {
   const ids = ['hero', ...Object.keys(S.comps)].sort((a, b) => (S.team.includes(b) - S.team.includes(a)) || power(b) - power(a));
-  return `<div class="box list" style="padding:2px 8px">${ids.map(id => { const c = charOf(id); return `<div class="row" data-cid="${id}" ${on(() => trainSheet(id))}><span>${esc(nameOf(id))}${S.team.includes(id) ? '<span class="tag">出戰</span>' : ''}<br><span class="sub" style="font-size:12px">${jobName(id)}・${rk(id)}　Lv ${c.lv}　資質 +${c.apt}</span></span><span class="${rankDot(id) ? 'b red' : 'sub'}">${rankDot(id) ? '可升階 ›' : '›'}</span></div>`; }).join('')}</div>
+  return `<div class="box list" style="padding:2px 8px">${ids.map(id => { const c = charOf(id); return `<div class="row" data-cid="${id}" ${on(() => trainSheet(id))}><span class="lh">${avHTML(id, 30)}<span>${esc(nameOf(id))}${S.team.includes(id) ? '<span class="tag">出戰</span>' : ''}<br><span class="sub" style="font-size:12px">${jobName(id)}・${rk(id)}　Lv ${c.lv}　資質 +${c.apt}</span></span></span><span class="${rankDot(id) ? 'b red' : 'sub'}">${rankDot(id) ? '可升階 ›' : '›'}</span></div>`; }).join('')}</div>
   <p class="sub" style="font-size:12px">經驗藥水剩 ${S.cur.pot} 瓶・通用碎片 ${S.shard.g}・冒險家勳章 ${S.cur.medal}</p>`;
 }
 function trainSheet(id) {
   const c = charOf(id), apt = aptInfo(id), isH = id === 'hero';
-  let h = `<div class="row"><span class="big">${esc(nameOf(id))}</span><span>${jobName(id)}・${RANKN[c.rank]}</span></div>`;
+  let h = `<div class="chead">${avHTML(id, isH ? 48 : 80, !isH)}<div style="flex:1"><div class="big" style="margin:0">${esc(nameOf(id))}</div><div>${jobName(id)}・${RANKN[c.rank]}</div></div></div>`;
   h += lvLine(id) + rankBlock(id, trainSheet);
   h += `<h3>資質 +${c.apt} / +5</h3>`;
   if (apt.max) h += `<div class="sub">已經點滿了</div>`;
@@ -2453,7 +2485,7 @@ function battleEnd() {
 const HEROMVP = ['這點小事，交給我吧！', '冒險嘛，就是一件一件小事累積起來的。', '大家都辛苦了！下一關也一起加油！', '還好有大家在。'];
 function mvpCard(m) {
   const id = m.id, heal = m.heal * 1.5 > m.dmg;
-  const art = typeof ART !== 'undefined' && ART[id] ? `<div class="mvpimg" style="background-image:url(${ART[id]})"></div>` : '';
+  const art = avHTML(id, id === 'hero' ? 64 : 96, id !== 'hero');
   const line = id === 'hero' ? pick(HEROMVP) : CMAP[id].line.replace(/^「|」$/g, '');
   return `<div class="mvp">${art}<div><div class="mvpt">MVP</div><div class="big" style="margin:0">${esc(nameOf(id))}</div><div>${heal ? `治療 <b>${fmt(m.heal)}</b>` : `傷害 <b>${fmt(m.dmg)}</b>`}</div><div class="sub" style="font-size:12.5px">「${esc(line)}」</div></div></div>
   <div class="sub" style="font-size:12px;text-align:center">全隊：傷害 ${fmt(m.teamDmg)}${m.teamHeal ? `・治療 ${fmt(m.teamHeal)}` : ''}</div>`;
@@ -2499,14 +2531,14 @@ function resultSheet(res, r, s) {
 
 // ---------- 酒館 ----------
 const RORD = { SSR: 0, SR: 1, R: 2 };
-function compInfo(id) { const c = CMAP[id]; info(`<div class="big">${c.n}<span class="tag">${c.r}</span></div><div class="sub">${JOBS[c.job].n}・${JOBS[c.job].row === 'front' ? '適合前排' : '適合後排'}</div><p style="margin:8px 0 4px">${c.desc}</p><div>特色：${c.feat}</div><p class="sub" style="font-size:12.5px">${c.line}</p>`); }
+function compInfo(id) { const c = CMAP[id]; info(`<div class="chead">${avHTML(id, 96, 1)}<div><div class="big" style="margin:0">${c.n}<span class="tag">${c.r}</span></div><div class="sub">${JOBS[c.job].n}・${JOBS[c.job].row === 'front' ? '適合前排' : '適合後排'}</div></div></div><p style="margin:8px 0 4px">${c.desc}</p><div>特色：${c.feat}</div><p class="sub" style="font-size:12.5px">${c.line}</p>`); }
 function pullGrid(list) {
   // list: [{id, dup}]
   const L = list.slice().sort((a, b) => RORD[CMAP[a.id].r] - RORD[CMAP[b.id].r]);
   const cnt = { SSR: 0, SR: 0, R: 0 }, jc = {};
   L.forEach(x => { const c = CMAP[x.id]; cnt[c.r]++; jc[c.job] = (jc[c.job] || 0) + 1; });
   const sum = ['SSR', 'SR', 'R'].filter(r => cnt[r]).map(r => `${r} ${cnt[r]}`).join('・') + '｜' + JOBKEYS.filter(j => jc[j]).map(j => `${JOBS[j].n} ${jc[j]}`).join('、');
-  return `<div class="sub" style="font-size:12px;margin:4px 0 6px">${sum}</div><div class="pg">${L.map(x => { const c = CMAP[x.id]; return `<div class="pc r${c.r}" ${on(() => compInfo(x.id))}><div class="row"><span>${c.n}</span><span class="pr">${c.r}</span></div><div class="pj">${JOBS[c.job].n}・${JOBS[c.job].row === 'front' ? '前排' : '後排'}${x.dup === 1 ? '・結晶+1' : x.dup === 0 ? '・NEW' : ''}</div></div>`; }).join('')}</div><div class="sub" style="font-size:11.5px;margin-top:4px">點格子可以看個性和戰鬥特色</div>`;
+  return `<div class="sub" style="font-size:12px;margin:4px 0 6px">${sum}</div><div class="pg">${L.map(x => { const c = CMAP[x.id]; return `<div class="pc r${c.r}" ${on(() => compInfo(x.id))}><div class="row"><span class="lh" style="gap:4px">${avHTML(x.id, 30)}<span>${c.n}</span></span><span class="pr">${c.r}</span></div><div class="pj">${JOBS[c.job].n}・${JOBS[c.job].row === 'front' ? '前排' : '後排'}${x.dup === 1 ? '・結晶+1' : x.dup === 0 ? '・NEW' : ''}</div></div>`; }).join('')}</div><div class="sub" style="font-size:11.5px;margin-top:4px">點格子可以看個性和戰鬥特色</div>`;
 }
 function vTavern() {
   if (S.q.nb < NEWBIE.length) return `<div class="box"><div class="big">酒館</div><p class="sub">完成新手任務「酒館開張」後開放。</p></div>`;
