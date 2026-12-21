@@ -208,7 +208,7 @@ button,div,span{touch-action:manipulation}
 #vnew{display:none;position:fixed;left:50%;transform:translateX(-50%);top:calc(8px + env(safe-area-inset-top));z-index:70;background:var(--fg);color:var(--inv);padding:8px 16px;border-radius:20px;font-size:13.5px;font-weight:700;box-shadow:0 2px 10px rgba(0,0,0,.25);cursor:pointer;white-space:nowrap}
 #vnew.on{display:block}
 </style></head><body><div id="vnew"></div><div id="app"></div><div class="tabs"></div><div id="bat"></div><div id="sheet"><div class="in"></div></div><div id="toast"></div><div id="dlg"></div><div id="tut"></div><script>
-const BUILD = '1797859067';
+const BUILD = '1797865023';
 // 冒險這件小事 — 遊戲資料
 const JOBS = {
   adv:  { n: '冒險家', row: 'front', atk: 'p', base: { hp: 120, pa: 14, ma: 10, pd: 8, md: 8, spd: 100, agi: 10, hit: 95 } },
@@ -1159,6 +1159,57 @@ function eff(u, k) {
 }
 const interval = u => clamp(2.2 * 100 / eff(u, 'spd'), 0.45, 6) * (u.trait === 'heavyShot' ? 1.9 : 1);
 
+// ---------- 移動（引擎座標：x 0～200，y 0/40/80 對應上中下三路） ----------
+// 近戰會鎖定目標、自由往任何方向走過去，到了才出手；同一隻目標的攻擊者錯開站位
+const EX0 = [70, 47, 24], EX1 = [130, 153, 176], EY = [0, 40, 80];
+const MELEE = { adv: 1, kni: 1, war: 1, rog: 1 };
+const isMelee = u => u.side === 0 ? !!MELEE[u.job] : !u.big && !!(JOBS[u.job] && JOBS[u.job].row === 'front');
+function homeE(u) {
+  if (u.side === 1 && u.big) return { x: u.big === 2 ? 160 : 156, y: 72 };
+  return { x: (u.side === 0 ? EX0 : EX1)[Math.floor(u.pos / 3)], y: EY[u.pos % 3] };
+}
+const SLOTOFF = [[0, 0], [-2, -17], [-2, 17], [15, 0], [13, -17], [13, 17], [26, -9], [26, 9]];
+const MOVESPD = 55;
+function meleeSpot(u, t) {
+  const mates = (u.side === 0 ? B.heroes : B.foes).filter(x => x.alive && isMelee(x) && x.tgt === t);
+  mates.sort((a, b) => a.pos - b.pos);
+  const i = Math.max(0, mates.indexOf(u)), o = SLOTOFF[i % SLOTOFF.length], reach = (t.big ? 30 : 19) + o[0];
+  const dir = u.side === 0 ? -1 : 1; // 站在目標靠自己這一邊
+  return { x: clamp(t.x + dir * reach, 8, 192), y: clamp(t.y + o[1], -8, 88) };
+}
+function moveU(u, dt) {
+  if (u.x == null) { const h = homeE(u); u.x = h.x; u.y = h.y; }
+  u.inR = 0;
+  if (!u.alive || u.stun > 0 || u.freeze > 0 || u.charge > 0 || (u.side === 1 && B.timeStop > 0)) { u.walk = 0; return; }
+  let tx, ty;
+  if (isMelee(u)) {
+    const foes = alive(u.side === 0 ? B.foes : B.heroes);
+    const forced = foes.filter(x => bval(x, 'taunt') > 0);
+    if (!u.tgt || !u.tgt.alive || (forced.length && !forced.includes(u.tgt))) {
+      u.tgt = foes.length ? pickTarget(u, 1) : null;
+      // 分散：選到的目標已經被 2 個以上近戰圍住，就換同一排比較少人打的
+      const cnt = t => (u.side === 0 ? B.heroes : B.foes).filter(x => x !== u && x.alive && isMelee(x) && x.tgt === t).length;
+      if (u.tgt && !forced.length && !u.tgt.big && cnt(u.tgt) >= 2) {
+        const alt = frontOf(u.side === 0 ? B.foes : B.heroes).filter(x => x !== u.tgt).sort((a, b) => cnt(a) - cnt(b) || laneDist(u, a) - laneDist(u, b))[0];
+        if (alt && cnt(alt) < cnt(u.tgt)) u.tgt = alt;
+      }
+    }
+    // 已經被敵方近戰貼身：站住，直接回打對方（不然兩邊會互相追著一直跑）
+    if (!forced.length) {
+      const on = foes.filter(e => e.inR && e.tgt === u && isMelee(e));
+      if (on.length) {
+        const e = on.includes(u.tgt) ? u.tgt : on.reduce((a, b) => Math.hypot(a.x - u.x, a.y - u.y) < Math.hypot(b.x - u.x, b.y - u.y) ? a : b);
+        if (Math.hypot(e.x - u.x, e.y - u.y) <= (e.big || u.big ? 40 : 30)) { u.tgt = e; u.walk = 0; u.inR = 1; return; }
+      }
+    }
+    if (u.tgt) { const sp = meleeSpot(u, u.tgt); tx = sp.x; ty = sp.y; }
+  }
+  if (tx == null) { const h = homeE(u); tx = h.x; ty = h.y; }
+  const dx = tx - u.x, dy = ty - u.y, d = Math.hypot(dx, dy), sp = MOVESPD * (u.job === 'rog' ? 1.4 : 1) * (u.slow > 0 ? 0.7 : 1) * dt; // 盜賊跑比較快，才繞得到後排
+  if (d <= sp) { u.x = tx; u.y = ty; u.walk = 0; } else { u.x += dx / d * sp; u.y += dy / d * sp; u.walk = 1; }
+  if (u.tgt && Math.hypot(tx - u.x, ty - u.y) < 7) u.inR = 1;
+}
+
 function step(dt) {
   if (!B || B.over || B.pause) return;
   if (B.intro && introScript()) return;
@@ -1175,12 +1226,24 @@ function step(dt) {
     if (u.regen && u.alive) { u.regen.t -= dt; heal(u, u.mhp * 0.01 * dt, null, 2); if (u.regen.t <= 0) u.regen = null; }
   }
   if (B.timeStop > 0) B.timeStop -= dt;
+  for (const u of all) if (u.x == null) { const h = homeE(u); u.x = h.x; u.y = h.y; }
+  for (const u of all) moveU(u, dt);
+  // 同一邊的人不要疊在一起：太近就互相推開一點
+  // 同一邊 14、敵我之間 12（頭目用它的大小），重疊就互相推開；頭目不會被推動
+  { const al = all.filter(u => u.alive); for (let i = 0; i < al.length; i++) for (let j = i + 1; j < al.length; j++) {
+    const a = al[i], b = al[j], R = a.big || b.big ? 30 : 16;
+    let dx = b.x - a.x, dy = b.y - a.y; const d = Math.hypot(dx, dy) || 0.01; if (d >= R) continue;
+    const k = (R - d) * Math.min(1, dt * 8), nx = dx / d, ny = dy / d, wa = a.big ? 0 : b.big ? 1 : 0.5, wb = b.big ? 0 : a.big ? 1 : 0.5;
+    a.x -= nx * k * wa; a.y -= ny * k * wa; b.x += nx * k * wb; b.y += ny * k * wb;
+    for (const u of [a, b]) { u.x = clamp(u.x, 8, 192); u.y = clamp(u.y, -10, 90); }
+  } }
   for (const u of all) {
     if (!u.alive || B.over) continue;
     if (u.side === 1 && B.timeStop > 0) continue;
     if (u.stun > 0 || u.freeze > 0) continue;
     if (u.charge > 0) { u.charge -= dt; if (u.charge <= 0) bossBlast(u); continue; }
     u.next -= dt;
+    if (u.next <= 0 && isMelee(u) && !u.inR) { u.next = 0; continue; } // 近戰：還沒走到就先不出手
     if (u.next <= 0) { u.next = interval(u); if (u.confuse > 0) { u.confuse = 0; logp(`${u.n}一臉困惑，忘了要做什麼。`); continue; } act(u); }
   }
   const hp = alive(B.heroes).reduce((a, u) => a + u.hp, 0), mhp = B.heroes.reduce((a, u) => a + u.mhp, 0);
@@ -1201,8 +1264,10 @@ function mvpOf() {
   return best ? { id: best.id, dmg: best.dmgT || 0, heal: best.healT || 0, teamDmg: dmg, teamHeal: hl } : null;
 }
 
-function pickTarget(u) {
+function pickTarget(u, fresh) {
   const foes = u.side === 0 ? B.foes : B.heroes, al = alive(foes); if (!al.length) return null;
+  // 近戰：已經鎖定、而且走到旁邊的目標就繼續打它
+  if (!fresh && isMelee(u) && u.tgt && u.tgt.alive) return u.tgt;
   // 嘲諷優先：不管站在哪一排都會被拉去打（大招的嘲諷一定中，特性的嘲諷 60%）
   const forced = al.filter(x => bval(x, 'taunt') > 0);
   if (forced.length) return pickNear(u, forced);
@@ -1852,37 +1917,13 @@ function drawScene() {
 // ---------- 位置 ----------
 // 九宮格位置：排 0 前、1 中、2 後；路 0 上、1 中、2 下。頭目站中排中路
 let ROWY = [214, 254, 294];
-const COLX0 = [70, 47, 24], COLX1 = [130, 153, 176];
-function homeOf(u) {
-  if (u.side === 1 && u.big) return { x: u.big === 2 ? 160 : 156, y: ROWY[2] - 8 };
-  const c = Math.floor(u.pos / 3), l = u.pos % 3;
-  return { x: (u.side === 0 ? COLX0 : COLX1)[c], y: ROWY[l] };
-}
-const MELEE = { adv: 1, kni: 1, war: 1, rog: 1 };
-const isMelee = u => u.side === 0 ? !!MELEE[u.job] : !u.big && !!(JOBS[u.job] && JOBS[u.job].row === 'front');
-// 前線接戰：近戰角色走到目標面前就留在那裡打；目標倒下才走向下一個。遠程站在原位
-function nearestFoe(u) { const fs = alive(u.side === 0 ? B.foes : B.heroes); let best = null, bd = 1e9; const me = curPos(u); for (const f of fs) { const p = curPos(f), d = Math.abs(p.x - me.x) + Math.abs(p.y - me.y) * 0.6; if (d < bd) { bd = d; best = f; } } return best; }
-function curPos(u) { if (u._cx == null) { const h = homeOf(u); u._cx = h.x; u._cy = h.y; } return { x: u._cx, y: u._cy }; }
-function stepMove(u, dt) {
-  const h = homeOf(u); curPos(u);
-  if (!u.alive) return;
-  let tx = h.x, ty = h.y;
-  if (isMelee(u)) {
-    let t = u._tgt && u._tgt.alive ? u._tgt : nearestFoe(u);
-    if (t) {
-      // 只在左右方向前進，維持自己那一排的高度；同時打同一隻的人前後錯開
-      const tp = curPos(t), list = (u.side === 0 ? B.heroes : B.foes).filter(x => x.alive && isMelee(x) && x.pos !== u.pos && homeOf(x).y === h.y && (x._tgt && x._tgt.alive ? x._tgt : null) === t), i = list.filter(x => (u.side === 0 ? x._cx > u._cx : x._cx < u._cx)).length;
-      const reach = (t.big ? 26 : 17) + i * 10; tx = tp.x + (u.side === 0 ? -reach : reach); ty = h.y;
-    }
-  }
-  tx = Math.max(10, Math.min(PX.LW - 10, tx)); ty = Math.max(ROWY[0] - 8, Math.min(ROWY[2] + 8, ty));
-  const dx = tx - u._cx, dy = ty - u._cy, d = Math.hypot(dx, dy), sp = 55 * dt;
-  u._walk = d > 1.5; if (d <= sp) { u._cx = tx; u._cy = ty; } else { u._cx += dx / d * sp; u._cy += dy / d * sp; }
-}
+function homeOf(u) { const h = homeE(u); return { x: h.x, y: ROWY[0] + h.y }; }
+// 位置由戰鬥引擎決定（battle.js 的 moveU），這裡只把引擎座標換成畫面座標
+function curPos(u) { if (u.x == null) return homeOf(u); return { x: u.x, y: ROWY[0] + u.y * (ROWY[2] - ROWY[0]) / 80 }; }
 function posOf(u) {
   const c = curPos(u); let x = c.x, y = c.y, atk = 0;
   if (u._lunge != null) { const t = (PX.now - u._lunge) / 0.25; if (t >= 1) u._lunge = null; else { atk = 1; x += (u.side === 0 ? 1 : -1) * (isMelee(u) ? 4 : 1.5) * Math.sin(t * Math.PI); } }
-  return { x, y, walk: u._walk, atk };
+  return { x, y, walk: u.walk, atk };
 }
 
 // ---------- 事件 ----------
@@ -1918,7 +1959,6 @@ function pxResize() {
 }
 function pxDraw(now) {
   if (!PX.cv || !B) return; const dt = PX.now ? Math.min(0.1, now - PX.now) : 0; PX.now = now; PX.frame++;
-  if (!B.pause && !B.over) for (const u of B.heroes.concat(B.foes)) stepMove(u, dt * (B.spd || 1));
   if (PX.cv.width !== Math.round((PX.cv.clientWidth || 360) * Math.min(3, window.devicePixelRatio || 1))) pxResize();
   PG = PX.lg; PG.imageSmoothingEnabled = false; const bg = SPR['bg_' + (B.r || 0)]; const hasBg = bg && bg.complete && bg.naturalWidth; if (hasBg) PG.clearRect(0, 0, PX.LW, PX.LH); else drawScene();
   const all = B.heroes.concat(B.foes).map(u => ({ u, p: posOf(u) })).sort((a, b) => a.p.y - b.p.y);
