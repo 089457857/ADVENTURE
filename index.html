@@ -148,6 +148,25 @@ button,div,span{touch-action:manipulation}
 #bossbar .bb{height:8px;background:rgba(0,0,0,.55);border:1px solid #000;border-radius:2px;overflow:hidden;margin-top:2px}#bossbar .bb i{display:block;height:100%;background:#e5484d}
 .tdmg{text-align:center;font-size:13px;color:var(--sub);margin:6px 0 2px}.tdmg b{color:var(--red);font-size:17px}
 #bat{gap:0}
+/* 全畫面戰鬥 */
+#bat{padding:0!important;background:#6fae4f}
+#bat .scene{position:absolute;inset:0;border-radius:0}
+#bat .scene canvas{width:100%;height:100%;aspect-ratio:auto}
+.btop{position:absolute;left:0;right:0;top:0;padding:calc(6px + env(safe-area-inset-top)) 8px 0;pointer-events:none}
+.btop .vs{pointer-events:auto;background:rgba(20,20,28,.72)}
+.bsub{display:flex;align-items:center;justify-content:space-between;margin-top:4px}
+.bsub .stg{color:#fff;font-size:12px;text-shadow:0 1px 2px #000;margin:0}
+.bset{pointer-events:auto;width:34px;height:34px;border-radius:50%;border:none;background:rgba(20,20,28,.6);color:#fff;font-size:18px;padding:0;display:grid;place-items:center}
+#bossbar{position:static;margin-top:4px}
+.bbot{position:absolute;left:0;right:0;bottom:0;padding:0 10px calc(10px + env(safe-area-inset-bottom));pointer-events:none}
+.bbot .tdmg{color:#fff;text-shadow:0 1px 3px #000;margin:0 0 6px}.bbot .tdmg b{color:#ffd23f}
+.brow{display:flex;align-items:flex-end;justify-content:space-between}
+.gskr{display:flex;gap:8px;pointer-events:auto}
+.gb{position:relative;width:58px;height:58px;border-radius:50%;border:2px solid #ffd23f;background:rgba(20,20,28,.75);color:#fff;font-size:11.5px;font-weight:700;padding:4px;line-height:1.15;overflow:hidden}
+.gb span{position:relative;z-index:1}
+.gb::after{content:"";position:absolute;left:0;right:0;bottom:0;height:var(--p,0%);background:rgba(0,0,0,.6);transition:height .2s}
+.gb.cd{border-color:#666;color:#ccc;font-size:18px}
+.spdb{pointer-events:auto;width:46px;height:46px;border-radius:50%;border:2px solid #fff;background:rgba(20,20,28,.7);color:#fff;font-weight:800;font-size:15px;padding:0}
 </style></head><body><div id="app"></div><div class="tabs"></div><div id="bat"></div><div id="sheet"><div class="in"></div></div><div id="toast"></div><div id="dlg"></div><div id="tut"></div><script>
 // 冒險這件小事 — 遊戲資料
 const JOBS = {
@@ -1548,7 +1567,7 @@ const ART = {
 };
 // 冒險這件小事 — 像素戰鬥畫面（場景、角色、怪物、特效）
 // 低解析度畫布 LW×LH 畫場景和角色，再放大到螢幕；血條、等級、數字、泡泡畫在高解析度那一層
-const PX = { LW: 200, LH: 230, frame: 0, low: null, lg: null, cv: null, g: null, k: 2, pops: [], shots: [], bubble: null, rings: [], total: 0 };
+const PX = { LW: 200, LH: 430, GY: 170, frame: 0, low: null, lg: null, cv: null, g: null, k: 2, pops: [], shots: [], bubble: null, rings: [], total: 0 };
 const PAL_FOREST = { sky: ['#5fb8f5', '#b8e6ff', '#e6f7ff'], h1: '#7fc79a', h2: '#4fa86a', trunk: '#5a3a1a', l1: '#2f8a4a', l2: '#3fa35a', top: '#5cbf4a', dirt: '#8a5a2b', dirt2: '#6b4423', speck: '#a87a45', cloud: '#ffffffd0' };
 let PG = null;
 // 圖片素材：每格 64x56，3 格（待機、攻擊、受傷），面向右邊，腳底在格子最下面
@@ -1650,7 +1669,7 @@ function drawMonArt(u, x, y, f, W) {
 
 // ---------- 場景 ----------
 function drawScene() {
-  const p = PAL_FOREST, LW = PX.LW, LH = PX.LH, GY = 96;
+  const p = PAL_FOREST, LW = PX.LW, LH = PX.LH, GY = PX.GY;
   const gr = PG.createLinearGradient(0, 0, 0, GY); gr.addColorStop(0, p.sky[0]); gr.addColorStop(0.7, p.sky[1]); gr.addColorStop(1, p.sky[2]); PG.fillStyle = gr; PG.fillRect(0, 0, LW, GY + 10);
   for (let i = 0; i < 5; i++) { const cx = ((i * 61 - PX.frame * 0.05) % (LW + 60) + LW + 60) % (LW + 60) - 30, cy = 8 + (i * 13) % 30; PR(cx, cy, 22, 5, p.cloud); PR(cx + 4, cy - 3, 12, 4, p.cloud); }
   for (let x = 0; x < LW; x++) { const h = 30 + Math.sin(x / 30) * 8 + Math.sin(x / 11) * 3; PG.fillStyle = p.h1; PG.fillRect(x, GY - h, 1, h + 4); }
@@ -1660,44 +1679,56 @@ function drawScene() {
   for (let y = GY; y < LH; y += 6) for (let x = (y * 7) % 16; x < LW; x += 16) { PR(x, y, 2, 1, '#5f9e44'); PR(x + 7, y + 3, 1, 1, '#8ac46a'); }
   PR(0, GY, LW, 3, p.top);
   // 地上的小蘑菇、石頭
-  [[14, 120], [98, 104], [186, 140], [104, 222], [8, 200], [190, 214]].forEach(([x, y], i) => { if (i % 2) { PR(x, y - 3, 5, 3, '#e0453a'); PR(x + 1, y - 3, 1, 1, '#fff'); PR(x + 2, y, 1, 2, '#f3e3c0'); } else { PR(x, y, 6, 3, '#8a8a7a'); PR(x + 1, y, 4, 1, '#aaaa9a'); } });
+  [[14, 24], [98, 8], [186, 44], [104, 126], [8, 104], [190, 118], [60, 150], [150, 160]].map(([x, y]) => [x, GY + y]).forEach(([x, y], i) => { if (i % 2) { PR(x, y - 3, 5, 3, '#e0453a'); PR(x + 1, y - 3, 1, 1, '#fff'); PR(x + 2, y, 1, 2, '#f3e3c0'); } else { PR(x, y, 6, 3, '#8a8a7a'); PR(x + 1, y, 4, 1, '#aaaa9a'); } });
 }
 
 // ---------- 位置 ----------
 // 我方：pos 0～2 前排、3～5 後排（之後改成 3×3）；敵方：0～2 前排、3～5 後排、bossA / bossB
-const ROWY = [134, 174, 214];
+let ROWY = [214, 254, 294];
 function homeOf(u) {
-  if (u.side === 0) { const p = u.pos; return { x: p < 3 ? 70 : 32, y: ROWY[p % 3] }; }
-  if (u.pos === 'bossA') return { x: 150, y: 206 };
-  if (u.pos === 'bossB') return { x: 172, y: 206 };
-  const p = u.pos; return { x: p < 3 ? 128 : 166, y: ROWY[p % 3] };
+  if (u.side === 0) { const p = u.pos; return { x: p < 3 ? 64 : 28, y: ROWY[p % 3] }; }
+  if (u.pos === 'bossA') return { x: 150, y: ROWY[2] - 8 };
+  if (u.pos === 'bossB') return { x: 174, y: ROWY[2] - 8 };
+  const p = u.pos; return { x: p < 3 ? 136 : 172, y: ROWY[p % 3] };
 }
 const MELEE = { adv: 1, kni: 1, war: 1, rog: 1 };
-function posOf(u) {
-  const h = homeOf(u); let x = h.x, y = h.y, walk = 0, atk = 0;
-  const a = u._an;
-  if (a) {
-    const t = (PX.now - a.t0) / a.dur;
-    if (t >= 1) u._an = null;
-    else if (a.kind === 'run') { const k = t < 0.4 ? t / 0.4 : t < 0.6 ? 1 : 1 - (t - 0.6) / 0.4; x += (a.tx - x) * k; y += (a.ty - y) * k; walk = t < 0.4 || t > 0.6; atk = t >= 0.4 && t < 0.6; }
-    else if (a.kind === 'cast') { atk = t < 0.5; x += (u.side === 0 ? 1 : -1) * (t < 0.5 ? 2 : 0); }
+const isMelee = u => u.side === 0 ? !!MELEE[u.job] : !u.big && !!(JOBS[u.job] && JOBS[u.job].row === 'front');
+// 前線接戰：近戰角色走到目標面前就留在那裡打；目標倒下才走向下一個。遠程站在原位
+function nearestFoe(u) { const fs = alive(u.side === 0 ? B.foes : B.heroes); let best = null, bd = 1e9; const me = curPos(u); for (const f of fs) { const p = curPos(f), d = Math.abs(p.x - me.x) + Math.abs(p.y - me.y) * 0.6; if (d < bd) { bd = d; best = f; } } return best; }
+function curPos(u) { if (u._cx == null) { const h = homeOf(u); u._cx = h.x; u._cy = h.y; } return { x: u._cx, y: u._cy }; }
+function stepMove(u, dt) {
+  const h = homeOf(u); curPos(u);
+  if (!u.alive) return;
+  let tx = h.x, ty = h.y;
+  if (isMelee(u)) {
+    let t = u._tgt && u._tgt.alive ? u._tgt : nearestFoe(u);
+    if (t) {
+      // 只在左右方向前進，維持自己那一排的高度；同時打同一隻的人前後錯開
+      const tp = curPos(t), list = (u.side === 0 ? B.heroes : B.foes).filter(x => x.alive && isMelee(x) && x.pos !== u.pos && homeOf(x).y === h.y && (x._tgt && x._tgt.alive ? x._tgt : null) === t), i = list.filter(x => (u.side === 0 ? x._cx > u._cx : x._cx < u._cx)).length;
+      const reach = (t.big ? 26 : 17) + i * 10; tx = tp.x + (u.side === 0 ? -reach : reach); ty = h.y;
+    }
   }
-  return { x, y, walk, atk };
+  tx = Math.max(10, Math.min(PX.LW - 10, tx)); ty = Math.max(ROWY[0] - 8, Math.min(ROWY[2] + 8, ty));
+  const dx = tx - u._cx, dy = ty - u._cy, d = Math.hypot(dx, dy), sp = 55 * dt;
+  u._walk = d > 1.5; if (d <= sp) { u._cx = tx; u._cy = ty; } else { u._cx += dx / d * sp; u._cy += dy / d * sp; }
+}
+function posOf(u) {
+  const c = curPos(u); let x = c.x, y = c.y, atk = 0;
+  if (u._lunge != null) { const t = (PX.now - u._lunge) / 0.25; if (t >= 1) u._lunge = null; else { atk = 1; x += (u.side === 0 ? 1 : -1) * (isMelee(u) ? 4 : 1.5) * Math.sin(t * Math.PI); } }
+  return { x, y, walk: u._walk, atk };
 }
 
 // ---------- 事件 ----------
 function pxEvent(e) {
   const u = e.u, now = PX.now;
   if (e.k === 'strike') {
-    const t = e.v; if (!t) return; const tp = homeOf(t), up = homeOf(u);
-    const melee = u.side === 0 ? MELEE[u.job] : (JOBS[u.job] && JOBS[u.job].row === 'front' && !u.big);
-    if (melee) u._an = { kind: 'run', t0: now, dur: 0.5, tx: tp.x + (u.side === 0 ? -12 : 12), ty: tp.y };
-    else { u._an = { kind: 'cast', t0: now, dur: 0.35 }; const col = u.job === 'arc' ? '#e8e0c8' : u.job === 'sag' ? '#fff6a0' : u.job === 'mag' ? '#7ad8ff' : '#ff8a5a'; PX.shots.push({ x0: up.x + (u.side === 0 ? 6 : -6), y0: up.y - 12, x1: tp.x, y1: tp.y - 10, t0: now, dur: 0.22, col, arrow: u.job === 'arc' }); }
+    const t = e.v; if (!t) return; u._tgt = t; u._lunge = now; const tp = curPos(t), up = curPos(u);
+    if (!isMelee(u)) { const col = u.job === 'arc' ? '#e8e0c8' : u.job === 'sag' ? '#fff6a0' : u.job === 'mag' ? '#7ad8ff' : '#ff8a5a'; PX.shots.push({ x0: up.x + (u.side === 0 ? 6 : -6), y0: up.y - 12, x1: tp.x, y1: tp.y - 10, t0: now, dur: 0.22, col, arrow: u.job === 'arc' }); }
   }
-  if (e.k === 'hit') { u._hurt = now; const p = homeOf(u); PX.pops.push({ x: p.x, y: p.y - hOf(u) - 6, t: (e.c ? '爆擊 ' : '') + fmt(e.v), col: e.c ? '#ffd23f' : '#ffffff', big: e.c, t0: now }); if (u.side === 1) PX.total += e.v; }
-  if (e.k === 'dot') { const p = homeOf(u); PX.pops.push({ x: p.x, y: p.y - hOf(u) - 4, t: fmt(e.v), col: '#c8a0ff', t0: now, sm: 1 }); if (u.side === 1) PX.total += e.v; }
-  if (e.k === 'heal') { const p = homeOf(u); PX.pops.push({ x: p.x, y: p.y - hOf(u) - 6, t: '+' + fmt(e.v), col: '#7aff9a', t0: now }); }
-  if (e.k === 'miss') { const p = homeOf(u); PX.pops.push({ x: p.x, y: p.y - hOf(u) - 6, t: '落空', col: '#d8d8d8', t0: now, sm: 1 }); }
+  if (e.k === 'hit') { u._hurt = now; const p = curPos(u); PX.pops.push({ x: p.x, y: p.y - hOf(u) - 6, t: (e.c ? '爆擊 ' : '') + fmt(e.v), col: e.c ? '#ffd23f' : '#ffffff', big: e.c, t0: now }); if (u.side === 1) PX.total += e.v; }
+  if (e.k === 'dot') { const p = curPos(u); PX.pops.push({ x: p.x, y: p.y - hOf(u) - 4, t: fmt(e.v), col: '#c8a0ff', t0: now, sm: 1 }); if (u.side === 1) PX.total += e.v; }
+  if (e.k === 'heal') { const p = curPos(u); PX.pops.push({ x: p.x, y: p.y - hOf(u) - 6, t: '+' + fmt(e.v), col: '#7aff9a', t0: now }); }
+  if (e.k === 'miss') { const p = curPos(u); PX.pops.push({ x: p.x, y: p.y - hOf(u) - 6, t: '落空', col: '#d8d8d8', t0: now, sm: 1 }); }
   if (e.k === 'ult') { PX.rings.push({ u, t0: now }); if (u.side === 0 && u.line && (!PX.bubble || now - PX.bubble.t0 > 1.6)) PX.bubble = { u, text: u.line.replace(/^「|」$/g, ''), t0: now }; }
 }
 const scaleOf = u => u.side === 0 ? 1 : u.big === 2 ? 1 : u.big === 1 ? 1.5 : u.elite ? 1.2 : 1;
@@ -1706,16 +1737,18 @@ const hOf = u => u.side === 0 ? (sprOf(u) ? 28 : 26) : Math.round(monHeight(u.n)
 // ---------- 每一幀 ----------
 function pxInit(wrap) {
   PX.cv = wrap.querySelector('canvas'); PX.g = PX.cv.getContext('2d');
+  const vw = wrap.clientWidth || innerWidth, vh = wrap.clientHeight || innerHeight; PX.LH = Math.max(300, Math.min(520, Math.round(PX.LW * vh / vw))); PX.GY = Math.round(PX.LH * 0.34); const mid = PX.GY + (PX.LH - PX.GY - 70) / 2 + 12; ROWY = [mid - 38, mid + 2, mid + 42];
   PX.low = document.createElement('canvas'); PX.low.width = PX.LW; PX.low.height = PX.LH; PX.lg = PX.low.getContext('2d');
   PX.pops = []; PX.shots = []; PX.rings = []; PX.bubble = null; PX.total = 0;
   pxResize();
 }
 function pxResize() {
   const cv = PX.cv; if (!cv) return; const w = cv.clientWidth || 360, dpr = Math.min(3, window.devicePixelRatio || 1);
-  cv.width = Math.round(w * dpr); cv.height = Math.round(w * PX.LH / PX.LW * dpr); PX.k = cv.width / PX.LW;
+  cv.width = Math.round(w * dpr); cv.height = Math.round(w * PX.LH / PX.LW * dpr); PX.k = cv.width / PX.LW; cv.style.height = (w * PX.LH / PX.LW) + 'px';
 }
 function pxDraw(now) {
-  if (!PX.cv || !B) return; PX.now = now; PX.frame++;
+  if (!PX.cv || !B) return; const dt = PX.now ? Math.min(0.1, now - PX.now) : 0; PX.now = now; PX.frame++;
+  if (!B.pause && !B.over) for (const u of B.heroes.concat(B.foes)) stepMove(u, dt * (B.spd || 1));
   if (PX.cv.width !== Math.round((PX.cv.clientWidth || 360) * Math.min(3, window.devicePixelRatio || 1))) pxResize();
   PG = PX.lg; PG.imageSmoothingEnabled = false; drawScene();
   const all = B.heroes.concat(B.foes).map(u => ({ u, p: posOf(u) })).sort((a, b) => a.p.y - b.p.y);
@@ -2174,13 +2207,17 @@ function battleStart(r, s) {
 }
 function buildBat() {
   const gs = S.gsk.eq.slice(0, gskSlots());
-  $('#bat').innerHTML = `<div class="vs"><div class="vsl" id="vsl"></div><div class="vsm"><b>VS</b><span id="bwave"></span></div><div class="vsr" id="vsr"></div></div>
-  <div class="stg">${B.intro ? '蘑菇森林的小路' : REGIONS[B.r].n + ' 第 ' + B.s + ' 關'}</div>
-  <div class="scene" id="scene"><canvas id="pcv"></canvas><div id="bgrid"></div><div id="bossbar"></div></div>
-  <div class="tdmg" id="tdmg"></div>
-  <div class="gsk">${[0, 1, 2].map(i => gs[i] ? `<button id="g_${gs[i]}" ${on(() => { useGsk(gs[i]); })}>${GSK[gs[i]].n}</button>` : '<button disabled class="sub">—</button>').join('')}</div>
-  <div class="btns mt"><button id="bspd" ${on(() => { B.spd = B.spd === 1 ? 2 : 1; S.set.spd = B.spd; })}>1 倍速</button><button ${B.intro ? 'style="display:none"' : ''} ${on(() => { if (B.over) return; ask('確定要撤退嗎？這場戰鬥不會有獎勵。', '撤退', () => { if (!B.over) end(0, '撤退了。'); }); })}>撤退</button></div>`;
+  $('#bat').innerHTML = `<div class="scene" id="scene"><canvas id="pcv"></canvas><div id="bgrid"></div></div>
+  <div class="btop"><div class="vs"><div class="vsl" id="vsl"></div><div class="vsm"><b>VS</b><span id="bwave"></span></div><div class="vsr" id="vsr"></div></div>
+  <div class="bsub"><span class="stg">${B.intro ? '蘑菇森林的小路' : REGIONS[B.r].n + ' 第 ' + B.s + ' 關'}</span><button class="bset" id="bset" aria-label="設定" ${on(batSettings)}>⚙</button></div><div id="bossbar"></div></div>
+  <div class="bbot"><div class="tdmg" id="tdmg"></div><div class="brow"><div class="gskr">${gs.map(k => `<button class="gb" id="g_${k}" ${on(() => { useGsk(k); })}><span>${GSK[k].n}</span></button>`).join('')}</div><button class="spdb" id="bspd" ${on(() => { B.spd = B.spd === 1 ? 2 : 1; S.set.spd = B.spd; })}>×1</button></div></div>`;
   pxInit($('#scene')); buildCells();
+}
+function batSettings() {
+  if (!B || B.over) return; const was = B.pause; B.pause = 1;
+  const back = () => { if (B && !B.tutStep) B.pause = was; };
+  if (B.intro) { info('教學戰鬥中不能撤退喔！'); back(); return; }
+  ask('戰鬥設定', '繼續戰鬥', back, '撤退', () => ask('確定要撤退嗎？這場戰鬥不會有獎勵。', '撤退', () => { if (B && !B.over) { B.pause = 0; end(0, '撤退了。'); } }, '取消', back));
 }
 function buildCells() {
   B.wbuilt = B.wi; $('#bgrid').innerHTML = '';
@@ -2199,8 +2236,8 @@ function drawBat() {
   if (boss && boss.alive) { const r = Math.max(0, boss.hp / boss.mhp); const h = `<div class="bn">${esc(boss.n)}${boss.charge > 0 ? '<span class="chg">蓄力中！</span>' : ''}</div><div class="bb"><i style="width:${r * 100}%"></i></div>`; if (bb._h !== h) { bb.innerHTML = h; bb._h = h; } bb.style.display = ''; } else bb.style.display = 'none';
   $('#bwave').textContent = `${B.wi + 1}/${B.waves.length} 波・${Math.max(0, Math.ceil(WAVE_T - B.wt))}秒`;
   const td = `總傷害 <b>${fmt(PX.total)}</b>`; const te = $('#tdmg'); if (te._h !== td) { te.innerHTML = td; te._h = td; }
-  for (const k of S.gsk.eq) { const b = $('#g_' + k); if (!b) continue; const cd = B.gcd[k] || 0; b.classList.toggle('cd', cd > 0); b.textContent = cd > 0 ? `${GSK[k].n} ${Math.ceil(cd)}` : GSK[k].n; }
-  $('#bspd').textContent = (B.spd || 1) + ' 倍速';
+  for (const k of S.gsk.eq) { const b = $('#g_' + k); if (!b) continue; const cd = B.gcd[k] || 0, full = GSK[k].cd || 1; b.classList.toggle('cd', cd > 0); b.style.setProperty('--p', cd > 0 ? Math.round(cd / full * 100) + '%' : '0%'); const t = cd > 0 ? Math.ceil(cd) + '' : GSK[k].n; if (b._t !== t) { b.firstChild.textContent = t; b._t = t; } }
+  const sb = $('#bspd'); const st = '×' + (B.spd || 1); if (sb.textContent !== st) sb.textContent = st;
 }
 function loop(now) {
   const dt = Math.min(0.1, (now - LT) / 1000); LT = now;
