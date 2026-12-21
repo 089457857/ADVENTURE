@@ -1,0 +1,9 @@
+{
+  "name": "adventure-server",
+  "private": true,
+  "type": "module",
+  "description": "冒險這件小事：帳號與雲端存檔（Neon Functions）",
+  "scripts": { "test": "node test.mjs", "local": "node local.mjs" },
+  "dependencies": { "@neon/functions": "^0.11.0", "bcryptjs": "^3.0.3", "pg": "^8.23.1" },
+  "devDependencies": { "@electric-sql/pglite": "^0.6.3", "@electric-sql/pglite-socket": "^0.3.4" }
+}

@@ -1,0 +1,30 @@
+# 冒險這件小事：server/ 有變動就測試並部署到 Neon Functions
+# 需要的設定（Neon 的 GitHub 整合會自動建立）：secret NEON_API_KEY、variable NEON_PROJECT_ID
+name: 部署伺服器
+on:
+  push:
+    branches: [main]
+    paths: ['server/**', '.github/workflows/deploy-server.yml']
+  workflow_dispatch:
+concurrency: { group: deploy-server, cancel-in-progress: false }
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: server } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: npm ci
+      - name: 測試
+        run: node test.mjs
+      - name: 部署
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID }}
+        run: |
+          npm install -g neon@latest
+          neon functions deploy api --src index.mjs --project-id "$NEON_PROJECT_ID" --branch production
+          neon functions get api --project-id "$NEON_PROJECT_ID" --branch production -o json | tee fn.json
+          echo "### 伺服器網址" >> $GITHUB_STEP_SUMMARY
+          jq -r '.. | .invocation_url? // empty' fn.json | head -1 >> $GITHUB_STEP_SUMMARY
