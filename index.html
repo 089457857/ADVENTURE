@@ -230,8 +230,12 @@ button,div,span{touch-action:manipulation}
 .pc2 i{position:absolute;right:4px;top:2px;font-style:normal;color:#3a9a4a}
 .gb.pot{border-color:#ff6b6b}
 .gb.pot em{position:absolute;z-index:2;right:6px;bottom:4px;font-style:normal;font-size:11px;color:#ffd6d6}
+/* 帳號 */
+.fl{margin-top:10px}.fl label{display:block;font-size:12.5px;color:var(--sub);margin-bottom:3px}.fl input{width:100%;box-sizing:border-box}
+.rec{font:700 22px ui-monospace,Menlo,monospace;letter-spacing:2px;text-align:center;border:2px dashed var(--line);border-radius:4px;padding:14px 6px;margin:12px 0;user-select:all;-webkit-user-select:all}
+.tacc{margin-top:28px;font-size:13px;color:var(--sub)}.tacc u{color:var(--fg);cursor:pointer;padding:6px 2px}
 </style></head><body><div id="vnew"></div><div id="app"></div><div class="tabs"></div><div id="bat"></div><div id="sheet"><div class="in"></div></div><div id="toast"></div><div id="dlg"></div><div id="tut"></div><script>
-const BUILD = '1797865566';
+const BUILD = '1797874992';
 // 冒險這件小事 — 遊戲資料
 const JOBS = {
   adv:  { n: '冒險家', row: 'front', atk: 'p', base: { hp: 120, pa: 14, ma: 10, pd: 8, md: 8, spd: 100, agi: 10, hit: 95 } },
@@ -523,12 +527,14 @@ const JOINL = {
 // 冒險這件小事 — 核心系統
 const SAVEKEY = 'adv-small-v2';
 let S = null;
+let ACC = null; try { ACC = JSON.parse(localStorage.getItem('adv-acc')); } catch (e) { }   // 登入中的帳號（沒登入是 null）
+const saveKeyNow = () => typeof accKey === 'function' ? accKey() : SAVEKEY;
 const rnd = (a, b) => a + Math.random() * (b - a);
 const ri = (a, b) => Math.floor(rnd(a, b + 1));
 const pick = a => a[Math.floor(Math.random() * a.length)];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const fmt = n => Math.round(n).toLocaleString('en-US');
-const gday = () => new Date(Date.now() - 4 * 3600e3);
+const gday = () => new Date((typeof NOW === 'function' ? NOW() : Date.now()) - 4 * 3600e3);
 const today = () => { const d = gday(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); };
 const weekId = () => { const d = gday(); const t = new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7)); return t.getFullYear() + '-' + (t.getMonth() + 1) + '-' + t.getDate(); };
 
@@ -548,8 +554,8 @@ function newState(name) {
     first: null, set: { spd: 1 },
   };
 }
-function save() { if (!S) return; S.ts = Date.now(); try { localStorage.setItem(SAVEKEY, JSON.stringify(S)); } catch (e) { } if (typeof cloudPush === 'function') cloudPush(); }
-function load() { try { const s = localStorage.getItem(SAVEKEY); if (s) { S = JSON.parse(s); return true; } } catch (e) { } return false; }
+function save() { if (!S) return; S.ts = Date.now(); try { localStorage.setItem(saveKeyNow(), JSON.stringify(S)); } catch (e) { } if (typeof cloudPush === 'function') cloudPush(); }
+function load() { try { const s = localStorage.getItem(saveKeyNow()); if (s) { S = JSON.parse(s); return true; } } catch (e) { } return false; }
 
 // ---------- 角色 ----------
 const charOf = id => id === 'hero' ? S.hero : S.comps[id];
@@ -1576,8 +1582,8 @@ function introScript() {
   return false;
 }
 // 冒險這件小事 — 商店、裝備抽獎、職業週、每日特價、限時禮包、通行證、儲值
-// 時間：之後接上帳號伺服器，改成伺服器時間（NOW）。現在先用手機時間
-const NOW = () => Date.now();
+// 時間：有連上伺服器就用伺服器時間（CLOUD.off 是手機和伺服器的時差），改手機時間沒有用
+const NOW = () => Date.now() + (typeof CLOUD !== 'undefined' ? CLOUD.off : 0);
 const DAYMS = 864e5;
 
 // ---------- 共用 ----------
@@ -1888,34 +1894,170 @@ function passBuyLv() {
 // 造型：只改外觀；過季不復刻（暫定）
 const skinName = k => { const m = /^skin(\d+)_(\w+)$/.exec(k); return m ? `第 ${+m[1] + 1} 季・${JOBS[m[2]].n}限定造型` : k; };
 const skinJob = k => (/^skin\d+_(\w+)$/.exec(k) || [])[1];
-// 冒險這件小事 — 雲端存檔（每個人自己的私人存檔，換裝置也能接著玩）
-const CLOUD = { db: null, uid: null, t: 0, timer: null, pending: 1 };
-function cloudDoc() { return CLOUD.db.doc('data/users/' + CLOUD.uid + '/main2'); }
-function cloudPush(now) {
-  if (!CLOUD.db || !S) return;
-  clearTimeout(CLOUD.timer);
-  const go = () => { const j = JSON.stringify(S); if (j === CLOUD.last) return; CLOUD.last = j; cloudDoc().set({ json: j, ts: S.ts || Date.now() }).catch(() => { CLOUD.last = null; }); };
-  if (now) go(); else CLOUD.timer = setTimeout(go, 8000);
+// 冒險這件小事 — 帳號與雲端存檔（伺服器在 Neon Functions）
+// 沒登入 = 遊客，進度只存在這台裝置；登入後每個帳號有自己的本機存檔，並自動同步到雲端
+// 同步用版本號：上傳時帶「上次跟雲端一致的版本」，雲端被別的裝置改過就會擋下來，讓玩家選要用哪一份
+const API = 'https://br-little-sunset-bimr5mki-api.compute.c-5.ap-southeast-1.aws.neon.tech';
+const CLOUD = { pending: 0, timer: null, busy: 0, off: 0, last: null, st: '' };
+const accKey = () => ACC ? SAVEKEY + ':' + ACC.acc.toLowerCase() : SAVEKEY;
+const cvKey = () => 'adv-cv:' + ACC.acc.toLowerCase();
+const dirtyKey = () => 'adv-dirty:' + ACC.acc.toLowerCase();
+const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+const lsSet = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) { } };
+function setAcc(a) { ACC = a; lsSet('adv-acc', a ? JSON.stringify(a) : null); }
+const cv = () => +(lsGet(cvKey()) || 0);
+
+async function api(path, body, method) {
+  if (!API) throw Object.assign(new Error('帳號系統準備中'), { st: 0 });
+  let r;
+  try { r = await fetch(API + path, { method: method || 'POST', headers: { 'content-type': 'application/json' }, body: method === 'GET' ? undefined : JSON.stringify(body || {}), keepalive: !!(body && body._ka) }); }
+  catch (e) { throw Object.assign(new Error('連不上伺服器，請檢查網路'), { st: 0 }); }
+  let j = {}; try { j = await r.json(); } catch (e) { }
+  if (!r.ok) throw Object.assign(new Error(j.error || '伺服器出錯了'), { st: r.status, j });
+  return j;
 }
-function cloudWipe() { if (CLOUD.db) cloudDoc().delete().catch(() => { }); CLOUD.last = null; }
-async function cloudInit() {
-  const use = window.claude && window.claude.use;
-  if (!use) { CLOUD.pending = 0; return; }
-  const done = setTimeout(() => { CLOUD.pending = 0; }, 10000);
+const withTok = b => Object.assign({ token: ACC && ACC.token }, b || {});
+
+// 伺服器時間：每日特價、職業週、通行證、月卡都看這個（手機改時間沒用）
+async function syncTime() { try { const t0 = Date.now(), j = await api('/time', null, 'GET'); CLOUD.off = j.now - (t0 + Date.now()) / 2; } catch (e) { } }
+
+// ---------- 上傳 ----------
+function cloudPush(now) {
+  if (!ACC || !ACC.token || !S || !API) return;
+  lsSet(dirtyKey(), '1');
+  clearTimeout(CLOUD.timer);
+  if (now) pushNow(now === 'ka'); else CLOUD.timer = setTimeout(pushNow, 6000);
+}
+async function pushNow(ka) {
+  if (!ACC || !S || CLOUD.busy) return;
+  const j = JSON.stringify(S); if (j === CLOUD.last) { lsSet(dirtyKey(), null); return; }
+  CLOUD.busy = 1; CLOUD.st = '同步中';
   try {
-    const [u, db] = await Promise.all([use('user'), use('db')]);
-    if (!u || !db) { CLOUD.pending = 0; return; }
-    CLOUD.uid = await u.id(); CLOUD.db = db;
-    const snap = await cloudDoc().get();
-    clearTimeout(done); CLOUD.pending = 0;
-    if (!snap.exists) { if (S) cloudPush(1); return; }
-    const d = snap.data(); let o; try { o = JSON.parse(d.json); } catch (e) { return; }
-    if (!o || !o.hero) return;
-    if (!S) { S = o; try { localStorage.setItem(SAVEKEY, d.json); } catch (e) { } CLOUD.last = d.json; migrate(); resetPeriodic(); guildFill(); if ($('.title')) titleScreen(); toast('已讀取雲端存檔'); return; }
-    if (o.introDone && (o.ts || 0) > (S.ts || 0) + 5000) {
-      ask(`找到一份比較新的雲端存檔（${esc(o.name)}，主角 Lv ${o.hero.lv}）。要讀取它嗎？<br><span class="sub">目前這台裝置的進度：${esc(S.name)}，主角 Lv ${S.hero.lv}</span>`, '讀取雲端', () => { S = o; migrate(); save(); CLOUD.last = null; cloudPush(1); titleScreen(); toast('已讀取雲端存檔'); });
-    } else cloudPush(1);
-  } catch (e) { CLOUD.pending = 0; }
+    const r = await api('/save', withTok({ data: S, ver: cv(), power: typeof teamPower === 'function' ? teamPower() : 0, _ka: ka }));
+    lsSet(cvKey(), String(r.ver)); CLOUD.last = j; lsSet(dirtyKey(), null); CLOUD.st = '已同步';
+  } catch (e) {
+    CLOUD.st = '同步失敗';
+    if (e.st === 409) conflict(e.j);
+    else if (e.st === 401) kicked();
+  } finally { CLOUD.busy = 0; }
+}
+// 雲端被別的裝置改過
+async function conflict(info) {
+  if (CLOUD.asking) return; CLOUD.asking = 1;
+  let cloud = null; try { cloud = await api('/load', withTok()); } catch (e) { }
+  const c = cloud && cloud.data;
+  ask(`雲端有另一份比較新的存檔（可能是在別的裝置玩的）。<br><br>雲端：${c ? `${esc(c.name)}，主角 Lv ${c.hero.lv}` : '讀不到'}<br>這台裝置：${esc(S.name)}，主角 Lv ${S.hero.lv}<br><br>要用哪一份？另一份會被蓋掉。`, '用雲端的', () => {
+    CLOUD.asking = 0; if (!c) return; CLOUD.st = '已同步'; S = c; migrate(); lsSet(cvKey(), String(cloud.ver)); CLOUD.last = JSON.stringify(S); localSave(); lsSet(dirtyKey(), null); afterSwitch(); toast('已讀取雲端存檔');
+  }, '用這台的', async () => {
+    CLOUD.asking = 0;
+    try { const r = await api('/save', withTok({ data: S, force: 1 })); lsSet(cvKey(), String(r.ver)); CLOUD.last = JSON.stringify(S); lsSet(dirtyKey(), null); CLOUD.st = '已同步'; toast('已用這台裝置的進度蓋掉雲端'); } catch (e) { toast(e.message); }
+  });
+}
+function kicked() {
+  if (!ACC || ACC.dead) return; ACC.dead = 1; setAcc(ACC);
+  ask('登入已經失效了（可能在別的裝置改了密碼，或用復原碼重設過）。<br>進度先存在這台裝置，重新登入後會繼續同步。', '重新登入', () => loginSheet('login', ACC.acc), '稍後', null);
+}
+function localSave() { if (!S) return; S.ts = Date.now(); lsSet(accKey(), JSON.stringify(S)); }
+function cloudWipe() { CLOUD.last = null; }
+function afterSwitch() { if (typeof B !== 'undefined' && B && !B.over) return; closeSheet && $('#sheet').classList.remove('on'); titleScreen(); }
+
+// ---------- 登入後：決定要用哪一份存檔 ----------
+async function afterLogin(a, isNew) {
+  const guest = lsGet(SAVEKEY);
+  setAcc(a);
+  let cloud = { data: null, ver: 0 };
+  try { cloud = await api('/load', withTok()); } catch (e) { toast(e.message); }
+  const local = lsGet(accKey()), lo = local ? JSON.parse(local) : null, dirty = lsGet(dirtyKey());
+  const use = (o, ver, push) => { S = o; if (S) migrate(); if (ver != null) lsSet(cvKey(), String(ver)); CLOUD.last = push ? null : JSON.stringify(S); if (S) localSave(); if (push && S) cloudPush(1); afterSwitch(); };
+  if (cloud.data) {
+    if (lo && dirty && cv() !== cloud.ver) return conflictAtLogin(lo, cloud);
+    if (lo && dirty && cv() === cloud.ver) return use(lo, null, 1);   // 這台有還沒上傳的進度
+    return use(cloud.data, cloud.ver, 0);
+  }
+  // 雲端是空的
+  lsSet(cvKey(), '0');
+  if (lo) return use(lo, 0, 1);
+  let g = null; try { g = guest && JSON.parse(guest); } catch (e) { }
+  if (g && g.introDone) return ask(`這台裝置有一份遊客進度（${esc(g.name)}，主角 Lv ${g.hero.lv}）。<br>要把它綁到帳號「${esc(a.acc)}」嗎？綁定後換裝置登入也能接著玩。`, '綁到這個帳號', () => { lsSet(SAVEKEY, null); use(g, 0, 1); }, '從頭開始', () => use(null, 0, 0));
+  use(null, 0, 0);
+}
+function conflictAtLogin(lo, cloud) {
+  const c = cloud.data;
+  ask(`這個帳號在雲端和這台裝置各有一份進度：<br><br>雲端：${esc(c.name)}，主角 Lv ${c.hero.lv}<br>這台裝置：${esc(lo.name)}，主角 Lv ${lo.hero.lv}<br><br>要用哪一份？另一份會被蓋掉。`, '用雲端的', () => { S = c; migrate(); lsSet(cvKey(), String(cloud.ver)); CLOUD.last = JSON.stringify(S); localSave(); lsSet(dirtyKey(), null); afterSwitch(); }, '用這台的', async () => { S = lo; migrate(); localSave(); try { const r = await api('/save', withTok({ data: S, force: 1 })); lsSet(cvKey(), String(r.ver)); CLOUD.last = JSON.stringify(S); lsSet(dirtyKey(), null); } catch (e) { toast(e.message); } afterSwitch(); });
+}
+
+// ---------- 啟動 ----------
+async function cloudInit() {
+  if (!API) return;
+  await syncTime();
+  if (!ACC || !ACC.token || ACC.dead) return;
+  try {
+    const me = await api('/me', withTok());
+    ACC.gm = me.gm; setAcc(ACC);
+    if (me.ver > cv()) {
+      // 別的裝置有上傳過新的進度
+      const cloud = await api('/load', withTok());
+      if (lsGet(dirtyKey()) && S) return conflict({});
+      S = cloud.data; migrate(); lsSet(cvKey(), String(cloud.ver)); CLOUD.last = JSON.stringify(S); localSave(); afterSwitch(); toast('已讀取雲端存檔');
+    } else if (lsGet(dirtyKey())) cloudPush(1);
+  } catch (e) { if (e.st === 401) kicked(); }
+}
+function logout() {
+  if (ACC && ACC.token) { pushNow(); api('/logout', withTok()).catch(() => { }); }
+  setAcc(null); S = null; load(); if (S) migrate(); afterSwitch(); toast('已登出，回到這台裝置的遊客進度');
+}
+
+// ---------- 畫面 ----------
+const ACCRULE = '8～16 碼，英文字母和數字都要有';
+function loginSheet(mode, acc) {
+  mode = mode || 'login';
+  const T = { login: '登入', reg: '註冊新帳號', rec: '用復原碼重設密碼' }[mode];
+  let h = `<div class="big">${T}</div>`;
+  if (!API) { sheet(h + `<p class="sub">帳號系統準備中，很快就會開放。</p>`); return; }
+  h += `<div class="seg mt">${[['login', '登入'], ['reg', '註冊'], ['rec', '忘記密碼']].map(([k, n]) => `<div class="${mode === k ? 'on' : ''}" ${on(() => loginSheet(k, $('#la') && $('#la').value))}>${n}</div>`).join('')}</div>
+  <div class="fl"><label>帳號</label><input id="la" autocomplete="username" autocapitalize="off" maxlength="16" value="${esc(acc || '')}" placeholder="${ACCRULE}"></div>`;
+  if (mode === 'rec') h += `<div class="fl"><label>復原碼</label><input id="lc" autocapitalize="characters" maxlength="20" placeholder="註冊時拿到的 12 碼"></div>`;
+  h += `<div class="fl"><label>${mode === 'rec' ? '新密碼' : '密碼'}</label><input id="lp" type="password" autocomplete="${mode === 'login' ? 'current-password' : 'new-password'}" maxlength="16" placeholder="${ACCRULE}"></div>`;
+  if (mode !== 'login') h += `<div class="fl"><label>再輸入一次</label><input id="lp2" type="password" autocomplete="new-password" maxlength="16"></div>`;
+  h += `<div id="lerr" class="red" style="font-size:12.5px;min-height:18px;margin-top:6px"></div><button class="pri" id="lgo" style="width:100%">${T}</button>`;
+  if (mode === 'reg') h += `<p class="sub" style="font-size:12px">註冊後會給你一組<b>復原碼</b>，忘記密碼時要用它重設，請一定要抄下來。不需要 Email。</p>`;
+  sheet(h);
+  $('#lgo').onclick = async () => {
+    const a = $('#la').value.trim(), p = $('#lp').value, err = m => { $('#lerr').textContent = m; };
+    if (mode !== 'login' && p !== $('#lp2').value) return err('兩次輸入的密碼不一樣');
+    $('#lgo').disabled = true; err('');
+    try {
+      if (S && ACC && ACC.token && !ACC.dead) await pushNow();
+      if (mode === 'login') { const r = await api('/login', { acc: a, pw: p }); await afterLogin({ acc: r.acc, token: r.token, gm: r.gm }); toast(`歡迎回來，${r.acc}`); }
+      else { const r = await api(mode === 'reg' ? '/register' : '/recover', mode === 'reg' ? { acc: a, pw: p } : { acc: a, code: $('#lc').value, pw: p }); recSheet(r.rec, () => afterLogin({ acc: r.acc, token: r.token })); }
+    } catch (e) { err(e.message); $('#lgo').disabled = false; }
+  };
+}
+function recSheet(rec, then) {
+  sheet(`<div class="big">你的復原碼</div><div class="rec">${esc(rec)}</div><p>忘記密碼、或懷疑帳號被別人登入時，用它重設密碼。<b>請抄下來或截圖存好</b>，這組號碼只會顯示這一次。</p><button class="pri" id="recok" style="width:100%">我已經存好了</button>`);
+  $('#recok').onclick = () => { $('#sheet').classList.remove('on'); if (then) then(); };
+}
+function accBlock() {
+  if (!API) return `<h3>帳號</h3><p class="sub" style="font-size:12.5px">帳號系統準備中。目前進度只存在這台裝置，換手機請用下面的備份。</p>`;
+  if (!ACC) return `<h3>帳號</h3><p class="sub" style="font-size:12.5px;margin:0 0 6px">目前是遊客，進度只存在這台裝置。登入帳號後可以雲端同步、換裝置接著玩。</p><div class="btns"><button class="pri" ${on(() => loginSheet('login'))}>登入</button><button ${on(() => loginSheet('reg'))}>註冊</button></div>`;
+  return `<h3>帳號</h3><div class="row"><span>${esc(ACC.acc)}${ACC.gm ? '<span class="tag hot">GM</span>' : ''}</span><span class="sub" style="font-size:12px">${ACC.dead ? '<span class="red">需要重新登入</span>' : CLOUD.st || '已登入'}</span></div>
+  <div class="btns mt">${ACC.dead ? `<button class="pri" ${on(() => loginSheet('login', ACC.acc))}>重新登入</button>` : `<button ${on(() => { pushNow().then(() => toast(CLOUD.st || '已同步')); })}>立即同步</button>`}<button ${on(pwSheet)}>改密碼</button></div>
+  <div class="btns mt"><button ${on(newRecSheet)}>重新產生復原碼</button><button ${on(loginsSheet)}>登入紀錄</button></div>
+  <div class="btns mt"><button ${on(() => ask('要登出嗎？登出後會回到這台裝置的遊客進度，帳號的進度已經存在雲端。', '登出', logout))}>登出</button></div>`;
+}
+function pwSheet() {
+  sheet(`<div class="big">改密碼</div><div class="fl"><label>舊密碼</label><input id="po" type="password" maxlength="16"></div><div class="fl"><label>新密碼</label><input id="pn" type="password" maxlength="16" placeholder="${ACCRULE}"></div><div class="fl"><label>再輸入一次</label><input id="pn2" type="password" maxlength="16"></div><div id="perr" class="red" style="font-size:12.5px;min-height:18px;margin-top:6px"></div><button class="pri" id="pgo" style="width:100%">改密碼</button><p class="sub" style="font-size:12px">改完之後，其他裝置會自動登出。</p>`);
+  $('#pgo').onclick = async () => { if ($('#pn').value !== $('#pn2').value) { $('#perr').textContent = '兩次輸入的新密碼不一樣'; return; } try { await api('/password', withTok({ old: $('#po').value, pw: $('#pn').value })); $('#sheet').classList.remove('on'); toast('密碼改好了，其他裝置已登出'); } catch (e) { $('#perr').textContent = e.message; if (e.st === 401) kicked(); } };
+}
+function newRecSheet() {
+  sheet(`<div class="big">重新產生復原碼</div><p class="sub">舊的復原碼會失效。請輸入密碼確認。</p><div class="fl"><label>密碼</label><input id="rp" type="password" maxlength="16"></div><div id="rerr" class="red" style="font-size:12.5px;min-height:18px;margin-top:6px"></div><button class="pri" id="rgo" style="width:100%">產生</button>`);
+  $('#rgo').onclick = async () => { try { const r = await api('/reccode', withTok({ pw: $('#rp').value })); recSheet(r.rec); } catch (e) { $('#rerr').textContent = e.message; if (e.st === 401) kicked(); } };
+}
+async function loginsSheet() {
+  try {
+    const r = await api('/logins', withTok()), HOW = { login: '登入', register: '註冊', recover: '復原碼重設' };
+    sheet(`<div class="big">最近 20 次登入</div><div class="box list mt" style="padding:2px 8px">${r.list.map(x => `<div class="row"><span>${new Date(x.t).toLocaleString('zh-TW', { hour12: false })}<br><span class="sub" style="font-size:12px">${HOW[x.how] || x.how}・IP ${esc(x.ip || '不明')}</span></span></div>`).join('')}</div><p class="sub" style="font-size:12px">看到不是你的登入，請馬上改密碼。</p>`);
+  } catch (e) { toast(e.message); if (e.st === 401) kicked(); }
 }
 // 冒險這件小事 — 標題畫面、開場劇情、教學（由米拉講解）
 const TUT = { a: null };
@@ -2025,7 +2167,9 @@ function titleScreen() {
   const has = S && S.introDone;
   $('#app').innerHTML = `<div class="title"><div class="tt">冒險這件小事</div><div class="sub">小小的英雄，大大的冒險</div>
   <button class="pri" id="tgo" style="width:100%;padding:14px;font-size:16px;margin-top:40px">${has ? '繼續冒險' : '開始遊戲'}</button>
-  ${has ? `<div class="sub" style="margin-top:14px;font-size:12.5px">${esc(S.name)}・${jobName('hero')}・${RANKN[S.hero.rank]}　Lv ${S.hero.lv}</div>` : ''}</div>`;
+  ${has ? `<div class="sub" style="margin-top:14px;font-size:12.5px">${esc(S.name)}・${jobName('hero')}・${RANKN[S.hero.rank]}　Lv ${S.hero.lv}</div>` : ''}
+  <div class="tacc">${ACC ? `帳號：${esc(ACC.acc)}${ACC.dead ? '（需要重新登入）' : ''}　<u id="tlog">切換</u>` : `遊客模式　<u id="tlog">登入／註冊</u>`}</div></div>`;
+  $('#tlog').onclick = () => loginSheet(ACC && !ACC.dead ? 'login' : 'login', ACC && ACC.acc);
   $('#tgo').onclick = () => { if (CLOUD.pending && !has) { toast('讀取雲端存檔中，請稍等一下……'); return; } if (has) { $('.tabs').style.display = ''; render(); } else story(); };
 }
 const STORY_L = [
@@ -2573,13 +2717,13 @@ function doNewbie() {
   sheet(`<div class="big">${c.n} 成為你的夥伴了！</div><p class="sub">${JOBS[c.job].n}（${JOBS[c.job].row === 'front' ? '適合前排' : '適合後排'}）・${c.r}　${c.desc}</p><p>「${JOINL[r.comp] || c.line.replace(/^「|」$/g, '')}」</p><p class="sub" style="font-size:12.5px">到「隊伍」分頁把${c.n}排進隊伍吧。</p><button class="pri" style="width:100%" ${on(() => { closeSheet(); TAB = 'team'; render(); })}>去排隊伍</button>`);
 }
 function settingsSheet() {
-  sheet(`<div class="big">設定</div>${renameBlock()}
+  sheet(`<div class="big">設定</div>${accBlock()}${renameBlock()}
   <h3>備份</h3><p class="sub" style="font-size:12px">把下面的文字複製起來存好，換手機時貼回來就能還原。</p>
   <textarea id="bk" style="width:100%;height:70px;font-size:10px" readonly>${btoa(unescape(encodeURIComponent(JSON.stringify(S))))}</textarea>
   <div class="btns mt"><button ${on(() => { const t = $('#bk'); t.select(); try { navigator.clipboard.writeText(t.value); toast('已複製'); } catch (e) { document.execCommand('copy'); toast('已複製'); } })}>複製備份</button>
   </div><h3>還原備份</h3><textarea id="rs" style="width:100%;height:60px;font-size:12px" placeholder="把備份文字貼在這裡"></textarea><button class="mt" style="width:100%" ${on(() => { const v = $('#rs').value; if (!v.trim()) { toast('請先貼上備份文字'); return; } let o; try { o = JSON.parse(decodeURIComponent(escape(atob(v.trim())))); if (!o.hero) throw 0; } catch (e) { toast('備份文字不正確'); return; } ask('還原後，目前的進度會被備份取代，確定嗎？', '還原', () => { S = o; migrate(); save(); closeSheet(); render(); toast('已還原'); }); })}>還原備份</button>
   <h3>教學回顧</h3><div class="btns">${Object.keys(TUTCARD).map(k => `<button class="sm" style="flex:none" ${on(() => info(`<b>${TUTCARD[k][0]}</b><br>${TUTCARD[k][1]}`))}>${TUTCARD[k][0]}</button>`).join('')}</div>
-  <h3>重新開始</h3><button style="width:100%" class="red" ${on(() => ask('確定要刪除所有進度，重新開始嗎？這個動作不能復原。', '刪除', () => { try { localStorage.removeItem(SAVEKEY); } catch (e) { } cloudWipe(); S = null; $('#sheet').classList.remove('on'); boot(); }))}>刪除進度</button>`);
+  <h3>重新開始</h3><button style="width:100%" class="red" ${on(() => ask('確定要刪除所有進度，重新開始嗎？這個動作不能復原。', '刪除', () => { try { localStorage.removeItem(SAVEKEY); } catch (e) { } cloudWipe(); S = null; $('#sheet').classList.remove('on'); boot(); }))}>刪除進度</button>${ACC ? '<p class="sub" style="font-size:12px">有登入帳號的話，重新開始後的進度也會同步到雲端，蓋掉原本的雲端存檔。</p>' : ''}`);
 }
 
 // ---------- 任務 ----------
