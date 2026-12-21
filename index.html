@@ -207,8 +207,31 @@ button,div,span{touch-action:manipulation}
 /* 新版本提示 */
 #vnew{display:none;position:fixed;left:50%;transform:translateX(-50%);top:calc(8px + env(safe-area-inset-top));z-index:70;background:var(--fg);color:var(--inv);padding:8px 16px;border-radius:20px;font-size:13.5px;font-weight:700;box-shadow:0 2px 10px rgba(0,0,0,.25);cursor:pointer;white-space:nowrap}
 #vnew.on{display:block}
+/* 商店 */
+.sseg div{position:relative;padding:7px 0;font-size:13.5px}
+.sseg .dot{top:3px;right:3px}
+.tag.hot{background:#d9452b;color:#fff;border-color:#d9452b}
+.wkb{border:1.5px solid #d9452b;border-radius:4px;padding:6px 8px;font-size:13px;background:rgba(217,69,43,.08)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1.5px solid var(--line);border-radius:14px;padding:3px 10px;font-size:13px;cursor:pointer}
+.chip.on{background:var(--fg);color:var(--inv)}
+.row.opt{border:1.5px solid var(--line);border-radius:4px;padding:6px 8px;margin-top:6px;cursor:pointer}
+.row.opt.on{border-color:var(--acc,#c99a2e);background:rgba(201,154,46,.12)}
+.row.q3 .tag,.row.q3>span:first-child{color:#e0a020}
+.row.q2>span:first-child{color:#4a8fe0}
+.pkbar{display:flex;justify-content:space-between;align-items:center;margin-top:10px;border:2px solid #d9452b;border-radius:4px;padding:8px 10px;color:#d9452b;font-size:13.5px;cursor:pointer}
+.pgrid{border:1.5px solid var(--line);border-radius:4px;overflow:hidden}
+.pgrid .ph,.pgrid .pr2{display:grid;grid-template-columns:38px 1fr 1fr;gap:6px;align-items:stretch;padding:5px 6px;border-bottom:1px solid var(--line)}
+.pgrid .ph{font-size:12px;color:var(--sub)}
+.pgrid .pr2.lock{opacity:.5}
+.pc2{position:relative;border:1.5px solid var(--line);border-radius:4px;padding:5px;font-size:12px;line-height:1.3}
+.pc2.can{border-color:#d9452b;cursor:pointer;background:rgba(217,69,43,.08)}
+.pc2.got{opacity:.55}
+.pc2 i{position:absolute;right:4px;top:2px;font-style:normal;color:#3a9a4a}
+.gb.pot{border-color:#ff6b6b}
+.gb.pot em{position:absolute;z-index:2;right:6px;bottom:4px;font-style:normal;font-size:11px;color:#ffd6d6}
 </style></head><body><div id="vnew"></div><div id="app"></div><div class="tabs"></div><div id="bat"></div><div id="sheet"><div class="in"></div></div><div id="toast"></div><div id="dlg"></div><div id="tut"></div><script>
-const BUILD = '1797865023';
+const BUILD = '1797865566';
 // 冒險這件小事 — 遊戲資料
 const JOBS = {
   adv:  { n: '冒險家', row: 'front', atk: 'p', base: { hp: 120, pa: 14, ma: 10, pd: 8, md: 8, spd: 100, agi: 10, hit: 95 } },
@@ -372,7 +395,7 @@ const STARC = {
   noDeath: '沒有隊友倒下', heroAlive: '主角沒有倒下', fast45: '每一波都在 45 秒內打完', fast60: '每一波都在 60 秒內打完',
   noGsk: '不使用守護技能', gsk1: '守護技能最多使用 1 次', max4: '最多 4 人出戰', max5: '最多 5 人出戰',
   needWar: '隊伍裡至少 1 名戰士', needArc: '隊伍裡至少 1 名弓手', needMag: '隊伍裡至少 1 名法師', needKni: '隊伍裡至少 1 名騎士', needRog: '隊伍裡至少 1 名盜賊',
-  noSag: '不得攜帶賢者', onlyR: '夥伴只能用 R', elite: '擊倒菁英怪', half: '全隊血量保持在一半以上',
+  noSag: '不得攜帶賢者', onlyR: '夥伴只能用 R', elite: '擊倒菁英怪', half: '全隊血量保持在一半以上', noPot: '不使用藥水',
 };
 
 // 轉職任務：門檻依轉職次數提高
@@ -670,12 +693,14 @@ function spend(g) { S.cur.gold -= g; reqEvent('spend', g); }
 // ---------- 招募 ----------
 const POOLN = COMP.filter(c => !c.task && c.r !== 'SSR');
 const POOLP = COMP.filter(c => !c.task);
+// 機率看 pullRates（職業週：該職業的 SR、SSR 每隻機率加倍，總機率變高）
 function rollOne(premium, guarantee) {
-  let r;
-  const x = Math.random();
-  if (premium) r = x < 0.03 ? 'SSR' : x < 0.25 ? 'SR' : 'R'; else r = x < 0.05 ? 'SR' : 'R';
-  if (guarantee && r === 'R') r = 'SR';
-  return pick((premium ? POOLP : POOLN).filter(c => c.r === r)).id;
+  const rates = pullRates(premium), pool = premium ? POOLP : POOLN;
+  const flat = [].concat(...Object.values(rates));
+  let x = Math.random();
+  if (guarantee) { const sr = flat.filter(([id]) => CMAP[id].r !== 'R'), tot = sr.reduce((a, v) => a + v[1], 0); x *= tot; for (const [id, w] of sr) { if ((x -= w) < 0) return id; } return sr[sr.length - 1][0]; }
+  for (const [id, w] of flat) { if ((x -= w) < 0) return id; }
+  return pick(pool.filter(c => c.r === 'R')).id;
 }
 function rollTen(premium) { const a = []; for (let i = 0; i < 10; i++) a.push(rollOne(premium, false)); if (premium && !a.some(id => CMAP[id].r !== 'R')) a[9] = rollOne(true, true); return a; }
 function grant(ids) {
@@ -812,11 +837,12 @@ const stageKey = (r, s) => r + '-' + s;
 const stageLv = (r, s) => r * 15 + 1 + Math.round((s - 1) * 14 / 9);
 function isOpen(r, s) { if (r === 0 && s === 1) return true; if (s > 1) return !!S.prog.clear[stageKey(r, s - 1)]; return !!S.prog.clear[stageKey(r - 1, 10)]; }
 function hashN(str) { let h = 7; for (const ch of str) h = (h * 31 + ch.charCodeAt(0)) % 100003; return h; }
-const STARPOOL = Object.keys(STARC);
+const STARPOOL = Object.keys(STARC).filter(k => k !== 'noPot');
 function starConds(r, s) {
   const h = hashN('st' + r + '-' + s); const pool = STARPOOL.slice();
   const a = pool.splice(h % pool.length, 1)[0];
   let b = pool[(h * 7 + 3) % pool.length];
+  if (h % 6 === 0) b = 'noPot';   // 新增的條件：不使用藥水（有些關卡會出現）
   return ['clear', a, b];
 }
 function stageWaves(r, s) {
@@ -911,9 +937,10 @@ function buySweep() {
   S.cur.gem -= c; w.buy++; return '';
 }
 function sweep(r, s) {
-  if (swLeft() < 1) return { err: '今天的掃蕩次數用完了' };
+  if (swLeft() < 1 && !(S.cur.swt > 0)) return { err: '今天的掃蕩次數用完了' };
   const st = S.prog.stars[stageKey(r, s)] || []; if (!(st[0] && st[1] && st[2])) return { err: '三星過關後才能掃蕩' };
-  swState().used++;
+  if (S.cur.swt > 0) S.cur.swt--; else swState().used++;
+  passGain('sweep');
   const waves = stageWaves(r, s);
   const g = stageReward(r, s, { waves, sweep: 1 }); const lv = applyReward(r, s, g);
   qDaily('sweep', 1); battleQuests({ r, s, win: 1, waves, kills: g.kills, beasts: countBeasts(waves), elites: waves.reduce((a, w) => a + w.mobs.filter(m => m.elite).length, 0), boss: waves.some(w => w.boss), sweep: 1, gskUsed: 0, qitem: g.qitem });
@@ -927,7 +954,7 @@ function claimStarRew(r, i) {
   S.prog.starRew[k] = 1; giveBundle(STARREW[i].give); return bundleText(STARREW[i].give);
 }
 function giveBundle(b) { for (const k in b) { if (k === 'gshard') S.shard.g += b[k]; else S.cur[k] = (S.cur[k] || 0) + b[k]; } }
-const CURN = { gold: '金幣', gem: '寶石', medal: '冒險家勳章', gp: '公會點數', stone: '強化石', pot: '經驗藥水', gshard: '通用碎片' };
+const CURN = { gold: '金幣', gem: '寶石', medal: '冒險家勳章', gp: '公會點數', stone: '強化石', pot: '經驗藥水', gshard: '通用碎片', hpS: '小紅藥水', hpL: '大紅藥水', swt: '掃蕩券', rcard: '改名卡' };
 const bundleText = b => Object.keys(b).map(k => `${CURN[k]} ×${b[k]}`).join('、');
 
 // ---------- 任務 ----------
@@ -980,7 +1007,7 @@ const DAILYGIVE = { gold: 800, pot: 1 }, WEEKGIVE = { gem: 50, stone: 20 };
 function claimDaily(k, week) {
   const Q = week ? S.q.weekly : S.q.daily, L = week ? WEEKLY : DAILY, q = L.find(x => x.k === k);
   if (!q || Q.got[k] || (Q.p[k] || 0) < q.v) return '';
-  Q.got[k] = 1; const give = week ? WEEKGIVE : DAILYGIVE; giveBundle(give);
+  Q.got[k] = 1; const give = week ? WEEKGIVE : DAILYGIVE; giveBundle(give); if (!week) passGain('daily');
   let t = bundleText(give);
   if (!Q.all && L.every(x => Q.got[x.k])) { Q.all = 1; const b = week ? { gem: 150, gshard: 3 } : { gem: 30 }; giveBundle(b); t += '；全部完成獎勵：' + bundleText(b); }
   return t;
@@ -1104,7 +1131,7 @@ function startBattle(r, s) {
   B = {
     r, s, waves, wi: 0, t: 0, wt: 0, over: 0, win: 0, log: [], last: '', hl: {}, gcd: {}, gUsed: 0, spd: S.set.spd || 1,
     heroes: [], foes: [], deaths: 0, heroDied: 0, waveTimes: [], minRatio: 1, eliteKilled: 0, kills: 0, beasts: 0, bossKilled: 0,
-    hero: { dealt: 0, taken: 0, healed: 0, crit: 0, backKill: 0, multiHit: 0 }, poisoned: 0, gEffects: [], pause: 0, gap: 0, fx: [],
+    hero: { dealt: 0, taken: 0, healed: 0, crit: 0, backKill: 0, multiHit: 0 }, potUsed: 0, potCd: 0, poisoned: 0, gEffects: [], pause: 0, gap: 0, fx: [],
   };
   S.team.forEach((id, i) => { if (id) B.heroes.push(mkUnit(0, id, i)); });
   B.size = B.heroes.length; B.onlyR = teamIds().every(id => id === 'hero' || CMAP[id].r === 'R');
@@ -1215,6 +1242,7 @@ function step(dt) {
   if (B.intro && introScript()) return;
   B.t += dt; B.wt += dt;
   for (const k in B.gcd) B.gcd[k] = Math.max(0, B.gcd[k] - dt);
+  B.potCd = Math.max(0, B.potCd - dt);
   if (B.gap > 0) { B.gap -= dt; if (B.gap <= 0) spawnWave(); return; }
   const all = B.heroes.concat(B.foes);
   for (const u of all) {
@@ -1427,6 +1455,19 @@ function revive(u, r) { u.alive = true; u.hp = Math.round(u.mhp * r); u.next = 0
 
 // 守護技能
 function gskReady(k) { return !(B.gcd[k] > 0) && !B.over; }
+// ---------- 戰鬥藥水 ----------
+// 全隊回血：大紅 35%、小紅 15%，優先用大紅；冷卻 10 秒，每場最多 5 瓶；倒下的人不會被救起來
+const POT_CD = 10, POT_MAX = 5;
+const potLeft = () => (S.cur.hpL || 0) + (S.cur.hpS || 0);
+const potReady = () => B && !B.over && !B.intro && B.gap <= 0 && B.potCd <= 0 && B.potUsed < POT_MAX && potLeft() > 0;
+function usePot() {
+  if (!potReady()) return '';
+  const big = (S.cur.hpL || 0) > 0, k = big ? 'hpL' : 'hpS', r = big ? 0.35 : 0.15;
+  S.cur[k]--; B.potUsed++; B.potCd = POT_CD;
+  alive(B.heroes).forEach(x => heal(x, x.mhp * r, null, 1));
+  logp(`喝下${big ? '大' : '小'}紅藥水，全隊回復 ${r * 100}% 血量！`, 1);
+  return k;
+}
 function useGsk(k) {
   if (!B || B.over || !gskReady(k)) return;
   const my = alive(B.heroes), op = alive(B.foes), hero = B.heroes.find(x => x.id === 'hero');
@@ -1459,7 +1500,7 @@ function finishBattle() {
   conds.forEach((c, i) => { if (!got[i] && starMet(c)) got[i] = 1; });
   const newStars = got.filter(Boolean).length - old.filter(Boolean).length;
   S.prog.stars[key] = got; if (newStars > 0) qWeekly('star', newStars);
-  S.prog.clear[key] = 1;
+  S.prog.clear[key] = 1; passGain('win');
   const g = stageReward(r, s, { waves: B.waves });
   res.g = g; res.lv = applyReward(r, s, g); res.newStars = newStars; res.stars = got;
   // 轉職任務
@@ -1490,6 +1531,7 @@ function starMet(c) {
     case 'fast60': return B.waveTimes.every(t => t <= 60);
     case 'noGsk': return B.gUsed === 0;
     case 'gsk1': return B.gUsed <= 1;
+    case 'noPot': return !B.potUsed;
     case 'max4': return B.size <= 4;
     case 'max5': return B.size <= 5;
     case 'needWar': return B.jobs.has('war');
@@ -1510,7 +1552,7 @@ function startIntro() {
   B = {
     r: 0, s: 0, intro: 1, phase: 0, waves: [{ mobs: [{ n: '果凍史萊姆', lv: 1 }, { n: '果凍史萊姆', lv: 1 }, { n: '果凍史萊姆', lv: 2 }] }], wi: 0, t: 0, wt: 0, over: 0, win: 0, log: [], last: '', gcd: {}, gUsed: 0, spd: 1,
     heroes: [], foes: [], deaths: 0, heroDied: 0, waveTimes: [], minRatio: 1, eliteKilled: 0, kills: 0, beasts: 0, bossKilled: 0,
-    hero: { dealt: 0, taken: 0, healed: 0, crit: 0, backKill: 0, multiHit: 0 }, poisoned: 0, pause: 0, gap: 0, fx: [], size: 2, onlyR: 1, jobs: new Set(),
+    hero: { dealt: 0, taken: 0, healed: 0, crit: 0, backKill: 0, multiHit: 0 }, potUsed: 0, potCd: 0, poisoned: 0, pause: 0, gap: 0, fx: [], size: 2, onlyR: 1, jobs: new Set(),
   };
   const m = mkUnit(0, 'mira', 1); m.next = 99; B.heroes.push(m);
   spawnWave();
@@ -1533,6 +1575,319 @@ function introScript() {
   }
   return false;
 }
+// 冒險這件小事 — 商店、裝備抽獎、職業週、每日特價、限時禮包、通行證、儲值
+// 時間：之後接上帳號伺服器，改成伺服器時間（NOW）。現在先用手機時間
+const NOW = () => Date.now();
+const DAYMS = 864e5;
+
+// ---------- 共用 ----------
+// 目前打到的區域（價格、裝備等級都看這個）
+function curRegion() { for (let r = 6; r > 0; r--) if (isOpen(r, 1)) return r; return 0; }
+// 這個區域打一場大約拿多少金幣：價格的基準
+const battleGold = r => Math.round(10 * (5 + 3 * (r * 15 + 8)));
+// 每日／每週限購次數
+function lim(k, week) {
+  const d = week ? weekId() : today(); S.buy = S.buy || {};
+  const b = S.buy[week ? 'w' : 'd']; if (!b || b.at !== d) S.buy[week ? 'w' : 'd'] = { at: d, n: {} };
+  return S.buy[week ? 'w' : 'd'].n;
+}
+const boughtN = (k, week) => lim(k, week)[k] || 0;
+function addBought(k, week) { const n = lim(k, week); n[k] = (n[k] || 0) + 1; }
+function payCur(cur, c) { if ((S.cur[cur] || 0) < c) return (CURN[cur] || cur) + '不足'; if (cur === 'gold') spend(c); else S.cur[cur] -= c; return ''; }
+// 給東西：bundle 裡可以有 cur 欄位、shard_<job>、gshard、crys_<id>、gcrys_<R/SR/SSR>、hpS／hpL、swt（掃蕩券）、rcard（改名卡）
+function giveAny(b) {
+  for (const k in b) {
+    const v = b[k];
+    if (k === 'gshard') S.shard.g += v;
+    else if (k.startsWith('shard_')) S.shard[k.slice(6)] += v;
+    else if (k.startsWith('crys_')) S.crys[k.slice(5)] = (S.crys[k.slice(5)] || 0) + v;
+    else if (k.startsWith('gcrys_')) S.gcrys[k.slice(6)] += v;
+    else S.cur[k] = (S.cur[k] || 0) + v;
+  }
+}
+const ITEMN = { hpS: '小紅藥水', hpL: '大紅藥水', swt: '掃蕩券', rcard: '改名卡' };
+function anyName(k) {
+  if (CURN[k]) return CURN[k]; if (ITEMN[k]) return ITEMN[k];
+  if (k.startsWith('shard_')) return JOBS[k.slice(6)].n + '碎片';
+  if (k.startsWith('crys_')) return CMAP[k.slice(5)].n + '的結晶';
+  if (k.startsWith('gcrys_')) return k.slice(6) + ' 通用結晶';
+  return k;
+}
+const anyText = b => Object.keys(b).map(k => `${anyName(k)} ×${fmt(b[k])}`).join('、');
+
+// ---------- 一般商店（金幣） ----------
+// p：價格是「這個區域打一場的金幣」的幾倍；lim：每日限購（0 = 不限）
+const NSHOP = [
+  { id: 'hpS', n: '小紅藥水', d: '戰鬥中全隊回復 15% 血量', p: 0.5, lim: 0, give: { hpS: 1 } },
+  { id: 'hpL', n: '大紅藥水', d: '戰鬥中全隊回復 35% 血量', p: 1.2, lim: 0, give: { hpL: 1 } },
+  { id: 'pot', n: '經驗藥水', d: '幫落後的夥伴補等級', p: 1.5, lim: 5, give: { pot: 1 } },
+  { id: 'stone', n: '強化石 ×5', d: '強化裝備用', p: 0.8, lim: 5, give: { stone: 5 } },
+  { id: 'jshard', n: '職業碎片 ×1（自選）', d: '升階材料', p: 1.5, lim: 2, pick: 1 },
+  { id: 'swt', n: '掃蕩券', d: '掃蕩時優先使用，不消耗每日掃蕩次數', p: 2, lim: 3, give: { swt: 1 } },
+];
+const nPrice = it => Math.round(battleGold(curRegion()) * it.p / 10) * 10;
+function buyN(id, job) {
+  const it = NSHOP.find(x => x.id === id); if (!it) return '沒有這個商品';
+  if (it.lim && boughtN('n_' + id) >= it.lim) return '今天已經買滿了';
+  const e = payCur('gold', nPrice(it)); if (e) return e;
+  if (it.lim) addBought('n_' + id);
+  if (it.pick) S.shard[job] += 1; else giveAny(it.give);
+  return '';
+}
+
+// ---------- 寶石商店 ----------
+const GEMSHOP = [
+  { id: 'goldbag', n: '金幣袋', d: '金幣數量跟著目前區域增加', c: 50, lim: 3 },
+  { id: 'pot10', n: '經驗藥水 ×10', c: 80, lim: 2, give: { pot: 10 } },
+  { id: 'stone30', n: '強化石 ×30', c: 80, lim: 2, give: { stone: 30 } },
+  { id: 'jshard5', n: '職業碎片 ×5（自選）', c: 120, lim: 3, pick: 1 },
+  { id: 'gshard', n: '通用碎片 ×1', c: 150, lim: 2, give: { gshard: 1 } },
+  { id: 'rcard', n: '改名卡', d: '改名用，每張固定 100 寶石', c: 100, lim: 0, give: { rcard: 1 } },
+];
+const goldBag = () => battleGold(curRegion()) * 5;
+function buyGem(id, job) {
+  const it = GEMSHOP.find(x => x.id === id); if (!it) return '沒有這個商品';
+  if (it.lim && boughtN('g_' + id) >= it.lim) return '今天已經買滿了';
+  const e = payCur('gem', it.c); if (e) return e;
+  if (it.lim) addBought('g_' + id);
+  if (id === 'goldbag') S.cur.gold += goldBag();
+  else if (it.pick) S.shard[job] += 5; else giveAny(it.give);
+  return '';
+}
+// 專屬結晶：任何夥伴都能買（包含還沒擁有的）
+const CRYSP = { R: 20, SR: 150, SSR: 600 }, CRYSLIM = { R: 0, SR: 10, SSR: 5 };
+function buyCrys(id, n) {
+  const r = CMAP[id].r; n = n || 1;
+  if (CRYSLIM[r] && boughtN('c_' + r, 1) + n > CRYSLIM[r]) return `${r} 結晶這週最多買 ${CRYSLIM[r]} 個（還能買 ${CRYSLIM[r] - boughtN('c_' + r, 1)} 個）`;
+  const e = payCur('gem', CRYSP[r] * n); if (e) return e;
+  for (let i = 0; i < n; i++) addBought('c_' + r, 1);
+  S.crys[id] = (S.crys[id] || 0) + n; return '';
+}
+// 合成：集滿專屬結晶就能得到這個夥伴；通用結晶最多補一半
+const SYNTH = { R: 10, SR: 20, SSR: 40 };
+function synthInfo(id) {
+  const r = CMAP[id].r, need = SYNTH[r], own = S.crys[id] || 0, gUse = Math.min(S.gcrys[r], Math.floor(need / 2), Math.max(0, need - own));
+  return { need, own, gUse, ok: !S.comps[id] && own + gUse >= need, owned: !!S.comps[id] };
+}
+function synth(id) {
+  const i = synthInfo(id); if (i.owned) return '已經有這個夥伴了'; if (!i.ok) return `結晶不足（需要 ${i.need} 個，通用結晶最多補一半）`;
+  const useOwn = Math.min(i.own, i.need), useG = i.need - useOwn;
+  S.crys[id] -= useOwn; S.gcrys[CMAP[id].r] -= useG;
+  S.comps[id] = { lv: 1, exp: 0, rank: 0, apt: 0, gear: {} }; achCheck(); return '';
+}
+
+// ---------- 改名 ----------
+// 第 1 次免費，之後第 2 次 1 張、第 3 次 2 張……最多 10 張
+const renameCost = () => Math.min(10, S.renames || 0);
+function rename(n) {
+  n = String(n || '').trim(); if (!n) return '請輸入名字'; if (n.length > 8) return '名字最多 8 個字'; if (n === S.name) return '跟現在的名字一樣';
+  const c = renameCost(); if ((S.cur.rcard || 0) < c) return `需要 ${c} 張改名卡（有 ${S.cur.rcard || 0} 張）`;
+  S.cur.rcard = (S.cur.rcard || 0) - c; S.renames = (S.renames || 0) + 1; S.name = n; return '';
+}
+
+// ---------- 職業週 ----------
+// 6 個職業每週一輪；GM 之後可以手動開（S.evt.jobs）
+const WEEK0 = new Date(2026, 11, 21).getTime();   // 2026-12-21 星期一：騎士週
+function weekJobs() {
+  if (S && S.evt && S.evt.jobs && S.evt.until > NOW()) return S.evt.jobs;
+  const w = Math.floor((gday().getTime() - WEEK0) / (7 * DAYMS));
+  return [JOBKEYS[((w % 6) + 6) % 6]];
+}
+function weekEnd() { const d = gday(); const t = new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7) + 7, 4); return t.getTime(); }
+const isWeekJob = j => weekJobs().includes(j);
+// 招募機率：該職業的 SR、SSR 每隻機率加倍，總機率因此變高
+function pullRates(premium) {
+  const pool = premium ? POOLP : POOLN, base = premium ? { SSR: 0.03, SR: 0.22 } : { SR: 0.05 }, out = {};
+  for (const r of Object.keys(base)) {
+    const list = pool.filter(c => c.r === r), each = base[r] / list.length;
+    out[r] = list.map(c => [c.id, each * (isWeekJob(c.job) ? 2 : 1)]);
+  }
+  return out;
+}
+function rateSum(premium) { const o = pullRates(premium); const s = {}; for (const r in o) s[r] = o[r].reduce((a, x) => a + x[1], 0); return s; }
+
+// ---------- 裝備抽獎 ----------
+// 金幣池：普通～稀有，十連保底 1 件稀有，每天最多 30 抽
+// 寶石池：稀有～傳說（傳說 5%），連續 50 抽沒有傳說第 50 抽必出
+// 指定職業：價格 ×1.5，抽到的每一件都是該職業專屬
+const GPOOL = { gold: { q: [0.6, 0.3, 0.1, 0], day: 30 }, gem: { q: [0, 0, 0.95, 0.05], one: 80, ten: 720, pity: 50 } };
+const gearGoldPrice = () => Math.round(battleGold(curRegion()) * 1.5 / 10) * 10;
+function gachaPrice(pool, n, job) {
+  const one = pool === 'gold' ? gearGoldPrice() : GPOOL.gem.one;
+  let c = n === 10 ? (pool === 'gold' ? Math.round(one * 9) : GPOOL.gem.ten) : one;
+  if (job) c = Math.round(c * 1.5); return c;
+}
+function rollGear(pool, job, forceQ) {
+  const tier = curRegion();
+  let j = job;
+  if (!j) { const w = JOBKEYS.map(k => isWeekJob(k) ? 2 : 1), tot = w.reduce((a, b) => a + b, 0); let x = Math.random() * tot; j = JOBKEYS.find((k, i) => (x -= w[i]) < 0) || JOBKEYS[0]; }
+  const qs = GPOOL[pool].q.slice();
+  if (pool === 'gem' && isWeekJob(j)) { qs[3] *= 2; qs[2] = 1 - qs[3]; }   // 職業週：該職業傳說機率加倍
+  let q = forceQ; if (q == null) { let x = Math.random(); q = 0; for (let i = 0; i < 4; i++) { if (x < qs[i]) { q = i; break; } x -= qs[i]; q = i; } }
+  return makeGear(tier, { job: j, jobRate: job ? 1 : 0.35, q });
+}
+function gearPull(pool, n, job) {
+  if (pool === 'gold' && boughtN('gg') + n > GPOOL.gold.day) return { err: `金幣池今天最多抽 ${GPOOL.gold.day} 次（還能抽 ${GPOOL.gold.day - boughtN('gg')} 次）` };
+  const e = payCur(pool === 'gold' ? 'gold' : 'gem', gachaPrice(pool, n, job)); if (e) return { err: e };
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    let force = null;
+    if (pool === 'gem') { S.gpity = (S.gpity || 0) + 1; if (S.gpity >= GPOOL.gem.pity) force = 3; }
+    const it = rollGear(pool, job, force);
+    if (pool === 'gem' && it.q === 3) S.gpity = 0;
+    out.push(it);
+  }
+  if (pool === 'gold') { for (let i = 0; i < n; i++) addBought('gg'); if (n === 10 && !out.some(it => it.q >= 2)) { delete S.items[out[9].uid]; out[9] = rollGear('gold', job, 2); } }
+  return { items: out };
+}
+
+// ---------- 每日特價 ----------
+// 6 格：第 1 格免費三選一、2～4 格金幣、5～6 格寶石，都打 5～7 折，每格買 1 次
+const DEALFREE = () => { const g = battleGold(curRegion()); return [{ gold: g * 2 }, { pot: 2 }, { stone: 10 }, { hpS: 3 }, { hpL: 1 }, { gshard: 1 }]; };
+const REFRESH = [0, 20, 40, 80, 160];
+function dealGen(keepFree) {
+  const off = () => pick([0.5, 0.6, 0.7]);
+  const goldItems = NSHOP.filter(x => !x.pick).map(x => ({ give: x.give, c: nPrice(x) * 3, n: x.n + ' ×3' }));
+  const slots = [];
+  slots.push(keepFree || { free: 1, opts: DEALFREE().sort(() => Math.random() - 0.5).slice(0, 3), got: 0 });
+  for (let i = 0; i < 3; i++) { const b = pick(goldItems), o = off(); slots.push({ n: b.n, give: Object.fromEntries(Object.entries(b.give).map(([k, v]) => [k, v * 3])), cur: 'gold', c0: b.c, c: Math.round(b.c * o / 10) * 10, off: o, got: 0 }); }
+  for (let i = 0; i < 2; i++) {
+    const o = off(); let s;
+    const x = Math.random();
+    if (x < 0.4) {
+      // 結晶：職業週的職業比較容易出現
+      const r = Math.random() < 0.2 ? 'SSR' : 'SR', wj = weekJobs();
+      let list = POOLP.filter(c => c.r === r); const fav = list.filter(c => wj.includes(c.job)); if (fav.length && Math.random() < 0.5) list = fav;
+      const c = pick(list), k = r === 'SSR' ? 2 : 5;
+      s = { n: `${c.n}的結晶 ×${k}`, give: { ['crys_' + c.id]: k }, c0: CRYSP[r] * k };
+    } else { const g = pick(GEMSHOP.filter(x => !x.pick && x.id !== 'rcard')); s = { n: g.n, give: g.give || { gold: goldBag() }, c0: g.c }; }
+    s.cur = 'gem'; s.c = Math.round(s.c0 * o); s.off = o; s.got = 0; slots.push(s);
+  }
+  return slots;
+}
+function deals() {
+  const d = today();
+  if (!S.deal || S.deal.at !== d) S.deal = { at: d, ref: 0, slots: dealGen() };
+  return S.deal;
+}
+function dealFree(i) { const D = deals(), s = D.slots[0]; if (s.got) return '今天已經領過了'; s.got = 1; s.pick = i; giveAny(s.opts[i]); return ''; }
+function dealBuy(i) {
+  const D = deals(), s = D.slots[i]; if (!s || s.free) return ''; if (s.got) return '這格已經買過了';
+  const e = payCur(s.cur, s.c); if (e) return e; s.got = 1; giveAny(s.give); return '';
+}
+function dealRefresh() {
+  const D = deals(); if (D.ref >= REFRESH.length) return '今天的刷新次數用完了';
+  const c = REFRESH[D.ref]; if (c) { const e = payCur('gem', c); if (e) return e; }
+  D.ref++; D.slots = dealGen(D.slots[0]); return '';
+}
+
+// ---------- 限時禮包 ----------
+// 成長、新區域：寶石買；新手、節日：真錢（帳號和 GM 系統做好之後由 GM 處理）
+// 每個禮包有 2～3 種內容可以選
+function growPack(lv) {
+  const r = curRegion(), g = battleGold(r);
+  return [
+    { n: '戰鬥包', give: { stone: 20 + lv, hpL: 3, gold: g * 4 } },
+    { n: '培養包', give: { pot: 6 + Math.round(lv / 10), gshard: 1, gold: g * 3 } },
+    { n: '碎片包', give: { gshard: 2, gold: g * 2 }, shard: 10 },
+  ];
+}
+const PACKDEF = {
+  g20: { n: '成長禮包・20 等', h: 48, c: 120, opts: () => growPack(20) },
+  g40: { n: '成長禮包・40 等', h: 48, c: 240, opts: () => growPack(40) },
+  g60: { n: '成長禮包・60 等', h: 48, c: 360, opts: () => growPack(60) },
+  gjob: { n: '轉職禮包', h: 48, c: 200, opts: () => growPack(30) },
+  newbie: { n: '新手禮包', h: 24 * 7, money: 90, d: '寶石 600、自選 SR 夥伴 1 隻、金幣 20,000' },
+};
+for (let r = 1; r < 7; r++) PACKDEF['r' + r] = { n: `新區域禮包・${REGIONS[r].n}`, h: 72, c: 150 + 50 * r, region: r };
+function packCheck() {
+  if (!S || !S.introDone) return;
+  S.packs = S.packs || {}; const P = S.packs, now = NOW();
+  const add = k => { if (!P[k]) P[k] = { until: now + PACKDEF[k].h * 3600e3, got: 0 }; };
+  if (!S.born) S.born = now; if (!P.newbie) P.newbie = { until: S.born + PACKDEF.newbie.h * 3600e3, got: 0 };
+  for (const lv of [20, 40, 60]) if (S.hero.lv >= lv) add('g' + lv);
+  if (S.hero.job !== 'adv') add('gjob');
+  for (let r = 1; r < 7; r++) if (isOpen(r, 1)) add('r' + r);
+}
+const packLive = () => Object.keys(S.packs || {}).filter(k => PACKDEF[k] && !S.packs[k].got && S.packs[k].until > NOW());
+function packOpts(k) {
+  const d = PACKDEF[k]; if (d.opts) return d.opts();
+  if (d.region) { const g = battleGold(d.region); return [{ n: '武器包', gear: 1, give: { pot: 5, gold: g * 3 } }, { n: '材料包', give: { stone: 40, pot: 8, gold: g * 4 } }]; }
+  return [];
+}
+function buyPack(k, i, job) {
+  const d = PACKDEF[k], P = S.packs[k]; if (!P || P.got || P.until <= NOW()) return '這個禮包已經過期了';
+  if (d.money) return 'money';
+  const o = packOpts(k)[i]; if (!o) return '請先選一種內容';
+  const e = payCur('gem', d.c); if (e) return e;
+  P.got = 1; giveAny(o.give);
+  if (o.shard) S.shard[job || pick(JOBKEYS)] += o.shard;
+  if (o.gear) makeGear(d.region, { job: job || pick(JOBKEYS), jobRate: 1, q: 3, slot: 'wpn' });
+  return '';
+}
+
+// ---------- 儲值方案（目前由 GM 手動加值） ----------
+const TOPUP = [
+  { id: 't30', n: '一小袋寶石', p: 30, gem: 60 }, { id: 't150', n: '一袋寶石', p: 150, gem: 330 }, { id: 't490', n: '一箱寶石', p: 490, gem: 1100 },
+  { id: 't990', n: '一大箱寶石', p: 990, gem: 2300 }, { id: 't2990', n: '一寶箱寶石', p: 2990, gem: 7200 },
+];
+const MONTHCARD = { p: 150, now: 300, daily: 100, days: 30 };
+// GM 加值時呼叫（帳號系統做好之後由伺服器執行）
+function topupGrant(id) {
+  S.paid = S.paid || {}; const t = TOPUP.find(x => x.id === id); if (!t) return '';
+  const dbl = !S.paid[id]; S.paid[id] = (S.paid[id] || 0) + 1; S.cur.gem += t.gem * (dbl ? 2 : 1); return dbl ? '首次購買雙倍' : '';
+}
+function monthCardGrant() { const now = NOW(), m = S.mcard; const from = m && m.until > now ? m.until : now; S.mcard = { until: from + MONTHCARD.days * DAYMS, last: m ? m.last : '' }; S.cur.gem += MONTHCARD.now; }
+function monthCardClaim() { const m = S.mcard; if (!m || m.until <= NOW()) return '沒有有效的月卡'; if (m.last === today()) return '今天已經領過了'; m.last = today(); S.cur.gem += MONTHCARD.daily; return ''; }
+
+// ---------- 通行證 ----------
+// 一季 30 天、30 級，每級 100 經驗；進階線之後由 GM 開通（NT$290）
+// 第 30 級：這一季只有一個職業有限定造型；不是這個職業的玩家可以改拿補償
+const SEASON0 = new Date(2026, 11, 1, 4).getTime(), PASSLV = 30, PASSXP = 100;
+const seasonId = () => Math.floor((NOW() - SEASON0) / (30 * DAYMS));
+const seasonEnd = () => SEASON0 + (seasonId() + 1) * 30 * DAYMS;
+const seasonJob = sid => JOBKEYS[((sid == null ? seasonId() : sid) % 6 + 6) % 6];
+const PASSXPG = { win: 8, sweep: 4, daily: 15 };
+function pass() {
+  const sid = seasonId();
+  if (!S.pass || S.pass.sid !== sid) S.pass = { sid, xp: 0, prem: S.pass && S.pass.sid === sid ? S.pass.prem : 0, f: {}, p: {} };
+  return S.pass;
+}
+const passLv = () => Math.min(PASSLV, Math.floor(pass().xp / PASSXP));
+function passGain(k, n) { if (!S || !S.introDone) return; pass().xp += (PASSXPG[k] || 0) * (n || 1); }
+// 每 5 級是自選箱
+function passRew(lv, prem) {
+  const g = battleGold(curRegion());
+  if (!prem) {
+    if (lv % 5 === 0) return { pick: [{ stone: 20 }, { pot: 5 }, { gshard: 1 }], n: '自選箱' };
+    return [{ gold: g * 2 }, { stone: 5 }, { pot: 2 }, { hpS: 2 }][lv % 4];
+  }
+  if (lv === PASSLV) return { skin: 1, n: `${JOBS[seasonJob()].n}限定造型` };
+  if (lv % 10 === 0) return { gcrys_SSR: 1 };
+  if (lv % 5 === 0) return { pick: 'crys', n: '自選結晶箱（SR 5 個或 SSR 2 個）' };
+  return [{ gem: 60 }, { stone: 15 }, { pot: 5 }, { gem: 40 }, { gshard: 1 }][lv % 5];
+}
+// o：自選箱選第幾個；cid：結晶箱選哪個夥伴；alt：非本季職業選補償（SSR 結晶 20 個）
+function passClaim(lv, prem, o) {
+  const P = pass(); o = o || {};
+  if (lv > passLv()) return '等級還不夠'; if (prem && !P.prem) return '要先開通進階線';
+  const box = prem ? P.p : P.f; if (box[lv]) return '已經領過了';
+  const r = passRew(lv, prem);
+  if (r.skin) {
+    if (o.alt) { if (!o.cid || CMAP[o.cid].r !== 'SSR') return '請選一隻 SSR 夥伴'; S.crys[o.cid] = (S.crys[o.cid] || 0) + 20; }
+    else { S.skins = S.skins || []; const key = `skin${P.sid}_${seasonJob(P.sid)}`; if (!S.skins.includes(key)) S.skins.push(key); }
+  } else if (r.pick === 'crys') { if (!o.cid) return '請選一隻夥伴'; const k = CMAP[o.cid].r === 'SSR' ? 2 : 5; S.crys[o.cid] = (S.crys[o.cid] || 0) + k; }
+  else if (r.pick) { if (o.i == null) return '請先選一樣'; giveAny(r.pick[o.i]); }
+  else giveAny(r);
+  box[lv] = 1; return '';
+}
+function passBuyLv() {
+  const P = pass(); if (passLv() >= PASSLV) return '已經滿級了';
+  const e = payCur('gem', 100); if (e) return e; P.xp = (passLv() + 1) * PASSXP; return '';
+}
+// 造型：只改外觀；過季不復刻（暫定）
+const skinName = k => { const m = /^skin(\d+)_(\w+)$/.exec(k); return m ? `第 ${+m[1] + 1} 季・${JOBS[m[2]].n}限定造型` : k; };
+const skinJob = k => (/^skin\d+_(\w+)$/.exec(k) || [])[1];
 // 冒險這件小事 — 雲端存檔（每個人自己的私人存檔，換裝置也能接著玩）
 const CLOUD = { db: null, uid: null, t: 0, timer: null, pending: 1 };
 function cloudDoc() { return CLOUD.db.doc('data/users/' + CLOUD.uid + '/main2'); }
@@ -1797,6 +2152,7 @@ const SPR = {}; for (const k in (typeof ART !== 'undefined' ? ART : {})) { const
 // 圖片的名字：夥伴用 id；主角用 hero_職業+階段（hero_adv、hero_kni1～4）；怪物用 m_怪物名；背景用 bg_區域編號
 function heroArtKey() {
   const h = S.hero; if (h.job === 'adv') return ART.hero_adv ? 'hero_adv' : null;
+  if (S.skinOn && skinJob(S.skinOn) === h.job && ART[S.skinOn]) return S.skinOn;   // 通行證造型
   // 選職業、1 轉 → 1；2 轉（45 等）→ 2；3 轉（60 等）→ 3；4 轉（75 等）→ 4。還沒畫的階段就用前一階段的圖
   for (let st = h.jt <= 2 ? 1 : h.jt === 3 ? 2 : h.jt === 4 ? 3 : 4; st >= 1; st--) if (ART['hero_' + h.job + st]) return 'hero_' + h.job + st;
   return ART.hero_adv ? 'hero_adv' : null;
@@ -2103,6 +2459,7 @@ const SORTN = ['等級', '稀有度', '取得順序'];
 function render() {
   if (VNEW) setTimeout(verBar, 0);
   if (!S || !S.introDone) return;
+  packCheck();
   setTimeout(tutCheck, 350);
   const f = { village: vVillage, team: vTeam, bat: vBattle, bag: vBag }[TAB] || vVillage;
   $('#app').innerHTML = f();
@@ -2158,7 +2515,7 @@ function placeAt(p, id) {
   if (!cur && teamFull()) { toast(`隊伍最多 ${TEAM_MAX} 人，先讓人下場`); refreshTeam(); return; }
   doSwap(p, id);
 }
-const BLD = [['guild', '冒險者公會', '任務'], ['tavern', '酒館', '招募夥伴'], ['train', '訓練所', '升階・資質'], ['job', '轉職所', '主角轉職'], ['smith', '武器庫', '強化・分解'], ['shop', '商店', '公會商店'], ['arena', '競技場', '施工中']];
+const BLD = [['guild', '冒險者公會', '任務'], ['tavern', '酒館', '招募夥伴'], ['train', '訓練所', '升階・資質'], ['job', '轉職所', '主角轉職'], ['smith', '武器庫', '強化・抽裝備'], ['shop', '商店', '買東西・儲值'], ['pass', '通行證', '本季獎勵'], ['arena', '競技場', '施工中']];
 function jobReady() { const i = rankUpInfo('hero'); return !!((i.job || i.adv || i.awak) && i.ok); }
 function trainReady(id) { const i = rankUpInfo(id); return !!(i.ok && !i.job && !i.adv && !i.awak); }
 function bldDot(k) {
@@ -2166,6 +2523,8 @@ function bldDot(k) {
   if (k === 'tavern') return !!(S.first && !S.first.done);
   if (k === 'train') return teamIds().some(trainReady);
   if (k === 'job') return jobReady();
+  if (k === 'shop') return packLive().length > 0 || !deals().slots[0].got;
+  if (k === 'pass') return passReady();
   return false;
 }
 function goBld(k) { if (k === 'arena') { toast('競技場還在施工中，敬請期待！'); return; } if (k === 'tavern' && S.q.nb < NEWBIE.length) { toast('酒館還沒開張，先完成新手任務吧'); return; } TAB = 'village'; VB = k; render(); scrollTo(0, 0); }
@@ -2181,6 +2540,7 @@ function vVillage() {
     ${rankDot('hero') ? `<div class="red" style="font-size:12px;margin-top:4px">可以升階了！去${jobReady() ? '轉職所' : '訓練所'}看看吧。</div>` : ''}
     <div class="row sub mt" style="font-size:12.5px"><span>金幣 ${fmt(S.cur.gold)}</span><span>寶石 ${fmt(S.cur.gem)}</span><span>勳章 ${S.cur.medal}</span><span ${on(settingsSheet)} style="padding:0 4px">⚙︎</span></div>
   </div>
+  ${packLive().length ? `<div class="pkbar" ${on(() => { SEG.shop = 'pack'; goBld('shop'); })}><b>限時禮包 ${packLive().length} 個</b><span>剩 ${hm(Math.min(...packLive().map(k => S.packs[k].until)) - NOW())} ›</span></div>` : ''}
   <div class="sub" style="text-align:center;margin:14px 0 8px">── 新手村 ──</div>
   <div class="vil">${BLD.map(([k, n, d]) => `<div class="bld${k === 'arena' ? ' off' : ''}" id="b_${k}" ${on(() => goBld(k))}><div class="bn">${n}</div><div class="bd">${d}</div>${bldDot(k) ? '<i class="dot"></i>' : ''}</div>`).join('')}</div>
   ${tip ? `<div class="sub mt2" style="font-size:12.5px;text-align:center" ${on(() => goBld('guild'))}>${tip} ›</div>` : ''}
@@ -2189,7 +2549,7 @@ function vVillage() {
 }
 function vBuilding() {
   const b = BLD.find(x => x[0] === VB);
-  const body = { guild: questBody, tavern: vTavern, train: trainBody, job: jobBody, smith: smithBody, shop: shopBody }[VB];
+  const body = { guild: questBody, tavern: vTavern, train: trainBody, job: jobBody, smith: smithBody, shop: shopBody, pass: passBody }[VB];
   return `<div class="row" style="margin-bottom:10px"><span ${on(() => { VB = null; render(); })} style="padding:6px 0">← 村莊</span><span class="big">${b[1]}</span><span style="width:40px"></span></div>${NPC[VB] ? `<div class="sub" style="font-size:12.5px;margin-bottom:10px">${NPC[VB]}</div>` : ''}${body()}`;
 }
 const NPC = {
@@ -2198,7 +2558,8 @@ const NPC = {
   train: '教官：「想變強？流汗吧！還有……帶錢來。」',
   job: '轉職導師：「每個冒險家都會走到岔路口。選好你的路。」',
   smith: '鐵匠：「強化失敗？那是你的運氣問題，不是我的手藝問題。」',
-  shop: '商人：「公會點數這邊換！童叟無欺……大概。」',
+  shop: '商人：「金幣、寶石、公會點數，這裡通通收！童叟無欺……大概。」',
+  pass: '通行證管理員：「一季 30 天，認真冒險就能把獎勵拿好拿滿。」',
 };
 function nextStage() {
   for (let r = 0; r < 7; r++) for (let s = 1; s <= 10; s++) if (!S.prog.clear[stageKey(r, s)]) return isOpen(r, s) ? [r, s] : [r, s];
@@ -2212,7 +2573,7 @@ function doNewbie() {
   sheet(`<div class="big">${c.n} 成為你的夥伴了！</div><p class="sub">${JOBS[c.job].n}（${JOBS[c.job].row === 'front' ? '適合前排' : '適合後排'}）・${c.r}　${c.desc}</p><p>「${JOINL[r.comp] || c.line.replace(/^「|」$/g, '')}」</p><p class="sub" style="font-size:12.5px">到「隊伍」分頁把${c.n}排進隊伍吧。</p><button class="pri" style="width:100%" ${on(() => { closeSheet(); TAB = 'team'; render(); })}>去排隊伍</button>`);
 }
 function settingsSheet() {
-  sheet(`<div class="big">設定</div>
+  sheet(`<div class="big">設定</div>${renameBlock()}
   <h3>備份</h3><p class="sub" style="font-size:12px">把下面的文字複製起來存好，換手機時貼回來就能還原。</p>
   <textarea id="bk" style="width:100%;height:70px;font-size:10px" readonly>${btoa(unescape(encodeURIComponent(JSON.stringify(S))))}</textarea>
   <div class="btns mt"><button ${on(() => { const t = $('#bk'); t.select(); try { navigator.clipboard.writeText(t.value); toast('已複製'); } catch (e) { document.execCommand('copy'); toast('已複製'); } })}>複製備份</button>
@@ -2358,6 +2719,7 @@ function charSheet(id) {
   // 裝備
   h += `<h3>裝備</h3><div class="box list" style="padding:2px 8px">${SLOTS.map(s => { const it = c.gear[s] && S.items[c.gear[s]]; return `<div class="row" ${on(() => gearPick(id, s))}><span><span class="sub">${SLOTN[s]}</span>　${it ? `${gname(it)}<br><span class="sub" style="font-size:12px">${gearLine(it)}</span>` : '<span class="sub">空</span>'}</span><span class="sub">›</span></div>`; }).join('')}</div>
   <div class="btns mt"><button id="autoeq" ${on(() => { const n = autoEquip(id); toast(n ? `換上了 ${n} 件更好的裝備` : '目前已經是最好的了'); save(); charSheet(id); render(); })}>自動裝備</button><button ${on(() => { unequipAll(id); save(); charSheet(id); render(); })}>一鍵脫裝</button></div>`;
+  if (isH) h += skinBlock();
   sheet(h);
 }
 function gearPick(id, slot) {
@@ -2418,15 +2780,6 @@ function jobBody() {
   return o;
 }
 // ---------- 武器庫、商店 ----------
-function smithBody() {
-  const list = Object.values(S.items).sort((a, b) => !!b.on - !!a.on || b.tier - a.tier || b.q - a.q || b.enh - a.enh);
-  return `<div class="row"><span class="sub">強化石 ${S.cur.stone}・金幣 ${fmt(S.cur.gold)}</span><button class="sm" ${on(dismantleSheet)}>一鍵分解</button></div>
-  <div class="box list mt" style="padding:2px 8px">${list.map(it => `<div class="row" ${on(() => gearSheet(it.uid))} style="${tierWhy(it) ? 'opacity:.5' : ''}"><span>${gname(it)}${tierWhy(it) ? `<span class="sub" style="font-size:12px">　${tierWhy(it)}</span>` : ''}<br><span class="sub" style="font-size:12px">${gearLine(it)}${it.on ? '　' + esc(nameOf(it.on)) + '穿著' : ''}</span></span><span class="sub">強化 ›</span></div>`).join('') || '<div class="sub">還沒有裝備</div>'}</div>`;
-}
-function shopBody() {
-  return `<div class="row"><span>公會點數</span><span class="b">${fmt(S.cur.gp)}</span></div><div class="box list mt" style="padding:2px 8px">${GSHOP.map(it => `<div class="row"><span>${it.n}<br><span class="sub" style="font-size:12px">${it.c} 點</span></span><button class="sm" ${on(() => { if (it.pick) { shopJob(it.id); return; } const e = buyShop(it.id); toast(e || '購買成功'); save(); render(); })}>購買</button></div>`).join('')}</div><p class="sub" style="font-size:12px">公會點數從冒險者公會的任務和夥伴委託取得。</p>`;
-}
-
 // ---------- 戰鬥分頁 ----------
 function vBattle() {
   let h = `<div class="seg"><div class="${SEG.bat === 'adv' ? 'on' : ''}" ${on(() => { SEG.bat = 'adv'; render(); })}>冒險</div><div class="${SEG.bat === 'pvp' ? 'on' : ''}" ${on(() => { SEG.bat = 'pvp'; render(); })}>PVP</div></div>`;
@@ -2455,7 +2808,7 @@ function stageSheet(r, s) {
   sheet(`<div class="big">${REGIONS[r].n} 第 ${s} 關</div><div class="sub">敵人等級 Lv ${stageLv(r, s)}　你的戰力 ${fmt(teamPower())}</div>
   <h3>出現的敵人</h3><div>${lay.join('、')}${s === 5 ? '、<b>' + REGIONS[r].mid + '</b>' : s === 10 ? '、<b>' + REGIONS[r].boss + '</b>' : ''}</div>
   <h3>星星條件（可以分次拿）</h3><div class="list">${conds.map((c, i) => `<div class="row"><span>${c === 'clear' ? '過關' : STARC[c]}</span><span>${st[i] ? '★' : '☆'}</span></div>`).join('')}</div>
-  <div class="btns mt"><button ${on(() => formSheet(r, s))}>布陣</button><button class="pri" ${on(() => { closeSheet(); goBattle(r, s); })}>挑戰</button><button ${can3 && swLeft() ? '' : 'disabled'} ${on(() => doSweep(r, s))}>${can3 ? `掃蕩（剩 ${swLeft()}/${swMax()}）` : '三星後可掃蕩'}</button></div>
+  <div class="btns mt"><button ${on(() => formSheet(r, s))}>布陣</button><button class="pri" ${on(() => { closeSheet(); goBattle(r, s); })}>挑戰</button><button ${can3 && (swLeft() || S.cur.swt > 0) ? '' : 'disabled'} ${on(() => doSweep(r, s))}>${can3 ? `掃蕩（剩 ${swLeft()}/${swMax()}${S.cur.swt > 0 ? `・券 ${S.cur.swt}` : ''}）` : '三星後可掃蕩'}</button></div>
   ${can3 ? sweepBuyLine(() => stageSheet(r, s)) : ''}`);
 }
 function sweepBuyLine(again) {
@@ -2472,7 +2825,7 @@ function goBattle(r, s) {
   else battleStart(r, s);
 }
 function doSweep(r, s) {
-  const x = sweep(r, s); if (x.err) { toast(x.err); if (swLeft() < 1) stageSheet(r, s); return; }
+  const x = sweep(r, s); if (x.err) { toast(x.err); if (swLeft() < 1 && !(S.cur.swt > 0)) stageSheet(r, s); return; }
   save(); render(); resultSheet({ win: 1, g: x.g, lv: x.lv, sweep: 1 }, r, s);
 }
 // ---------- 戰鬥畫面 ----------
@@ -2501,7 +2854,7 @@ function buildBat() {
   $('#bat').innerHTML = `<div class="scene" id="scene"><canvas id="pcv"></canvas><div id="bgrid"></div></div>
   <div class="btop"><div class="vs"><div class="vsl" id="vsl"></div><div class="vsm"><b>VS</b><span id="bwave"></span></div><div class="vsr" id="vsr"></div></div>
   <div class="bsub"><span class="stg">${B.intro ? '蘑菇森林的小路' : REGIONS[B.r].n + ' 第 ' + B.s + ' 關'}</span><button class="bset" id="bset" aria-label="設定" ${on(batSettings)}>⚙</button></div><div id="bossbar"></div></div>
-  <div class="bbot"><div class="tdmg" id="tdmg"></div><div class="brow"><div class="gskr">${gs.map(k => `<button class="gb" id="g_${k}" ${on(() => { useGsk(k); })}><span>${GSK[k].n}</span></button>`).join('')}</div><button class="spdb" id="bspd" ${on(() => { B.spd = B.spd === 1 ? 2 : 1; S.set.spd = B.spd; })}>×1</button></div></div>`;
+  <div class="bbot"><div class="tdmg" id="tdmg"></div><div class="brow"><div class="gskr">${gs.map(k => `<button class="gb" id="g_${k}" ${on(() => { useGsk(k); })}><span>${GSK[k].n}</span></button>`).join('')}${B.intro ? '' : `<button class="gb pot" id="g_pot" ${on(() => { if (!usePot()) toast(potLeft() ? (B.potUsed >= POT_MAX ? `每場最多用 ${POT_MAX} 瓶` : '藥水冷卻中') : '沒有藥水了，商店有賣'); })}><span>藥水</span><em id="potn"></em></button>`}</div><button class="spdb" id="bspd" ${on(() => { B.spd = B.spd === 1 ? 2 : 1; S.set.spd = B.spd; })}>×1</button></div></div>`;
   pxInit($('#scene')); buildCells();
 }
 function batSettings() {
@@ -2528,6 +2881,7 @@ function drawBat() {
   $('#bwave').textContent = `${B.wi + 1}/${B.waves.length} 波・${Math.max(0, Math.ceil(WAVE_T - B.wt))}秒`;
   const td = `總傷害 <b>${fmt(PX.total)}</b>`; const te = $('#tdmg'); if (te._h !== td) { te.innerHTML = td; te._h = td; }
   for (const k of S.gsk.eq) { const b = $('#g_' + k); if (!b) continue; const cd = B.gcd[k] || 0, full = GSK[k].cd || 1; b.classList.toggle('cd', cd > 0); b.style.setProperty('--p', cd > 0 ? Math.round(cd / full * 100) + '%' : '0%'); const t = cd > 0 ? Math.ceil(cd) + '' : GSK[k].n; if (b._t !== t) { b.firstChild.textContent = t; b._t = t; } }
+  const pb = $('#g_pot'); if (pb) { const cd = B.potCd, n = Math.min(potLeft(), POT_MAX - B.potUsed); pb.classList.toggle('cd', cd > 0 || n <= 0); pb.style.setProperty('--p', cd > 0 ? Math.round(cd / POT_CD * 100) + '%' : n <= 0 ? '100%' : '0%'); const t = cd > 0 ? Math.ceil(cd) + '' : '藥水'; if (pb._t !== t) { pb.firstChild.textContent = t; pb._t = t; } const nt = `${potLeft()}`; const ne = $('#potn'); if (ne.textContent !== nt) ne.textContent = nt; }
   const sb = $('#bspd'); const st = '×' + (B.spd || 1); if (sb.textContent !== st) sb.textContent = st;
 }
 function loop(now) {
@@ -2590,7 +2944,7 @@ function resultSheet(res, r, s) {
   if (res.jobDone) h += `<div class="mt b">完成轉職任務「${res.jobDone}」！去主角的升階畫面看看。</div>`;
   if (g.first) h += `<div class="mt b">第一次打倒頭目，獲得額外獎勵！</div>`;
   const nx = s < 10 ? [r, s + 1] : r < 6 ? [r + 1, 1] : null;
-  h += `<div class="btns mt2"><button ${res.sweep && !swLeft() ? 'disabled' : ''} ${on(() => { closeSheet(); res.sweep ? doSweep(r, s) : battleStart(r, s); })}>${res.sweep ? `再掃一次（剩 ${swLeft()}）` : '再打一次'}</button>${nx && isOpen(nx[0], nx[1]) ? `<button class="pri" ${on(() => { closeSheet(); stageSheet(nx[0], nx[1]); })}>下一關</button>` : ''}<button ${on(closeSheet)}>返回</button></div>`;
+  h += `<div class="btns mt2"><button ${res.sweep && !swLeft() && !(S.cur.swt > 0) ? 'disabled' : ''} ${on(() => { closeSheet(); res.sweep ? doSweep(r, s) : battleStart(r, s); })}>${res.sweep ? `再掃一次（剩 ${swLeft()}）` : '再打一次'}</button>${nx && isOpen(nx[0], nx[1]) ? `<button class="pri" ${on(() => { closeSheet(); stageSheet(nx[0], nx[1]); })}>下一關</button>` : ''}<button ${on(closeSheet)}>返回</button></div>`;
   sheet(h);
 }
 
@@ -2612,10 +2966,13 @@ function vTavern() {
   if (f && !f.done) {
     h += `<div class="box"><div class="big">新手免費招募</div><p class="sub" style="font-size:12.5px">免費抽 1 次，必定是 SR 以上的夥伴（SSR 約 12%）。</p><button class="pri" id="firstbtn" style="width:100%" ${on(() => { const res = firstRoll(); if (!res) return; save(); render(); sheet(`<div class="big">招募結果</div>${pullGrid(res)}<button class="mt pri" style="width:100%" ${on(() => { closeSheet(); TAB = 'team'; render(); })}>去隊伍安排出戰</button>`); })}>免費抽 1 次</button></div>`;
   }
-  h += `<div class="box mt"><div class="row"><span class="big">普通招募</span><span class="sub">金幣 ${fmt(S.cur.gold)}</span></div><p class="sub" style="font-size:12.5px">機率：SR 5%、R 95%（不會出 SSR）</p>
+  const rn = rateSum(0), rp = rateSum(1), pct = v => (Math.round(v * 1000) / 10) + '%';
+  h += weekBanner();
+  h += `<div class="box mt"><div class="row"><span class="big">普通招募</span><span class="sub">金幣 ${fmt(S.cur.gold)}</span></div><p class="sub" style="font-size:12.5px">機率：SR ${pct(rn.SR)}、R ${pct(1 - rn.SR)}（不會出 SSR）</p>
   <div class="btns"><button ${on(() => doPull('n', 1))}>1 次（1,000）</button><button ${on(() => doPull('n', 10))}>10 次（9,000）</button></div></div>
-  <div class="box mt"><div class="row"><span class="big">高級招募</span><span class="sub">寶石 ${fmt(S.cur.gem)}</span></div><p class="sub" style="font-size:12.5px">機率：SSR 3%、SR 22%、R 75%；十連抽保底 SR 以上</p>
+  <div class="box mt"><div class="row"><span class="big">高級招募</span><span class="sub">寶石 ${fmt(S.cur.gem)}</span></div><p class="sub" style="font-size:12.5px">機率：SSR ${pct(rp.SSR)}、SR ${pct(rp.SR)}、R ${pct(1 - rp.SSR - rp.SR)}；十連抽保底 SR 以上</p>
   <div class="btns"><button ${on(() => doPull('p', 1))}>1 次（100）</button><button class="pri" ${on(() => doPull('p', 10))}>10 次（900）</button></div></div>
+  <div class="box mt"><div class="row"><span><span class="big">結晶合成</span><br><span class="sub" style="font-size:12px">集滿專屬結晶，就能得到還沒有的夥伴</span></span><button class="sm" style="flex:none" ${on(crysSheet)}>打開</button></div></div>
   <p class="sub" style="font-size:12px">抽到已經有的夥伴，會變成他的專屬結晶，可以提升資質。新手任務送的夥伴不在招募名單裡。</p>`;
   return h;
 }
@@ -2633,7 +2990,7 @@ function vBag() {
     h += `<div class="box list mt" style="padding:2px 8px">${list.map(it => `<div class="row" ${on(() => bagGear(it.uid))} style="${tierWhy(it) ? 'opacity:.5' : ''}"><span>${gname(it)}${tierWhy(it) ? `<span class="sub" style="font-size:12px">　${tierWhy(it)}</span>` : ''}<br><span class="sub" style="font-size:12px">${gearLine(it)}${it.on ? '　穿在' + esc(nameOf(it.on)) + '身上' : ''}</span></span><span class="sub">›</span></div>`).join('') || '<div class="sub">還沒有裝備</div>'}</div>`;
   }
   if (SEG.bag === 'item') {
-    h += `<div class="box list" style="padding:2px 8px">${['gold', 'gem', 'medal', 'gp', 'stone', 'pot'].map(k => `<div class="row"><span>${CURN[k]}</span><span>${fmt(S.cur[k])}</span></div>`).join('')}</div>`;
+    h += `<div class="box list" style="padding:2px 8px">${['gold', 'gem', 'medal', 'gp', 'stone', 'pot', 'hpS', 'hpL', 'swt', 'rcard'].map(k => `<div class="row"><span>${CURN[k]}</span><span>${fmt(S.cur[k] || 0)}</span></div>`).join('')}</div>`;
     h += `<h3>突破碎片（5 個職業碎片可換 1 個通用碎片）</h3><div class="box list" style="padding:2px 8px">${JOBKEYS.map(j => `<div class="row"><span>${JOBS[j].n}碎片　${S.shard[j]}</span><button class="sm" ${on(() => { const e = shardToG(j); toast(e || '換到 1 個通用碎片'); save(); render(); })}>5 換 1</button></div>`).join('')}<div class="row"><span class="b">通用碎片　${S.shard.g}</span></div></div>`;
     h += `<h3>通用結晶（10 個低階 ↔ 1 個高階）</h3><div class="box list" style="padding:2px 8px">${['R', 'SR', 'SSR'].map(r => `<div class="row"><span>${r} 通用結晶　${S.gcrys[r]}</span><span>${RUP[r] ? `<button class="sm" ${on(() => { toast(gUp(r) || '兌換成功'); save(); render(); })}>10 換 1 ${RUP[r]}</button>` : `<button class="sm" ${on(() => { toast(ssrToMedal() || '換到 1 個冒險家勳章'); save(); render(); })}>3 換勳章</button>`}${RDN[r] ? ` <button class="sm" ${on(() => { toast(gDown(r) || '兌換成功'); save(); render(); })}>拆成 10 ${RDN[r]}</button>` : ''}</span></div>`).join('')}</div>`;
     const cs = Object.keys(S.crys).filter(id => S.crys[id] > 0);
@@ -2704,4 +3061,159 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) verC
 document.addEventListener('visibilitychange', () => { if (document.hidden && S) { save(); cloudPush(1); } });
 boot();
 verCheck();
+// 冒險這件小事 — 商店、裝備抽獎、合成、禮包、通行證、儲值的畫面
+const SHOPSEG = [['n', '一般'], ['gem', '寶石'], ['deal', '特價'], ['pack', '禮包'], ['guild', '公會'], ['top', '儲值']];
+let GJ = null, CF = 'SSR';   // 裝備抽獎指定的職業；結晶頁的稀有度
+const hm = ms => { ms = Math.max(0, ms); const h = Math.floor(ms / 3600e3), m = Math.floor(ms % 3600e3 / 60e3); return h >= 24 ? `${Math.floor(h / 24)} 天 ${h % 24} 小時` : `${h} 小時 ${m} 分`; };
+const curTxt = (cur, c) => `${fmt(c)} ${cur === 'gold' ? '金幣' : '寶石'}`;
+function srow(name, sub, btn, fn, dis) {
+  return `<div class="row"><span>${name}${sub ? `<br><span class="sub" style="font-size:12px">${sub}</span>` : ''}</span><button class="sm" style="flex:none;white-space:nowrap" ${dis ? 'disabled' : ''} ${on(fn)}>${btn}</button></div>`;
+}
+const done = e => { toast(e || '購買成功'); save(); render(); };
+function pickJob(title, cb) { sheet(`<div class="big">${title}</div><div class="btns mt">${JOBKEYS.map(j => `<button ${on(() => { closeSheet(); cb(j); })}>${JOBS[j].n}</button>`).join('')}</div>`); }
+
+function shopBody() {
+  SEG.shop = SEG.shop || 'n';
+  let h = `<div class="seg sseg">${SHOPSEG.map(([k, n]) => `<div class="${SEG.shop === k ? 'on' : ''}" ${on(() => { SEG.shop = k; render(); })}>${n}${k === 'pack' && packLive().length ? '<i class="dot"></i>' : ''}${k === 'deal' && !deals().slots[0].got ? '<i class="dot"></i>' : ''}</div>`).join('')}</div>`;
+  h += `<div class="row sub" style="font-size:12.5px;margin-bottom:6px"><span>金幣 ${fmt(S.cur.gold)}</span><span>寶石 ${fmt(S.cur.gem)}</span><span>公會點數 ${fmt(S.cur.gp)}</span></div>`;
+  return h + ({ n: shopN, gem: shopGem, deal: shopDeal, pack: shopPack, guild: shopGuild, top: shopTop }[SEG.shop] || shopN)();
+}
+function shopN() {
+  return `<div class="box list" style="padding:2px 8px">${NSHOP.map(it => {
+    const left = it.lim ? it.lim - boughtN('n_' + it.id) : null;
+    return srow(it.n, `${it.d}${it.lim ? `・今天還能買 ${left} 次` : ''}`, curTxt('gold', nPrice(it)), () => it.pick ? pickJob('要哪個職業的碎片？', j => done(buyN(it.id, j))) : done(buyN(it.id)), left === 0);
+  }).join('')}</div><p class="sub" style="font-size:12px">價格跟著目前打到的區域（${REGIONS[curRegion()].n}）調整。藥水在戰鬥中按「藥水」使用。掃蕩券有的話會優先用掉。</p>`;
+}
+function shopGem() {
+  let h = `<div class="box list" style="padding:2px 8px">${GEMSHOP.map(it => {
+    const left = it.lim ? it.lim - boughtN('g_' + it.id) : null;
+    const d = it.id === 'goldbag' ? `金幣 ×${fmt(goldBag())}` : it.d || '';
+    return srow(it.n, `${d}${it.lim ? `${d ? '・' : ''}今天還能買 ${left} 次` : ''}${it.id === 'rcard' ? `・有 ${S.cur.rcard || 0} 張` : ''}`, `${it.c} 寶石`, () => it.pick ? pickJob('要哪個職業的碎片？', j => done(buyGem(it.id, j))) : done(buyGem(it.id)), left === 0);
+  }).join('')}`;
+  const w = swState();
+  h += w.buy < SWBUY.length ? srow('掃蕩次數 +1', `今天還能買 ${SWBUY.length - w.buy} 次`, `${SWBUY[w.buy]} 寶石`, () => done(buySweep())) : srow('掃蕩次數 +1', '今天已經買滿了', '已買滿', () => { }, 1);
+  h += srow('專屬結晶', '任何夥伴都能買，集滿就能合成還沒有的夥伴', '去挑選', () => crysSheet());
+  return h + '</div>';
+}
+// 結晶：買、合成
+function crysSheet() {
+  const list = COMP.filter(c => !c.task && c.r === CF).sort((a, b) => !!S.comps[a.id] - !!S.comps[b.id] || (S.crys[b.id] || 0) - (S.crys[a.id] || 0));
+  const lim = CRYSLIM[CF] ? `這週還能買 ${CRYSLIM[CF] - boughtN('c_' + CF, 1)} 個` : '不限購';
+  let h = `<div class="big">專屬結晶</div><p class="sub" style="font-size:12.5px;margin:4px 0">還沒有的夥伴：集滿 ${SYNTH[CF]} 個結晶就能合成（${CF} 通用結晶最多補一半，你有 ${S.gcrys[CF]} 個）。<br>已經有的夥伴：結晶拿去提升資質。</p>
+  <div class="seg">${['SSR', 'SR', 'R'].map(r => `<div class="${CF === r ? 'on' : ''}" ${on(() => { CF = r; crysSheet(); })}>${r}・${CRYSP[r]} 寶石</div>`).join('')}</div><div class="sub" style="font-size:12px;margin-bottom:4px">${lim}・寶石 ${fmt(S.cur.gem)}</div>`;
+  h += `<div class="box list" style="padding:2px 8px">${list.map(c => {
+    const i = synthInfo(c.id), own = S.crys[c.id] || 0, wk = isWeekJob(c.job) ? '<span class="tag hot">職業週</span>' : '';
+    const st = i.owned ? `已擁有・結晶 ${own}` : `合成 ${Math.min(own + i.gUse, i.need)}/${i.need}（結晶 ${own}${i.gUse ? `＋通用 ${i.gUse}` : ''}）`;
+    return `<div class="row"><span class="lh" style="gap:6px">${avHTML(c.id, 30)}<span>${c.n}${wk}<br><span class="sub" style="font-size:12px">${JOBS[c.job].n}・${st}</span></span></span><span style="display:flex;gap:4px;flex:none">${i.ok ? `<button class="sm pri" ${on(() => ask(`用結晶合成 ${c.n} 嗎？`, '合成', () => { const e = synth(c.id); if (e) { toast(e); return; } save(); render(); crysSheet(); toast(`${c.n} 加入了！到「隊伍」安排出戰吧`); }))}>合成</button>` : ''}<button class="sm" ${on(() => { const e = buyCrys(c.id); toast(e || `${c.n}的結晶 +1`); save(); render(); crysSheet(); })}>買 1 個</button></span></div>`;
+  }).join('')}</div>`;
+  sheet(h);
+}
+function shopDeal() {
+  const D = deals(), f = D.slots[0], left = REFRESH.length - D.ref;
+  let h = `<div class="box"><div class="row"><span class="b">今日免費（三選一）</span><span class="sub" style="font-size:12px">${f.got ? '已領取' : ''}</span></div><div class="btns mt">${f.opts.map((o, i) => `<button class="${f.got && f.pick === i ? 'pri' : ''}" ${f.got ? 'disabled' : ''} ${on(() => done(dealFree(i)))}>${anyText(o)}</button>`).join('')}</div></div>`;
+  h += `<div class="box list mt" style="padding:2px 8px">${D.slots.slice(1).map((s, j) => srow(`${s.n}<span class="tag hot">${Math.round(s.off * 10)} 折</span>`, `原價 ${curTxt(s.cur, s.c0)}`, s.got ? '已購買' : curTxt(s.cur, s.c), () => done(dealBuy(j + 1)), s.got)).join('')}</div>`;
+  h += `<div class="btns mt"><button ${left ? '' : 'disabled'} ${on(() => { const c = REFRESH[D.ref]; const go = () => { const e = dealRefresh(); toast(e || '換了一批新商品'); save(); render(); }; c ? ask(`用 ${c} 寶石刷新商品嗎？（免費那一格不會重新出現）`, '刷新', go) : go(); })}>${left ? `刷新（${REFRESH[D.ref] ? REFRESH[D.ref] + ' 寶石' : '免費'}，今天還能刷 ${left} 次）` : '今天的刷新次數用完了'}</button></div>`;
+  return h + `<p class="sub" style="font-size:12px">每天凌晨 4 點換一批商品。</p>`;
+}
+const PSEL = {};   // 禮包選了哪一種內容
+function shopPack() {
+  const live = packLive();
+  if (!live.length) return `<div class="box"><p class="sub">現在沒有限時禮包。主角升到 20／40／60 等、第一次轉職、第一次進入新區域時，會出現限時禮包。</p></div>`;
+  return live.map(k => {
+    const d = PACKDEF[k], P = S.packs[k], until = hm(P.until - NOW());
+    if (d.money) return `<div class="box mt"><div class="row"><span class="b">${d.n}</span><span class="sub" style="font-size:12px">剩 ${until}</span></div><p class="sub" style="font-size:12.5px;margin:4px 0">${d.d}</p><button class="pri" style="width:100%" ${on(moneyInfo)}>NT$${d.money}</button></div>`;
+    const opts = packOpts(k), sel = PSEL[k];
+    return `<div class="box mt"><div class="row"><span class="b">${d.n}</span><span class="sub" style="font-size:12px">剩 ${until}</span></div><div class="sub" style="font-size:12px;margin:4px 0">選一種內容：</div>
+    <div class="list">${opts.map((o, i) => `<div class="row opt${sel === i ? ' on' : ''}" ${on(() => { PSEL[k] = i; render(); })}><span>${o.n}<br><span class="sub" style="font-size:12px">${o.gear ? '自選職業的傳說武器 1 件、' : ''}${anyText(o.give)}${o.shard ? `、職業碎片 ×${o.shard}（自選）` : ''}</span></span><span>${sel === i ? '✓' : ''}</span></div>`).join('')}</div>
+    <button class="pri mt" style="width:100%" ${sel == null ? 'disabled' : ''} ${on(() => { const o = opts[sel]; const go = j => { const e = buyPack(k, sel, j); toast(e || '買到了！'); save(); render(); }; o.shard || o.gear ? pickJob(o.gear ? '傳說武器要哪個職業？' : '碎片要哪個職業？', j => ask(`用 ${d.c} 寶石買「${d.n}・${o.n}」（${JOBS[j].n}）嗎？`, '購買', () => go(j))) : ask(`用 ${d.c} 寶石買「${d.n}・${o.n}」嗎？`, '購買', () => go()); })}>${d.c} 寶石購買</button></div>`;
+  }).join('');
+}
+function shopGuild() {
+  return `<div class="box list" style="padding:2px 8px">${GSHOP.map(it => srow(it.n, `${it.c} 公會點數`, '購買', () => { if (it.pick) { shopJob(it.id); return; } done(buyShop(it.id)); })).join('')}</div><p class="sub" style="font-size:12px">公會點數從冒險者公會的任務和夥伴委託取得。</p>`;
+}
+function moneyInfo() { info('現在的儲值由 GM 手動處理：付款後，GM 會幫你的帳號加上寶石或開通。<br><br>帳號系統做好之後就會開放，上架 App Store 後會改成直接在遊戲裡付款。'); }
+function shopTop() {
+  S.paid = S.paid || {};
+  const m = S.mcard, act = m && m.until > NOW();
+  let h = `<div class="box"><div class="row"><span class="b">月卡</span><span>NT$${MONTHCARD.p}</span></div><p class="sub" style="font-size:12.5px;margin:4px 0">買的當下送 ${MONTHCARD.now} 寶石，之後 ${MONTHCARD.days} 天每天上線領 ${MONTHCARD.daily} 寶石（沒上線那天就沒有）。</p>
+  ${act ? `<div class="sub" style="font-size:12px">剩 ${hm(m.until - NOW())}</div><button class="pri mt" style="width:100%" ${m.last === today() ? 'disabled' : ''} ${on(() => { const e = monthCardClaim(); toast(e || `寶石 +${MONTHCARD.daily}`); save(); render(); })}>${m.last === today() ? '今天已經領了' : `領今天的 ${MONTHCARD.daily} 寶石`}</button>` : `<button style="width:100%" ${on(moneyInfo)}>購買</button>`}</div>`;
+  h += `<div class="box list mt" style="padding:2px 8px">${TOPUP.map(t => srow(`${t.n}${S.paid[t.id] ? '' : '<span class="tag hot">首購雙倍</span>'}`, `寶石 ×${fmt(t.gem)}${S.paid[t.id] ? '' : `（首次 ×${fmt(t.gem * 2)}）`}`, `NT$${fmt(t.p)}`, moneyInfo)).join('')}</div>`;
+  return h + `<p class="sub" style="font-size:12px">每個方案第一次購買都送雙倍寶石。</p>`;
+}
+
+// ---------- 武器庫：強化／抽裝備 ----------
+function smithBody() {
+  SEG.smith = SEG.smith || 'enh';
+  let h = `<div class="seg">${[['enh', '強化・分解'], ['gacha', '抽裝備']].map(([k, n]) => `<div class="${SEG.smith === k ? 'on' : ''}" ${on(() => { SEG.smith = k; render(); })}>${n}</div>`).join('')}</div>`;
+  if (SEG.smith === 'gacha') return h + gachaBody();
+  const list = Object.values(S.items).sort((a, b) => !!b.on - !!a.on || b.tier - a.tier || b.q - a.q || b.enh - a.enh);
+  return h + `<div class="row"><span class="sub">強化石 ${S.cur.stone}・金幣 ${fmt(S.cur.gold)}</span><button class="sm" ${on(dismantleSheet)}>一鍵分解</button></div>
+  <div class="box list mt" style="padding:2px 8px">${list.map(it => `<div class="row" ${on(() => gearSheet(it.uid))} style="${tierWhy(it) ? 'opacity:.5' : ''}"><span>${gname(it)}${tierWhy(it) ? `<span class="sub" style="font-size:12px">　${tierWhy(it)}</span>` : ''}<br><span class="sub" style="font-size:12px">${gearLine(it)}${it.on ? '　' + esc(nameOf(it.on)) + '穿著' : ''}</span></span><span class="sub">強化 ›</span></div>`).join('') || '<div class="sub">還沒有裝備</div>'}</div>`;
+}
+function weekBanner() { const wj = weekJobs(); return `<div class="wkb"><b>本週：${wj.map(j => JOBS[j].n).join('、')}週</b>・該職業的夥伴和裝備機率加倍<span class="sub" style="font-size:11.5px">　剩 ${hm(weekEnd() - NOW())}</span></div>`; }
+function gachaBody() {
+  const r = curRegion(), gl = GPOOL.gold.day - boughtN('gg');
+  let h = weekBanner();
+  h += `<div class="box mt"><div class="b">指定職業<span class="sub" style="font-size:12px;font-weight:400">（價格 ×1.5，抽到的每一件都是該職業專屬）</span></div><div class="chips mt">${[null, ...JOBKEYS].map(j => `<span class="chip${GJ === j ? ' on' : ''}" ${on(() => { GJ = j; render(); })}>${j ? JOBS[j].n : '不指定'}</span>`).join('')}</div></div>`;
+  h += `<div class="box mt"><div class="row"><span class="big">金幣抽獎</span><span class="sub">金幣 ${fmt(S.cur.gold)}</span></div><p class="sub" style="font-size:12.5px;margin:4px 0">${REGIONS[r].n}等級（${TIERS[r]} 階）的裝備・普通 60%、精良 30%、稀有 10%・十連保底 1 件稀有<br>今天還能抽 ${gl} 次</p>
+  <div class="btns"><button ${gl < 1 ? 'disabled' : ''} ${on(() => doGear('gold', 1))}>1 次（${fmt(gachaPrice('gold', 1, GJ))}）</button><button ${gl < 10 ? 'disabled' : ''} ${on(() => doGear('gold', 10))}>10 次（${fmt(gachaPrice('gold', 10, GJ))}）</button></div></div>`;
+  const pity = GPOOL.gem.pity - (S.gpity || 0);
+  h += `<div class="box mt"><div class="row"><span class="big">寶石抽獎</span><span class="sub">寶石 ${fmt(S.cur.gem)}</span></div><p class="sub" style="font-size:12.5px;margin:4px 0">${REGIONS[r].n}等級的裝備・稀有 95%、傳說 5%（職業週的職業傳說 10%）<br>再 ${pity} 抽內必出傳說</p>
+  <div class="btns"><button ${on(() => doGear('gem', 1))}>1 次（${gachaPrice('gem', 1, GJ)}）</button><button class="pri" ${on(() => doGear('gem', 10))}>10 次（${gachaPrice('gem', 10, GJ)}）</button></div></div>`;
+  return h + `<p class="sub" style="font-size:12px">裝備等級跟著目前打到的區域。用不到的裝備可以分解成強化石。</p>`;
+}
+function doGear(pool, n) {
+  const go = () => { const r = gearPull(pool, n, GJ); if (r.err) { toast(r.err); return; } save(); render();
+    const L = r.items.slice().sort((a, b) => b.q - a.q);
+    sheet(`<div class="big">抽到的裝備</div><div class="box list mt" style="padding:2px 8px">${L.map(it => `<div class="row q${it.q}"><span>${gname(it)}<br><span class="sub" style="font-size:12px">${gearLine(it)}${it.fx ? '・' + LEGFX[it.fx] : ''}</span></span></div>`).join('')}</div><div class="btns mt"><button ${on(() => { closeSheet(); autoAll(); })}>全隊自動裝備</button><button class="pri" ${on(closeSheet)}>好</button></div>`); };
+  const c = gachaPrice(pool, n, GJ);
+  if (pool === 'gem') ask(`用 ${c} 寶石抽 ${n} 次${GJ ? `（指定${JOBS[GJ].n}）` : ''}嗎？`, '抽', go); else go();
+}
+function autoAll() { let n = 0; for (const id of teamIds()) n += autoEquip(id); toast(n ? `換上了 ${n} 件更好的裝備` : '目前已經是最好的了'); save(); render(); }
+
+// ---------- 通行證 ----------
+const PCH = {};   // 通行證自選箱選了什麼
+function passBody() {
+  const P = pass(), lv = passLv(), sj = seasonJob();
+  let h = `<div class="box"><div class="row"><span class="big">第 ${P.sid + 1} 季</span><span class="sub" style="font-size:12px">剩 ${hm(seasonEnd() - NOW())}</span></div>
+  <div class="row mt"><span>等級 ${lv} / ${PASSLV}</span><span class="sub" style="font-size:12px">${lv >= PASSLV ? '滿級' : `${P.xp % PASSXP} / ${PASSXP}`}</span></div><div class="bar"><i style="width:${lv >= PASSLV ? 100 : P.xp % PASSXP}%"></i></div>
+  <p class="sub" style="font-size:12px;margin:6px 0 0">過關 +${PASSXPG.win}、掃蕩 +${PASSXPG.sweep}、每個每日任務 +${PASSXPG.daily} 經驗</p>
+  <div class="btns mt"><button ${lv >= PASSLV ? 'disabled' : ''} ${on(() => ask('用 100 寶石買 1 級嗎？', '購買', () => { const e = passBuyLv(); toast(e || '通行證等級 +1'); save(); render(); }))}>100 寶石買 1 級</button>${P.prem ? '<button disabled>進階線已開通</button>' : `<button class="pri" ${on(moneyInfo)}>開通進階線 NT$290</button>`}</div></div>
+  <div class="box mt"><b>本季限定：${JOBS[sj].n}造型</b><p class="sub" style="font-size:12px;margin:4px 0 0">進階線第 ${PASSLV} 級獲得。不是${JOBS[sj].n}的玩家可以選擇收藏造型，或改拿 1 隻自選 SSR 夥伴的結晶 20 個。過季的造型不會再推出。</p></div>`;
+  h += `<div class="pgrid mt"><div class="ph"><span>等級</span><span>免費</span><span>進階</span></div>`;
+  for (let i = 1; i <= PASSLV; i++) h += `<div class="pr2${i <= lv ? '' : ' lock'}"><span class="b">${i}</span>${passCell(i, 0)}${passCell(i, 1)}</div>`;
+  return h + '</div>';
+}
+function rewTxt(r) { if (r.skin || r.pick) return r.n; return anyText(r); }
+function passCell(lv, prem) {
+  const P = pass(), r = passRew(lv, prem), got = (prem ? P.p : P.f)[lv], can = lv <= passLv() && (!prem || P.prem) && !got;
+  return `<span class="pc2${got ? ' got' : ''}${can ? ' can' : ''}" ${can ? on(() => passTake(lv, prem)) : ''}>${rewTxt(r)}${got ? '<i>✓</i>' : ''}</span>`;
+}
+function passTake(lv, prem) {
+  const r = passRew(lv, prem), fin = o => { const e = passClaim(lv, prem, o); toast(e || '領取成功'); save(); render(); };
+  if (r.skin) {
+    if (S.hero.job === seasonJob()) return fin({});
+    return sheet(`<div class="big">${r.n}</div><p class="sub">你現在不是${JOBS[seasonJob()].n}，穿不到這套造型。要收藏起來，還是改拿補償？</p><div class="btns mt"><button ${on(() => { closeSheet(); fin({}); })}>收藏造型</button><button class="pri" ${on(() => pickComp('SSR', '要哪一隻 SSR 夥伴的結晶 20 個？', id => fin({ alt: 1, cid: id })))}>改拿 SSR 結晶 20 個</button></div>`);
+  }
+  if (r.pick === 'crys') return pickComp(null, '要哪一隻夥伴的結晶？（SR 5 個／SSR 2 個）', id => fin({ cid: id }));
+  if (r.pick) return sheet(`<div class="big">${r.n}：選一樣</div><div class="btns mt">${r.pick.map((o, i) => `<button ${on(() => { closeSheet(); fin({ i }); })}>${anyText(o)}</button>`).join('')}</div>`);
+  fin({});
+}
+function pickComp(rar, title, cb) {
+  const list = COMP.filter(c => !c.task && (rar ? c.r === rar : c.r !== 'R'));
+  sheet(`<div class="big">${title}</div><div class="box list mt" style="padding:2px 8px">${list.map(c => `<div class="row" ${on(() => { closeSheet(); cb(c.id); })}><span class="lh" style="gap:6px">${avHTML(c.id, 28)}<span>${c.n}<span class="tag">${c.r}</span><br><span class="sub" style="font-size:12px">${JOBS[c.job].n}・${S.comps[c.id] ? '已擁有' : '未擁有'}・結晶 ${S.crys[c.id] || 0}</span></span></span><span class="sub">›</span></div>`).join('')}</div>`);
+}
+
+// ---------- 改名 ----------
+function renameBlock() {
+  const c = renameCost();
+  return `<h3>改名</h3><div class="row" style="gap:6px"><input id="rn" maxlength="8" value="${esc(S.name)}" style="flex:1"><button class="sm" style="flex:none" ${on(() => { const e = rename($('#rn').value); if (e) { toast(e); return; } save(); render(); settingsSheet(); toast('改好了'); })}>改名</button></div><p class="sub" style="font-size:12px;margin:4px 0">${c ? `這次改名要用 ${c} 張改名卡（有 ${S.cur.rcard || 0} 張，寶石商店買）` : '第 1 次改名免費'}</p>`;
+}
+
+// ---------- 造型 ----------
+function skinBlock() {
+  const own = S.skins || []; if (!own.length) return '';
+  return `<h3>造型</h3><div class="box list" style="padding:2px 8px"><div class="row" ${on(() => { S.skinOn = null; save(); charSheet('hero'); render(); })}><span>轉職造型</span><span>${S.skinOn ? '' : '穿著中'}</span></div>${own.map(k => { const ok = skinJob(k) === S.hero.job; return `<div class="row" ${ok ? on(() => { S.skinOn = k; save(); charSheet('hero'); render(); }) : ''} style="${ok ? '' : 'opacity:.5'}"><span>${skinName(k)}<br><span class="sub" style="font-size:12px">${ok ? (ART[k] ? '只改外觀，不加數值' : '美術製作中，先顯示原本的造型') : `收藏中・${JOBS[skinJob(k)].n}才能穿`}</span></span><span>${S.skinOn === k ? '穿著中' : ''}</span></div>`; }).join('')}</div>`;
+}
+function passReady() { const P = pass(), lv = passLv(); for (let i = 1; i <= lv; i++) { if (!P.f[i]) return true; if (P.prem && !P.p[i]) return true; } return false; }
 </script></body></html>
