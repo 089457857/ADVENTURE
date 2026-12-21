@@ -133,6 +133,21 @@ button,div,span{touch-action:manipulation}
 .bc .hpn{font-size:11px;color:var(--sub);padding:0 5px 3px;font-variant-numeric:tabular-nums}.bc.boss .hpn{padding:0}
 .bc .t{font-size:15px}.bc .hpn{font-size:12.5px}.bc .st{font-size:11.5px}.bc.boss .bn{font-size:17px}
 #bat .gsk{margin-top:0}
+/* 像素戰鬥 */
+.vs{display:flex;align-items:center;gap:6px;background:#1c1b22;border-radius:6px;padding:5px 6px;color:#fff}
+.vsl,.vsr{flex:1;display:flex;gap:2px;flex-wrap:wrap}.vsr{justify-content:flex-end}
+.vp{width:26px;height:26px;border-radius:4px;background:#3a3946;display:grid;place-items:center;overflow:hidden}
+.vp.boss{width:32px;height:32px;background:#5a2a3a}.vp.dead{opacity:.3;filter:grayscale(1)}
+.vsm{display:flex;flex-direction:column;align-items:center;font-size:10px;color:#ccc;white-space:nowrap}.vsm b{color:#ff5a5a;font-size:16px;font-style:italic;line-height:1}
+.stg{font-size:12.5px;color:var(--sub);margin:6px 2px 4px}
+.scene{position:relative;border-radius:6px;overflow:hidden;flex:none}
+.scene canvas{display:block;width:100%;aspect-ratio:200/230;image-rendering:pixelated}
+#bgrid{position:absolute;inset:0;pointer-events:none}#bgrid .hot{position:absolute}
+#bossbar{position:absolute;left:8px;right:8px;top:6px}#bossbar .bn{color:#fff;font-weight:700;font-size:13px;text-shadow:0 1px 2px #000}
+#bossbar .chg{color:#ff5a3a;margin-left:6px;animation:blink .4s infinite alternate}@keyframes blink{to{opacity:.3}}
+#bossbar .bb{height:8px;background:rgba(0,0,0,.55);border:1px solid #000;border-radius:2px;overflow:hidden;margin-top:2px}#bossbar .bb i{display:block;height:100%;background:#e5484d}
+.tdmg{text-align:center;font-size:13px;color:var(--sub);margin:6px 0 2px}.tdmg b{color:var(--red);font-size:17px}
+#bat{gap:0}
 </style></head><body><div id="app"></div><div class="tabs"></div><div id="bat"></div><div id="sheet"><div class="in"></div></div><div id="toast"></div><div id="dlg"></div><div id="tut"></div><script>
 // 冒險這件小事 — 遊戲資料
 const JOBS = {
@@ -970,7 +985,7 @@ function mkUnit(side, id, pos) {
     ult = big ? 'bossBlast' : JOBULT[job];
   }
   const u = {
-    side, id: side === 0 ? id : null, n, job, pos, rar, trait, ult, line, beast, big, elite,
+    side, id: side === 0 ? id : null, lv: side === 0 ? charOf(id).lv : id.lv, n, job, pos, rar, trait, ult, line, beast, big, elite,
     hp: st.hp, mhp: st.hp, st, energy: big ? 0 : rnd(0, 30), next: rnd(0.3, 1.6), alive: true,
     buffs: [], shield: 0, dot: [], stun: 0, slow: 0, freeze: 0, confuse: 0, charge: 0, flash: 0, atkStack: 0, shots: 0,
     rank: side === 0 ? RANKN[charOf(id).rank] : RANKN[clamp(Math.floor((st && id.lv - 1) / 5), 0, 20)],
@@ -1081,7 +1096,7 @@ function act(u) {
   u.energy = Math.min(100, u.energy + (u.big ? 20 : 25));
   if (u.job === 'sag') {
     const al = alive(u.side === 0 ? B.heroes : B.foes); const low = al.reduce((a, x) => x.hp / x.mhp < a.hp / a.mhp ? x : a, al[0]);
-    if (low && low.hp / low.mhp < 0.85) {
+    if (low && low.hp / low.mhp < 0.85) { fx('strike', u, low);
       let k = 1.2; if (u.trait === 'randHeal') k *= rnd(0.3, 1.8); if (u.trait === 'cleanseHeal') { k *= 0.6; cleanseU(low); }
       heal(low, eff(u, 'ma') * k * (u.st.fx.jobfx.sag ? 1.15 : 1), u);
       if (u.trait === 'regenAll') alive(u.side === 0 ? B.heroes : B.foes).forEach(x => x.regen = { t: 4 });
@@ -1110,6 +1125,7 @@ function attack(u, t, mul, o) {
   o = o || {};
   if (!t || !t.alive) return 0;
   const magic = JOBS[u.job].atk === 'm';
+  fx('strike', u, t);
   const hitC = clamp(0.85 + (eff(u, 'hit') - eff(t, 'agi')) / 200, 0.3, 0.95);
   if (!o.sure && Math.random() > hitC) {
     if (u.side === 0) S.st.misses++;
@@ -1490,9 +1506,9 @@ function introBattle() {
 }
 const INTRO_T = {
   intro1: [
-    { sel: '#bgrid', text: '咦……？有人來救我了！' },
-    { sel: '#bgrid', text: '左邊兩排是我們，右邊是敵人。戰鬥是<b>自動</b>的，大家會自己攻擊。打中時格子會晃一下，還會跳出傷害數字。' },
-    { sel: '#bgrid [data-id="hero"]', text: '這是勇者大人！格子下面的線是<b>血量</b>，被打倒的格子會變成虛線。' },
+    { sel: '#scene', text: '咦……？有人來救我了！' },
+    { sel: '#scene', text: '左邊是我們，右邊是敵人。戰鬥是<b>自動</b>的，大家會自己衝上去攻擊，打中時會跳出傷害數字。' },
+    { sel: '#bgrid [data-id="hero"]', text: '這是勇者大人！頭上的線是<b>血量</b>，被打倒的人會倒在地上。上面那一排是雙方的頭像。' },
   ],
   intro4: [{ sel: '#bgrid [data-id="mira"]', text: '我是<b>賢者</b>，站在後排幫大家補血。後排比較安全喔！' }],
   intro5: [
@@ -1525,6 +1541,259 @@ function introEnd() {
       ]);
     };
   };
+}
+// 自動產生：角色素材圖（Gemini 繪製，處理成 64x56 一格、橫排 3 個動作：待機、攻擊、受傷）
+const ART = {
+  'barton': 'data:image/png;base64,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',
+};
+// 冒險這件小事 — 像素戰鬥畫面（場景、角色、怪物、特效）
+// 低解析度畫布 LW×LH 畫場景和角色，再放大到螢幕；血條、等級、數字、泡泡畫在高解析度那一層
+const PX = { LW: 200, LH: 230, frame: 0, low: null, lg: null, cv: null, g: null, k: 2, pops: [], shots: [], bubble: null, rings: [], total: 0 };
+const PAL_FOREST = { sky: ['#5fb8f5', '#b8e6ff', '#e6f7ff'], h1: '#7fc79a', h2: '#4fa86a', trunk: '#5a3a1a', l1: '#2f8a4a', l2: '#3fa35a', top: '#5cbf4a', dirt: '#8a5a2b', dirt2: '#6b4423', speck: '#a87a45', cloud: '#ffffffd0' };
+let PG = null;
+// 圖片素材：每格 64x56，3 格（待機、攻擊、受傷），面向右邊，腳底在格子最下面
+const SPR = {}; for (const k in (typeof ART !== 'undefined' ? ART : {})) { const im = new Image(); im.src = ART[k]; SPR[k] = im; }
+const sprOf = u => u.side === 0 && SPR[u.id] && SPR[u.id].complete ? SPR[u.id] : null; // 目前在畫的 2D context（低解析度）
+const PR = (x, y, w, h, c) => { PG.fillStyle = c; PG.fillRect(Math.round(x), Math.round(y), w, h); };
+
+// ---------- 夥伴外觀 ----------
+// hair: short/long/pony/spiky/bun/none；hat: helm/wizard/veil/hood/band；wp: sword/bigsword/bow/staff/wand/dagger/axe；off: shield
+const LOOK = {
+  hero: { skin: '#f5c9a0', hair: '#5a3a22', hs: 'short', top: '#3a6ad1', top2: '#2a4a9a', leg: '#3a3a4a', wp: 'sword' },
+  mira: { skin: '#f8d6b8', hair: '#f0c060', hs: 'long', hat: 'veil', hatc: '#ffffff', hatc2: '#4a7ad8', top: '#ffffff', top2: '#cfe0ff', robe: 1, wp: 'staff', wpc: '#ffd23f' },
+  barton: { skin: '#e8b890', hair: '#7a5a3a', hs: 'none', hat: 'helm', hatc: '#9aa4b0', top: '#8a94a0', top2: '#5a6470', leg: '#4a4a55', wp: 'sword', off: 'shield', offc: '#3a6ad1' },
+  strong: { skin: '#e0a878', hair: '#1a1a1a', hs: 'spiky', top: '#c83a2a', top2: '#7a4a22', apron: '#7a4a22', leg: '#3a2a1a', wp: 'bigsword' },
+  lily: { skin: '#f5c9a0', hair: '#8a4a1a', hs: 'pony', hat: 'band', hatc: '#e0453a', top: '#3f9a4f', top2: '#2a6a34', leg: '#5a3a22', wp: 'bow' },
+  erin: { skin: '#f8d6b8', hair: '#ff8a3a', hs: 'long', hat: 'wizard', hatc: '#7a3ac0', top: '#7a3ac0', top2: '#4a1a80', robe: 1, wp: 'wand', wpc: '#ff6aa0' },
+};
+const JOBLOOK = {
+  adv: { top: '#3a6ad1', top2: '#2a4a9a', wp: 'sword' }, kni: { hat: 'helm', hatc: '#9aa4b0', top: '#8a94a0', top2: '#5a6470', wp: 'sword', off: 'shield', offc: '#c83a2a' },
+  war: { top: '#c83a2a', top2: '#7a2a1a', wp: 'bigsword' }, rog: { hat: 'hood', hatc: '#2a2a3a', top: '#3a3a4a', top2: '#1a1a2a', wp: 'dagger' },
+  arc: { top: '#3f9a4f', top2: '#2a6a34', wp: 'bow' }, mag: { hat: 'wizard', hatc: '#3a5ad1', top: '#3a5ad1', top2: '#1a2a8a', robe: 1, wp: 'staff', wpc: '#7ad8ff' },
+  sag: { hat: 'veil', hatc: '#ffffff', hatc2: '#d8b040', top: '#ffffff', top2: '#f0e0b0', robe: 1, wp: 'staff', wpc: '#ffd23f' },
+};
+const HAIRS = ['#1a1a1a', '#5a3a22', '#8a4a1a', '#f0c060', '#ff8a3a', '#c8c8d8', '#d84a6a', '#4a6ad8'];
+function lookOf(u) {
+  if (u.side === 1) return null;
+  if (u.id === 'hero') return { ...LOOK.hero, ...(S.hero.job !== 'adv' ? JOBLOOK[S.hero.job] : {}), hair: LOOK.hero.hair, hs: 'short', glow: S.hero.awak };
+  if (LOOK[u.id]) return LOOK[u.id];
+  // 還沒個別設計的夥伴：用職業造型＋名字決定髮型髮色（之後逐一設計）
+  let h = 0; for (const ch of u.id) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return { skin: ['#f5c9a0', '#e0a878', '#f8d6b8', '#c88a5a'][h % 4], hair: HAIRS[(h >> 3) % HAIRS.length], hs: ['short', 'long', 'pony', 'spiky', 'bun'][(h >> 6) % 5], leg: '#3a3a4a', ...JOBLOOK[u.job], ssr: u.rar === 'SSR' };
+}
+function drawHum(x, y, f, L, st) {
+  st = st || {};
+  const W = st.white, c = k => W || k, step = st.walk ? Math.floor(PX.frame / 5) % 2 : 0, bob = st.walk ? 0 : Math.round(Math.sin(PX.frame / 14 + x) * 0.5);
+  y += bob;
+  if (L.ssr || L.glow) { PG.globalAlpha = 0.25 + 0.1 * Math.sin(PX.frame / 10); PR(x - 8, y - 24, 16, 25, '#ffe680'); PG.globalAlpha = 1; }
+  // 披風（SSR）
+  if (L.ssr) PR(x - f * 5 - 2, y - 14, 4, 11, c('#c8302a'));
+  // 後手武器：盾
+  // 腳
+  if (L.robe) { PR(x - 5, y - 8, 10, 8, c(L.top)); PR(x - 5, y - 2, 10, 2, c(L.top2)); }
+  else { PR(x - 4, y - 6, 3, 6 - step, c(L.leg || '#3a3a4a')); PR(x + 1, y - 6, 3, 5 + step, c(L.leg || '#3a3a4a')); PR(x - 4, y - 1, 3, 1, c('#2a1a0a')); PR(x + 1, y - 1, 3, 1, c('#2a1a0a')); }
+  // 身體
+  PR(x - 5, y - 14, 10, 8, c(L.top)); PR(x - 5, y - 9, 10, 1, c(L.top2));
+  if (L.apron) PR(x - 3, y - 13, 6, 9, c(L.apron));
+  // 頭
+  PR(x - 4, y - 21, 8, 7, c(L.skin));
+  if (!W) { PR(x - 2 + f, y - 18, 1, 2, '#1a1a1a'); PR(x + 1 + f, y - 18, 1, 2, '#1a1a1a'); }
+  // 頭髮
+  const hc = c(L.hair);
+  if (L.hs !== 'none') {
+    PR(x - 4, y - 22, 8, 2, hc); PR(x - 4 - (f > 0 ? 1 : -1) * 0, y - 21, 2, 3, hc);
+    if (L.hs === 'long') { PR(x - f * 4 - 1, y - 21, 3, 9, hc); }
+    if (L.hs === 'pony') { PR(x - f * 5 - 1, y - 21, 2, 2, hc); PR(x - f * 6 - 1, y - 20, 2, 6, hc); }
+    if (L.hs === 'spiky') { PR(x - 4, y - 24, 2, 2, hc); PR(x - 1, y - 25, 2, 3, hc); PR(x + 2, y - 24, 2, 2, hc); }
+    if (L.hs === 'bun') { PR(x - f * 3 - 2, y - 25, 4, 3, hc); }
+  }
+  // 帽子
+  if (L.hat === 'helm') { PR(x - 5, y - 23, 10, 4, c(L.hatc)); PR(x - 5, y - 20, 2, 5, c(L.hatc)); PR(x + 3, y - 20, 2, 5, c(L.hatc)); PR(x - 1, y - 25, 2, 2, c('#e0453a')); }
+  if (L.hat === 'wizard') { PR(x - 6, y - 22, 12, 2, c(L.hatc)); PR(x - 4, y - 25, 8, 3, c(L.hatc)); PR(x - 2 + f, y - 28, 5, 3, c(L.hatc)); PR(x + f * 3, y - 30, 3, 2, c(L.hatc)); }
+  if (L.hat === 'veil') { PR(x - 5, y - 23, 10, 3, c(L.hatc)); PR(x - f * 5 - 1, y - 21, 3, 9, c(L.hatc)); PR(x - 5, y - 22, 10, 1, c(L.hatc2 || L.hatc)); }
+  if (L.hat === 'hood') { PR(x - 5, y - 23, 10, 3, c(L.hatc)); PR(x - f * 5 - 1, y - 21, 3, 7, c(L.hatc)); PR(x - 3, y - 16, 6, 2, c(L.hatc)); }
+  if (L.hat === 'band') PR(x - 4, y - 21, 8, 1, c(L.hatc));
+  // 武器（前手）
+  const ax = st.atk ? 3 : 0, hx = x + f * 6;
+  switch (L.wp) {
+    case 'sword': PR(hx - 1 + f * ax, y - 18, 2, 9, c('#d8dce8')); PR(hx - 2 + f * ax, y - 10, 4, 1, c('#8a6a2a')); break;
+    case 'bigsword': PR(hx - 1 + f * ax, y - 23, 3, 14, c('#c8ccd8')); PR(hx - 3 + f * ax, y - 10, 7, 2, c('#7a4a22')); break;
+    case 'dagger': PR(hx + f * ax, y - 13, 2, 5, c('#e8ecf8')); break;
+    case 'axe': PR(hx + f * ax, y - 20, 2, 12, c('#7a4a22')); PR(hx - 2 + f * ax, y - 21, 5, 4, c('#c8ccd8')); break;
+    case 'bow': PR(hx, y - 20, 1, 13, c('#8a5a2a')); PR(hx + f, y - 21, 1, 2, c('#8a5a2a')); PR(hx + f, y - 8, 1, 2, c('#8a5a2a')); PR(hx - f, y - 19, 1, 11, c('#e8e8e8')); break;
+    case 'staff': PR(hx, y - 22, 2, 18, c('#8a5a2a')); PR(hx - 1, y - 25, 4, 4, c(L.wpc || '#ffd23f')); break;
+    case 'wand': PR(hx, y - 16, 1, 8, c('#4a2a1a')); PR(hx - 1, y - 18, 3, 3, c(L.wpc || '#ff6aa0')); break;
+  }
+  if (L.off === 'shield') { const sx = x + f * 4 - 3; PR(sx, y - 15, 6, 9, c(L.offc || '#3a6ad1')); PR(sx + 2, y - 14, 2, 7, c('#ffd23f')); }
+}
+
+// ---------- 怪物（沿用屁眼王國的像素怪物）----------
+function slimeArt(x, y, f, W, c1, c2) { const sq = Math.sin(PX.frame / 8 + x) * 1.2; PR(x - 7, y - 9 + sq, 14, 9 - sq, W || c1); PR(x - 5, y - 11 + sq, 10, 2, W || c1); PR(x - 4, y - 9 + sq, 3, 2, '#ffffffa0'); PR(x - 3 + f, y - 6, 2, 2, c2); PR(x + 2 + f, y - 6, 2, 2, c2); }
+const MONART = {
+  '果凍史萊姆': (x, y, f, W) => slimeArt(x, y, f, W, '#4fd36b', '#14361a'),
+  '紅帽蘑菇': (x, y, f, W) => { PR(x - 4, y - 8, 8, 8, W || '#f3e3c0'); PR(x - 3, y - 3, 2, 3, '#6b4423'); PR(x + 1, y - 3, 2, 3, '#6b4423'); PR(x - 2 + f, y - 7, 2, 2, '#1a1a1a'); PR(x + 1 + f, y - 7, 2, 2, '#1a1a1a'); PR(x - 8, y - 16, 16, 7, W || '#e0453a'); PR(x - 6, y - 18, 12, 2, W || '#e0453a'); PR(x - 5, y - 15, 3, 2, '#fff'); PR(x + 2, y - 14, 3, 2, '#fff'); PR(x - 1, y - 17, 2, 2, '#fff'); },
+  '憤怒樹墩': (x, y, f, W) => { PR(x - 8, y - 13, 16, 13, W || '#8a5a2b'); PR(x - 8, y - 13, 16, 2, W || '#c99a5b'); PR(x - 5, y - 12, 10, 1, '#a87a45'); PR(x - 9, y - 17, 8, 5, '#3f9a4f'); PR(x + 1, y - 18, 8, 6, '#4fb35f'); PR(x - 4 + f, y - 9, 3, 2, '#ffdd55'); PR(x + 2 + f, y - 9, 3, 2, '#ffdd55'); PR(x - 4 + f, y - 10, 3, 1, '#2a1a0a'); PR(x + 2 + f, y - 10, 3, 1, '#2a1a0a'); PR(x - 2, y - 5, 5, 1, '#2a1a0a'); PR(x - 10, y - 4, 3, 4, '#6b4423'); PR(x + 7, y - 4, 3, 4, '#6b4423'); },
+  '樹墩老大': (x, y, f, W) => { MONART['憤怒樹墩'](x, y, f, W); PR(x - 6, y - 22, 12, 3, W || '#ffd23f'); PR(x - 6, y - 25, 2, 3, W || '#ffd23f'); PR(x - 1, y - 26, 2, 4, W || '#ffd23f'); PR(x + 4, y - 25, 2, 3, W || '#ffd23f'); },
+  '巨菇王': (x, y, f, W) => { const s = Math.round(Math.sin(PX.frame / 12)); PR(x - 14, y - 20, 28, 20, W || '#f3e3c0'); PR(x - 10, y - 6, 7, 6, '#6b4423'); PR(x + 3, y - 6, 7, 6, '#6b4423'); PR(x - 7 + f * 2, y - 16, 4, 4, '#1a1a1a'); PR(x + 3 + f * 2, y - 16, 4, 4, '#1a1a1a'); PR(x - 4, y - 9, 8, 2, '#a33');
+    PR(x - 24, y - 38 + s, 48, 18, W || '#8a3fc0'); PR(x - 20, y - 42 + s, 40, 4, W || '#8a3fc0'); PR(x - 14, y - 45 + s, 28, 3, W || '#8a3fc0'); PR(x - 16, y - 34 + s, 6, 5, '#fff'); PR(x + 6, y - 36 + s, 7, 5, '#fff'); PR(x - 3, y - 41 + s, 5, 3, '#fff'); PR(x + 14, y - 29 + s, 5, 4, '#fff'); PR(x - 22, y - 27 + s, 4, 3, '#fff');
+    PR(x - 8, y - 51 + s, 16, 6, '#ffd23f'); PR(x - 8, y - 54 + s, 3, 3, '#ffd23f'); PR(x - 1, y - 55 + s, 3, 4, '#ffd23f'); PR(x + 5, y - 54 + s, 3, 3, '#ffd23f'); PR(x, y - 50 + s, 2, 2, '#e5484d'); },
+};
+function monHeight(n) { return { '果凍史萊姆': 12, '紅帽蘑菇': 18, '憤怒樹墩': 18, '樹墩老大': 26, '巨菇王': 56 }[n] || 18; }
+function drawMonArt(u, x, y, f, W) {
+  const a = MONART[u.n];
+  if (a) return a(x, y, f, W);
+  // 其他地區還沒搬過來的怪物：先用通用的小怪
+  let h = 0; for (const ch of u.n) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  const col = ['#c84a4a', '#4a8ad8', '#8a5ac8', '#4aa86a', '#d89a3a', '#5a5a6a'][h % 6];
+  PR(x - 7, y - 14, 14, 14, W || col); PR(x - 7, y - 14, 14, 2, '#ffffff40'); PR(x - 4 + f, y - 10, 2, 2, '#1a1a1a'); PR(x + 2 + f, y - 10, 2, 2, '#1a1a1a');
+}
+
+// ---------- 場景 ----------
+function drawScene() {
+  const p = PAL_FOREST, LW = PX.LW, LH = PX.LH, GY = 96;
+  const gr = PG.createLinearGradient(0, 0, 0, GY); gr.addColorStop(0, p.sky[0]); gr.addColorStop(0.7, p.sky[1]); gr.addColorStop(1, p.sky[2]); PG.fillStyle = gr; PG.fillRect(0, 0, LW, GY + 10);
+  for (let i = 0; i < 5; i++) { const cx = ((i * 61 - PX.frame * 0.05) % (LW + 60) + LW + 60) % (LW + 60) - 30, cy = 8 + (i * 13) % 30; PR(cx, cy, 22, 5, p.cloud); PR(cx + 4, cy - 3, 12, 4, p.cloud); }
+  for (let x = 0; x < LW; x++) { const h = 30 + Math.sin(x / 30) * 8 + Math.sin(x / 11) * 3; PG.fillStyle = p.h1; PG.fillRect(x, GY - h, 1, h + 4); }
+  for (let x = 0; x < LW; x++) { const h = 16 + Math.sin(x / 21 + 2) * 6 + Math.sin(x / 7) * 2; PG.fillStyle = p.h2; PG.fillRect(x, GY - h, 1, h + 4); }
+  for (let i = 0; i < 11; i++) { const sx = i * 20 - 6, hh = (i * 7919) % 13; PR(sx + 8, GY - 14, 4, 14, p.trunk); PR(sx, GY - 30 - hh / 2, 20, 18, p.l1); PR(sx + 3, GY - 36 - hh / 2, 14, 8, p.l2); }
+  PR(0, GY, LW, LH - GY, '#6fae4f');
+  for (let y = GY; y < LH; y += 6) for (let x = (y * 7) % 16; x < LW; x += 16) { PR(x, y, 2, 1, '#5f9e44'); PR(x + 7, y + 3, 1, 1, '#8ac46a'); }
+  PR(0, GY, LW, 3, p.top);
+  // 地上的小蘑菇、石頭
+  [[14, 120], [98, 104], [186, 140], [104, 222], [8, 200], [190, 214]].forEach(([x, y], i) => { if (i % 2) { PR(x, y - 3, 5, 3, '#e0453a'); PR(x + 1, y - 3, 1, 1, '#fff'); PR(x + 2, y, 1, 2, '#f3e3c0'); } else { PR(x, y, 6, 3, '#8a8a7a'); PR(x + 1, y, 4, 1, '#aaaa9a'); } });
+}
+
+// ---------- 位置 ----------
+// 我方：pos 0～2 前排、3～5 後排（之後改成 3×3）；敵方：0～2 前排、3～5 後排、bossA / bossB
+const ROWY = [134, 174, 214];
+function homeOf(u) {
+  if (u.side === 0) { const p = u.pos; return { x: p < 3 ? 70 : 32, y: ROWY[p % 3] }; }
+  if (u.pos === 'bossA') return { x: 150, y: 206 };
+  if (u.pos === 'bossB') return { x: 172, y: 206 };
+  const p = u.pos; return { x: p < 3 ? 128 : 166, y: ROWY[p % 3] };
+}
+const MELEE = { adv: 1, kni: 1, war: 1, rog: 1 };
+function posOf(u) {
+  const h = homeOf(u); let x = h.x, y = h.y, walk = 0, atk = 0;
+  const a = u._an;
+  if (a) {
+    const t = (PX.now - a.t0) / a.dur;
+    if (t >= 1) u._an = null;
+    else if (a.kind === 'run') { const k = t < 0.4 ? t / 0.4 : t < 0.6 ? 1 : 1 - (t - 0.6) / 0.4; x += (a.tx - x) * k; y += (a.ty - y) * k; walk = t < 0.4 || t > 0.6; atk = t >= 0.4 && t < 0.6; }
+    else if (a.kind === 'cast') { atk = t < 0.5; x += (u.side === 0 ? 1 : -1) * (t < 0.5 ? 2 : 0); }
+  }
+  return { x, y, walk, atk };
+}
+
+// ---------- 事件 ----------
+function pxEvent(e) {
+  const u = e.u, now = PX.now;
+  if (e.k === 'strike') {
+    const t = e.v; if (!t) return; const tp = homeOf(t), up = homeOf(u);
+    const melee = u.side === 0 ? MELEE[u.job] : (JOBS[u.job] && JOBS[u.job].row === 'front' && !u.big);
+    if (melee) u._an = { kind: 'run', t0: now, dur: 0.5, tx: tp.x + (u.side === 0 ? -12 : 12), ty: tp.y };
+    else { u._an = { kind: 'cast', t0: now, dur: 0.35 }; const col = u.job === 'arc' ? '#e8e0c8' : u.job === 'sag' ? '#fff6a0' : u.job === 'mag' ? '#7ad8ff' : '#ff8a5a'; PX.shots.push({ x0: up.x + (u.side === 0 ? 6 : -6), y0: up.y - 12, x1: tp.x, y1: tp.y - 10, t0: now, dur: 0.22, col, arrow: u.job === 'arc' }); }
+  }
+  if (e.k === 'hit') { u._hurt = now; const p = homeOf(u); PX.pops.push({ x: p.x, y: p.y - hOf(u) - 6, t: (e.c ? '爆擊 ' : '') + fmt(e.v), col: e.c ? '#ffd23f' : '#ffffff', big: e.c, t0: now }); if (u.side === 1) PX.total += e.v; }
+  if (e.k === 'dot') { const p = homeOf(u); PX.pops.push({ x: p.x, y: p.y - hOf(u) - 4, t: fmt(e.v), col: '#c8a0ff', t0: now, sm: 1 }); if (u.side === 1) PX.total += e.v; }
+  if (e.k === 'heal') { const p = homeOf(u); PX.pops.push({ x: p.x, y: p.y - hOf(u) - 6, t: '+' + fmt(e.v), col: '#7aff9a', t0: now }); }
+  if (e.k === 'miss') { const p = homeOf(u); PX.pops.push({ x: p.x, y: p.y - hOf(u) - 6, t: '落空', col: '#d8d8d8', t0: now, sm: 1 }); }
+  if (e.k === 'ult') { PX.rings.push({ u, t0: now }); if (u.side === 0 && u.line && (!PX.bubble || now - PX.bubble.t0 > 1.6)) PX.bubble = { u, text: u.line.replace(/^「|」$/g, ''), t0: now }; }
+}
+const scaleOf = u => u.side === 0 ? 1 : u.big === 2 ? 1 : u.big === 1 ? 1.5 : u.elite ? 1.2 : 1;
+const hOf = u => u.side === 0 ? (sprOf(u) ? 28 : 26) : Math.round(monHeight(u.n) * scaleOf(u));
+
+// ---------- 每一幀 ----------
+function pxInit(wrap) {
+  PX.cv = wrap.querySelector('canvas'); PX.g = PX.cv.getContext('2d');
+  PX.low = document.createElement('canvas'); PX.low.width = PX.LW; PX.low.height = PX.LH; PX.lg = PX.low.getContext('2d');
+  PX.pops = []; PX.shots = []; PX.rings = []; PX.bubble = null; PX.total = 0;
+  pxResize();
+}
+function pxResize() {
+  const cv = PX.cv; if (!cv) return; const w = cv.clientWidth || 360, dpr = Math.min(3, window.devicePixelRatio || 1);
+  cv.width = Math.round(w * dpr); cv.height = Math.round(w * PX.LH / PX.LW * dpr); PX.k = cv.width / PX.LW;
+}
+function pxDraw(now) {
+  if (!PX.cv || !B) return; PX.now = now; PX.frame++;
+  if (PX.cv.width !== Math.round((PX.cv.clientWidth || 360) * Math.min(3, window.devicePixelRatio || 1))) pxResize();
+  PG = PX.lg; PG.imageSmoothingEnabled = false; drawScene();
+  const all = B.heroes.concat(B.foes).map(u => ({ u, p: posOf(u) })).sort((a, b) => a.p.y - b.p.y);
+  for (const { u, p } of all) {
+    const f = u.side === 0 ? 1 : -1, W = u._hurt && now - u._hurt < 0.12 ? '#ffffff' : null, sc = scaleOf(u);
+    PG.save(); PG.globalAlpha = u.alive ? 1 : 0.35;
+    // 影子
+    PG.globalAlpha *= 0.25; PR(p.x - 7 * sc, p.y - 1, 14 * sc, 2, '#000'); PG.globalAlpha = u.alive ? 1 : 0.35;
+    if (sc !== 1) { PG.translate(p.x, p.y); PG.scale(sc, sc); PG.translate(-p.x, -p.y); }
+    if (!u.alive) { PG.translate(p.x, p.y); PG.rotate(f * -Math.PI / 2); PG.translate(-p.x, -p.y); }
+    if (u.side === 0) { if (!sprOf(u)) drawHum(p.x, p.y, f, lookOf(u), { white: W, walk: p.walk, atk: p.atk }); }
+    else {
+      if (u.elite && u.alive) { // 菁英怪：金色描邊
+        for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) drawMonArt(u, p.x + dx, p.y + dy, f, '#ffd23f');
+      }
+      drawMonArt(u, p.x, p.y, f, W);
+    }
+    if (u.charge > 0 && Math.floor(PX.frame / 4) % 2) { PG.globalAlpha = 0.45; drawMonArt(u, p.x, p.y, f, '#ff5a3a'); }
+    PG.restore();
+  }
+  // 大招的光圈
+  PX.rings = PX.rings.filter(r => now - r.t0 < 0.5);
+  for (const r of PX.rings) { const p = posOf(r.u), t = (now - r.t0) / 0.5, rad = 6 + t * 18; PG.globalAlpha = 1 - t; PG.strokeStyle = r.u.side === 0 ? '#ffe680' : '#ff5a3a'; PG.lineWidth = 2; PG.beginPath(); PG.ellipse(p.x, p.y - 2, rad, rad * 0.4, 0, 0, Math.PI * 2); PG.stroke(); PG.globalAlpha = 1; }
+  // 箭、法術
+  PX.shots = PX.shots.filter(s => now - s.t0 < s.dur);
+  for (const s of PX.shots) { const t = (now - s.t0) / s.dur, x = s.x0 + (s.x1 - s.x0) * t, y = s.y0 + (s.y1 - s.y0) * t; if (s.arrow) { PR(x - 3, y, 6, 1, s.col); PR(x + (s.x1 > s.x0 ? 2 : -3), y - 1, 2, 3, '#c8c8d8'); } else { PR(x - 2, y - 2, 4, 4, s.col); PG.globalAlpha = 0.5; PR(x - 3, y - 3, 6, 6, s.col); PG.globalAlpha = 1; } }
+  // 放大到螢幕
+  const g = PX.g, k = PX.k; g.imageSmoothingEnabled = false; g.drawImage(PX.low, 0, 0, PX.cv.width, PX.cv.height);
+  // 圖片角色畫在高解析度這層（保留細節）
+  for (const { u, p } of all) {
+    const im = sprOf(u); if (!im) continue;
+    const fr = !u.alive ? 2 : u._hurt && now - u._hurt < 0.25 ? 2 : p.atk ? 1 : 0, sc = 0.5 * k, w = 64 * sc, h = 56 * sc;
+    g.save(); g.imageSmoothingEnabled = false; g.globalAlpha = u.alive ? 1 : 0.4;
+    const bob = p.walk ? (Math.floor(PX.frame / 5) % 2) * k : 0;
+    g.translate(p.x * k, p.y * k - bob); if (!u.alive) g.rotate(-Math.PI / 2);
+    g.drawImage(im, fr * 64, 0, 64, 56, -w / 2, -h, w, h);
+    if (u._hurt && now - u._hurt < 0.1) { g.globalCompositeOperation = 'source-atop'; }
+    g.restore();
+  }
+  // 血條、等級
+  g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+  for (const { u, p } of all) {
+    if (!u.alive || (u.big && u.side === 1)) continue;
+    const bw = 16 * k, bx = p.x * k - bw / 2, by = (p.y - hOf(u) - 4) * k, r = Math.max(0, u.hp / u.mhp);
+    g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(bx - 1, by - 1, bw + 2, 0.9 * k + 2);
+    g.fillStyle = u.side === 0 ? (r < 0.3 ? '#ff5a3a' : '#5ad85a') : '#ff4a4a'; g.fillRect(bx, by, bw * r, 0.9 * k);
+    if (u.shield > 0) { g.fillStyle = '#9ad8ff'; g.fillRect(bx, by - 0.6 * k, bw * Math.min(1, u.shield / u.mhp), 0.5 * k); }
+    const lv = u.lv;
+    g.font = `700 ${Math.round(4.2 * k)}px system-ui,sans-serif`; g.lineWidth = Math.max(2, k * 0.9); g.strokeStyle = 'rgba(0,0,0,.7)';
+    const tx = (u.elite ? '★' : '') + 'Lv' + lv; g.strokeText(tx, p.x * k, by - 1.2 * k); g.fillStyle = u.elite ? '#ffd23f' : '#ffffff'; g.fillText(tx, p.x * k, by - 1.2 * k);
+    // 狀態小圖示
+    const ic = []; if (u.stun > 0) ic.push('💫'); if (u.freeze > 0) ic.push('❄'); if (u.dot.length) ic.push('☠'); if (u.energy >= 100) ic.push('⚡');
+    if (ic.length) { g.font = `${Math.round(4.5 * k)}px system-ui`; g.fillText(ic.join(''), p.x * k, by - 6 * k); }
+  }
+  // 傷害數字
+  PX.pops = PX.pops.filter(q => now - q.t0 < 0.9);
+  for (const q of PX.pops) { const t = (now - q.t0) / 0.9; g.globalAlpha = t < 0.7 ? 1 : 1 - (t - 0.7) / 0.3; g.font = `900 ${Math.round((q.big ? 7 : q.sm ? 4.5 : 5.5) * k)}px system-ui,sans-serif`; g.lineWidth = Math.max(2, k); g.strokeStyle = 'rgba(0,0,0,.8)'; const y = (q.y - t * 10) * k; g.strokeText(q.t, q.x * k, y); g.fillStyle = q.col; g.fillText(q.t, q.x * k, y); }
+  g.globalAlpha = 1;
+  // 台詞泡泡
+  if (PX.bubble && now - PX.bubble.t0 < 1.6 && PX.bubble.u.alive) {
+    const b = PX.bubble, p = posOf(b.u); g.font = `600 ${Math.round(5 * k)}px system-ui,sans-serif`;
+    const tw = Math.min(g.measureText(b.text).width, 120 * k), pw = tw + 6 * k, ph = 9 * k;
+    let bx = p.x * k - pw / 2; bx = Math.max(2 * k, Math.min(PX.cv.width - pw - 2 * k, bx)); const by = (p.y - 44) * k;
+    g.fillStyle = '#ffffff'; g.strokeStyle = '#1a1a1a'; g.lineWidth = Math.max(1.5, k * 0.6);
+    g.beginPath(); g.roundRect ? g.roundRect(bx, by, pw, ph, 2 * k) : g.rect(bx, by, pw, ph); g.fill(); g.stroke();
+    g.beginPath(); g.moveTo(p.x * k - 2 * k, by + ph); g.lineTo(p.x * k, by + ph + 3 * k); g.lineTo(p.x * k + 2 * k, by + ph); g.fill();
+    g.fillStyle = '#1a1a1a'; g.textAlign = 'left'; g.fillText(b.text, bx + 3 * k, by + 6.5 * k, 120 * k); g.textAlign = 'center';
+  }
+  // 教學用的熱區（跟著角色）
+  const hb = document.getElementById('bgrid');
+  if (hb) for (const { u, p } of all) { if (u.side !== 0) continue; let el = hb.querySelector(`[data-id="${u.id}"]`); if (!el) { el = document.createElement('div'); el.className = 'hot'; el.dataset.id = u.id; hb.appendChild(el); } const css = PX.cv.clientWidth / PX.LW; el.style.cssText = `left:${(p.x - 10) * css}px;top:${(p.y - 30) * css}px;width:${20 * css}px;height:${32 * css}px`; }
+}
+// 頭像（VS 列、隊伍）
+function portrait(u, size) {
+  const c = document.createElement('canvas'); c.width = 20; c.height = 20; PG = c.getContext('2d');
+  if (u.side === 0 && SPR[u.id]) { const c2 = document.createElement('canvas'); c2.width = 40; c2.height = 40; const g2 = c2.getContext('2d'); g2.imageSmoothingEnabled = false; const draw = () => g2.drawImage(SPR[u.id], 12, 0, 40, 34, 0, 0, 40, 34); if (SPR[u.id].complete) draw(); else SPR[u.id].onload = draw; c2.style.width = c2.style.height = (size || 26) + 'px'; c2.style.imageRendering = 'pixelated'; return c2; }
+  if (u.side === 0) drawHum(10, 34, 1, lookOf(u), {}); else { const h = monHeight(u.n); PG.save(); const s = h > 22 ? 20 / h : 1; PG.translate(10, 19); PG.scale(s, s); PG.translate(-10, -19); drawMonArt(u, 10, 19, -1, null); PG.restore(); }
+  c.style.width = c.style.height = (size || 26) + 'px'; c.style.imageRendering = 'pixelated'; return c;
 }
 // 冒險這件小事 — 畫面
 const $ = s => document.querySelector(s);
@@ -1905,29 +2174,33 @@ function battleStart(r, s) {
 }
 function buildBat() {
   const gs = S.gsk.eq.slice(0, gskSlots());
-  $('#bat').innerHTML = `<div class="row"><span class="b">${B.intro ? '蘑菇森林的小路' : REGIONS[B.r].n + ' 第 ' + B.s + ' 關'}</span><span id="bwave" class="sub"></span></div>
-  <div class="bg" id="bgrid"></div><div class="blog mt" id="blog"></div>
+  $('#bat').innerHTML = `<div class="vs"><div class="vsl" id="vsl"></div><div class="vsm"><b>VS</b><span id="bwave"></span></div><div class="vsr" id="vsr"></div></div>
+  <div class="stg">${B.intro ? '蘑菇森林的小路' : REGIONS[B.r].n + ' 第 ' + B.s + ' 關'}</div>
+  <div class="scene" id="scene"><canvas id="pcv"></canvas><div id="bgrid"></div><div id="bossbar"></div></div>
+  <div class="tdmg" id="tdmg"></div>
   <div class="gsk">${[0, 1, 2].map(i => gs[i] ? `<button id="g_${gs[i]}" ${on(() => { useGsk(gs[i]); })}>${GSK[gs[i]].n}</button>` : '<button disabled class="sub">—</button>').join('')}</div>
   <div class="btns mt"><button id="bspd" ${on(() => { B.spd = B.spd === 1 ? 2 : 1; S.set.spd = B.spd; })}>1 倍速</button><button ${B.intro ? 'style="display:none"' : ''} ${on(() => { if (B.over) return; ask('確定要撤退嗎？這場戰鬥不會有獎勵。', '撤退', () => { if (!B.over) end(0, '撤退了。'); }); })}>撤退</button></div>`;
-  buildCells();
-}
-function cellPos(u) {
-  if (u.side === 0) return `grid-column:${u.pos < 3 ? 2 : 1};grid-row:${u.pos % 3 + 1}`;
-  if (u.pos === 'bossA') return 'grid-column:4/6;grid-row:1/4';
-  if (u.pos === 'bossB') return 'grid-column:5;grid-row:1/4';
-  return `grid-column:${u.pos < 3 ? 4 : 5};grid-row:${u.pos % 3 + 1}`;
+  pxInit($('#scene')); buildCells();
 }
 function buildCells() {
-  CELLS = {}; B.wbuilt = B.wi;
-  const g = $('#bgrid'); let h = '';
-  const all = B.heroes.concat(B.foes);
-  all.forEach((u, i) => {
-    u.k = 'c' + i; const did = u.side === 0 ? ` data-id="${u.id}"` : '';
-    if (u.big)  h += `<div class="bc boss" id="${u.k}"${did} style="${cellPos(u)}"><span class="bn">${esc(u.n)}</span><span class="sub">頭目・${u.rank}</span><span class="st"></span><span class="hpn"></span><div class="hb"><i></i></div></div>`;
-    else h += `<div class="bc${u.elite ? ' elite' : ''}" id="${u.k}"${did} style="${cellPos(u)}"><div class="t"><span>${esc(u.n)}</span><span class="sub">${u.rank}</span></div><span class="st"></span><span class="hpn"></span><div class="hb"><i></i></div></div>`;
-  });
-  g.innerHTML = h;
-  all.forEach(u => CELLS[u.k] = { el: $('#' + u.k), pos: u.pos });
+  B.wbuilt = B.wi; $('#bgrid').innerHTML = '';
+  const side = (list, el) => { el.innerHTML = ''; list.forEach(u => { const d = document.createElement('div'); d.className = 'vp'; d.appendChild(portrait(u, 24)); d.dataset.k = list.indexOf(u); el.appendChild(d); }); };
+  side(B.heroes, $('#vsl')); side(B.foes.filter(u => !u.big), $('#vsr'));
+  const boss = B.foes.find(u => u.big); if (boss) $('#vsr').prepend(Object.assign(document.createElement('div'), { className: 'vp boss' })).appendChild(portrait(boss, 30));
+}
+function drawFx() { for (const e of B.fx) pxEvent(e); B.fx.length = 0; }
+function drawBat() {
+  if ((B.wbuilt !== B.wi && B.gap <= 0) || B.rebuild) { B.rebuild = 0; buildCells(); }
+  drawFx(); pxDraw(performance.now() / 1000);
+  // VS 列：倒下的變暗
+  const vp = (list, el) => { if (!el) return; [...el.querySelectorAll('.vp:not(.boss)')].forEach((d, i) => d.classList.toggle('dead', !(list[i] && list[i].alive))); };
+  vp(B.heroes, $('#vsl')); vp(B.foes.filter(u => !u.big), $('#vsr'));
+  const boss = B.foes.find(u => u.big), bb = $('#bossbar');
+  if (boss && boss.alive) { const r = Math.max(0, boss.hp / boss.mhp); const h = `<div class="bn">${esc(boss.n)}${boss.charge > 0 ? '<span class="chg">蓄力中！</span>' : ''}</div><div class="bb"><i style="width:${r * 100}%"></i></div>`; if (bb._h !== h) { bb.innerHTML = h; bb._h = h; } bb.style.display = ''; } else bb.style.display = 'none';
+  $('#bwave').textContent = `${B.wi + 1}/${B.waves.length} 波・${Math.max(0, Math.ceil(WAVE_T - B.wt))}秒`;
+  const td = `總傷害 <b>${fmt(PX.total)}</b>`; const te = $('#tdmg'); if (te._h !== td) { te.innerHTML = td; te._h = td; }
+  for (const k of S.gsk.eq) { const b = $('#g_' + k); if (!b) continue; const cd = B.gcd[k] || 0; b.classList.toggle('cd', cd > 0); b.textContent = cd > 0 ? `${GSK[k].n} ${Math.ceil(cd)}` : GSK[k].n; }
+  $('#bspd').textContent = (B.spd || 1) + ' 倍速';
 }
 function loop(now) {
   const dt = Math.min(0.1, (now - LT) / 1000); LT = now;
@@ -1936,37 +2209,6 @@ function loop(now) {
   if (B && B.tutStep && !TUT.a) introTut();
   if (B && B.over) { setTimeout(() => battleEnd(), 900); return; }
   RAF = requestAnimationFrame(loop);
-}
-function anim(el, c) { el.classList.remove(c); void el.offsetWidth; el.classList.add(c); }
-function pop(el, t, c) { const ps = el.querySelectorAll('.pop'); if (ps.length > 2) ps[0].remove(); const p = document.createElement('span'); p.className = 'pop ' + c; p.textContent = t; el.appendChild(p); setTimeout(() => p.remove(), 950); }
-function drawFx() {
-  for (const e of B.fx) {
-    const c = CELLS[e.u.k]; if (!c) continue; const el = c.el;
-    if (e.k === 'atk') anim(el, e.u.side === 0 ? 'lr' : 'll');
-    else if (e.k === 'hit') { anim(el, 'shk'); pop(el, (e.c ? '爆擊 ' : '-') + fmt(e.v), e.c ? 'crit' : ''); }
-    else if (e.k === 'heal') pop(el, '+' + fmt(e.v), 'heal');
-    else if (e.k === 'dot') pop(el, '-' + fmt(e.v), 'dot');
-    else if (e.k === 'miss') pop(el, '落空', 'miss');
-    else if (e.k === 'ult') anim(el, 'ult');
-  }
-  B.fx.length = 0;
-}
-function drawBat() {
-  if ((B.wbuilt !== B.wi && B.gap <= 0) || B.rebuild) { B.rebuild = 0; buildCells(); }
-  drawFx();
-  for (const u of B.heroes.concat(B.foes)) {
-    const c = CELLS[u.k]; if (!c) continue; const el = c.el;
-    if (c.pos !== u.pos) { el.setAttribute('style', cellPos(u)); c.pos = u.pos; }
-    el.classList.toggle('dead', !u.alive);
-    const r = u.hp / u.mhp, bar = el.querySelector('.hb i'), hn = el.querySelector('.hpn'); if (hn) { const t = `${fmt(Math.max(0, Math.ceil(u.hp)))}/${fmt(u.mhp)}`; if (hn.textContent !== t) hn.textContent = t; } bar.style.width = (r * 100) + '%'; bar.classList.toggle('low', r < 0.3);
-    const tags = []; if (u.charge > 0) tags.push('蓄力中'); if (u.stun > 0) tags.push('暈'); if (u.freeze > 0) tags.push('凍'); if (u.dot.length) tags.push('毒');
-    if (u.shield > 0) tags.push('盾'); if (u.alive && u.energy >= 100) tags.push('大招');
-    el.querySelector('.st').textContent = tags.join(' ');
-  }
-  $('#bwave').textContent = `第 ${B.wi + 1}/${B.waves.length} 波　${Math.max(0, Math.ceil(WAVE_T - B.wt))} 秒`;
-  const lg = $('#blog'); const lines = B.log.slice(-30).reverse(); const html = lines.map((t, i) => `<div${i ? '' : ' class="new"'}>${esc(t)}</div>`).join(''); if (lg._h !== html) { lg.innerHTML = html; lg._h = html; }
-  for (const k of S.gsk.eq) { const b = $('#g_' + k); if (!b) continue; const cd = B.gcd[k] || 0; b.classList.toggle('cd', cd > 0); b.textContent = cd > 0 ? `${GSK[k].n} ${Math.ceil(cd)}` : GSK[k].n; }
-  $('#bspd').textContent = (B.spd || 1) + ' 倍速';
 }
 function battleEnd() {
   if (!B || B.ended) return; B.ended = 1;
