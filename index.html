@@ -203,7 +203,12 @@ button,div,span{touch-action:manipulation}
 .lh{display:flex;align-items:center;gap:8px;min-width:0}
 .pc .av{margin-right:4px}
 .chead{display:flex;align-items:center;gap:10px}
-</style></head><body><div id="app"></div><div class="tabs"></div><div id="bat"></div><div id="sheet"><div class="in"></div></div><div id="toast"></div><div id="dlg"></div><div id="tut"></div><script>
+
+/* 新版本提示 */
+#vnew{display:none;position:fixed;left:50%;transform:translateX(-50%);top:calc(8px + env(safe-area-inset-top));z-index:70;background:var(--fg);color:var(--inv);padding:8px 16px;border-radius:20px;font-size:13.5px;font-weight:700;box-shadow:0 2px 10px rgba(0,0,0,.25);cursor:pointer;white-space:nowrap}
+#vnew.on{display:block}
+</style></head><body><div id="vnew"></div><div id="app"></div><div class="tabs"></div><div id="bat"></div><div id="sheet"><div class="in"></div></div><div id="toast"></div><div id="dlg"></div><div id="tut"></div><script>
+const BUILD = '1797858463';
 // 冒險這件小事 — 遊戲資料
 const JOBS = {
   adv:  { n: '冒險家', row: 'front', atk: 'p', base: { hp: 120, pa: 14, ma: 10, pd: 8, md: 8, spd: 100, agi: 10, hit: 95 } },
@@ -2038,6 +2043,7 @@ let TF = { open: 0, job: 'all', rar: 'all', sort: 0 };   // 隊伍頁：其他�
 const SORTN = ['等級', '稀有度', '取得順序'];
 
 function render() {
+  if (VNEW) setTimeout(verBar, 0);
   if (!S || !S.introDone) return;
   setTimeout(tutCheck, 350);
   const f = { village: vVillage, team: vTeam, bat: vBattle, bag: vBag }[TAB] || vVillage;
@@ -2430,6 +2436,7 @@ function battleStart(r, s) {
   startBattle(r, s);
   $('#bat').classList.add('on'); document.body.style.overflow = 'hidden';
   buildBat(); LT = performance.now(); cancelAnimationFrame(RAF); RAF = requestAnimationFrame(loop);
+  const vb = $('#vnew'); if (vb) vb.classList.remove('on');
 }
 function buildBat() {
   const gs = S.gsk.eq.slice(0, gskSlots());
@@ -2621,6 +2628,22 @@ function migrate() {
 document.addEventListener('selectstart', e => { if (!e.target.closest || !e.target.closest('input,textarea,select')) e.preventDefault(); });
 document.addEventListener('contextmenu', e => { if (!e.target.closest || !e.target.closest('input,textarea,select')) e.preventDefault(); });
 cloudInit();
+// ---------- 自動檢查新版本（只在 GitHub 網頁版） ----------
+// 每次打開、或從背景切回來（至少隔 3 分鐘）就看一下 version.json；有新版就在上面顯示「點一下更新」，戰鬥中不打擾
+let VNEW = null, VCHK = 0, VERHOST = /github\.io$/;
+function verCheck() {
+  if (!VERHOST.test(location.hostname) || Date.now() - VCHK < 180000) return; VCHK = Date.now();
+  fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => { if (j && j.v && j.v !== BUILD) { VNEW = j.v; verBar(); } }).catch(() => { });
+}
+function verBar() {
+  const el = $('#vnew'); if (!el) return;
+  const busy = B && !B.over;
+  if (!VNEW || busy) { el.classList.remove('on'); return; }
+  el.innerHTML = '✨ 有新版本了，點一下更新'; el.classList.add('on');
+  el.onclick = () => { if (S) save(); try { cloudPush(1); } catch (e) { } el.innerHTML = '更新中……'; setTimeout(() => location.replace(location.pathname + '?v=' + VNEW), 400); };
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) verCheck(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && S) { save(); cloudPush(1); } });
 boot();
+verCheck();
 </script></body></html>
