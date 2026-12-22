@@ -49,6 +49,11 @@ export async function run(call, ok, db) {
   await db.query("update adv.users set gm=true where acc_l='bind12345'");
   r = await call('/gm/grant', { token: tb, acc: 'mig12345', kind: 'gem', data: { n: 50 } }); ok(r.st === 200, 'gm grant');
   const g0 = (await call('/state', { token: tm })).j; ok(g0.grants.length === 1 && g0.S.cur.gem === 200050, 'grant applied on state');
+  // GM 改自己的存檔：非 GM 不行、GM 可以
+  r = await call('/state', { token: tm }); const md = r.j.S; md.cur.gem = 777777;
+  r = await call('/act', { token: tm, acts: [{ aid: 'gm1', fn: 'gmPut', args: [md] }] }); ok(r.j.res[0].r === 'GM 才能用' && r.j.S.cur.gem !== 777777, 'gmPut rejected for non-GM');
+  r = await call('/state', { token: tb }); const gd = r.j.S; gd.cur.gem = 888888; gd.hero.lv = 50;
+  r = await call('/act', { token: tb, acts: [{ aid: 'gm2', fn: 'gmPut', args: [gd] }] }); ok(r.j.S.cur.gem === 888888 && r.j.S.hero.lv === 50, 'gmPut ok for GM');
   // 刪除帳號（7 天冷靜期）
   r = await call('/delete', { token: tm, pw: 'pass1234', confirm: '刪' }); ok(r.st === 400, 'delete needs confirm word');
   r = await call('/delete', { token: tm, pw: 'pass1234', confirm: '刪除' }); ok(r.st === 200 && r.j.delAt > Date.now() + 6 * 864e5, 'delete scheduled');

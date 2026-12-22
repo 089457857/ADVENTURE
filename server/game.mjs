@@ -314,7 +314,7 @@ const weekId = () => { const d = gday(); const t = new Date(d.getFullYear(), d.g
 
 function newState(name) {
   return {
-    sd: (Math.random() * 4294967296) >>> 0, rs: (Math.random() * 4294967296) >>> 0,   // 亂數種子（每個帳號不同）
+    acct: { lv: 1, exp: 0 }, xpool: 0, sd: (Math.random() * 4294967296) >>> 0, rs: (Math.random() * 4294967296) >>> 0,   // 亂數種子（每個帳號不同）
     v: 1, name: name || '冒險家', title: '',
     hero: { lv: 1, exp: 0, rank: 0, apt: 0, job: 'adv', jt: 0, awak: 0, gear: {} },
     comps: {}, team: [null, 'hero', null, null, null, null, null, null, null],
@@ -343,7 +343,21 @@ function jobName(id) {
   return (h.awak ? '覺醒・' : '') + JOBTIER[h.job][Math.min(4, h.jt - 1)];
 }
 const MAXLV = 100;
-const capOf = id => id === 'hero' ? MAXLV : Math.min(MAXLV, S.hero.lv);
+// 帳號等級：打仗自動拿經驗；所有角色（含主角）的等級都不能超過帳號等級
+const acctLv = () => (S.acct && S.acct.lv) || (S.hero && S.hero.lv) || 1;
+const capOf = id => Math.min(MAXLV, acctLv());
+function addAcct(e) { const A = S.acct; let up = 0; if (A.lv >= MAXLV) return 0; A.exp += e; while (A.lv < MAXLV && A.exp >= needExp(A.lv)) { A.exp -= needExp(A.lv); A.lv++; up++; } if (A.lv >= MAXLV) A.exp = 0; return up; }
+// 角色經驗池：打仗拿到的經驗先放進池子，玩家自己分給想升級的角色（升級只花經驗，不花金幣）
+function poolNeed(id, n) { const c = charOf(id), cap = capOf(id); let need = 0, lv = c.lv, ex = c.exp, k = 0; while (lv < cap && k < n) { need += needExp(lv) - ex; ex = 0; lv++; k++; } return { need, lv, k }; }
+function poolLevel(id, n) {
+  if (id !== 'hero' && !S.comps[id]) return '沒有這個角色';
+  const c = charOf(id), cap = capOf(id); if (c.lv >= cap) return id === 'hero' ? '主角的等級不能超過帳號等級' : '等級不能超過帳號等級';
+  n = n === 'max' ? 999 : Math.max(1, Math.min(999, n | 0));
+  let k = 0; while (k < n && c.lv < cap) { const need = needExp(c.lv) - c.exp; if (S.xpool < need) break; S.xpool -= need; c.exp = 0; c.lv++; k++; }
+  if (!k) return '經驗池不夠升 1 級';
+  if (c.lv >= cap) c.exp = 0;
+  return { up: k };
+}
 const reqLvOf = r => capOfRank(r);   // 升階需要的等級
 const NEEDEXP = [0,40,88,152,229,318,417,525,643,768,902,1043,1192,1347,1509,1678,1853,2034,2221,2414,2612,2816,3026,3241,3461,3686,3916,4151,4391,4635,4884,5138,5397,5660,5927,6199,6475,6755,7039,7328,7621,7917,8218,8523,8831,9144,9460,9780,10104,10432,10763,11098,11437,11779,12125,12475,12827,13184,13544,13907,14274,14644,15017,15394,15774,16157,16543,16933,17326,17722,18122,18524,18930,19339,19751,20165,20583,21004,21428,21855,22285,22718,23154,23593,24035,24480,24927,25378,25831,26287,26746,27208,27672,28140,28610,29083,29558,30037,30518,31002,31488,31977,32469,32964,33461,33961,34463,34968,35476,35986,36499,37014,37532,38052,38575,39101,39629,40160,40693,41228,41766,42307,42850,43395,43943,44494,45046,45601,46159,46719,47281];
 const needExp = lv => NEEDEXP[lv] || Math.round(25 * Math.pow(lv, 1.55) + 15);
@@ -407,10 +421,9 @@ function addExp(id, e) {
   if (c.lv >= lim) c.exp = 0;
   return up;
 }
-function usePotion(id) {
-  if (S.cur.pot < 1 || id === 'hero') return '主角不能使用經驗藥水';
-  const c = charOf(id); if (c.lv >= capOf(id)) return '夥伴的等級不能超過主角';
-  S.cur.pot--; addExp(id, Math.round(needExp(S.hero.lv) * 0.8)); return '';
+function usePotion(n) {
+  n = Math.max(1, Math.min(S.cur.pot, n | 0 || 1)); if (S.cur.pot < 1) return '沒有經驗藥水';
+  S.cur.pot -= n; S.xpool += Math.round(needExp(acctLv()) * 0.8) * n; return '';
 }
 
 // 升階
@@ -702,7 +715,8 @@ function stageReward(r, s, info) {
 function applyReward(r, s, g) {
   const ids = teamIds();
   const lvUp = {};
-  for (const id of ids) { const e = id === 'hero' ? g.exp * 1.5 : g.exp; const u = addExp(id, Math.round(e)); if (u) lvUp[id] = u; }
+  g.acct = Math.round(g.exp * 1.5) + (g.first ? Math.round(g.exp * 3) : 0); g.pool = Math.round(g.exp * 6);
+  const au = addAcct(g.acct); if (au) lvUp.acct = au; S.xpool += g.pool;
   S.cur.gold += g.gold; S.cur.stone += g.stone; S.cur.gem += g.gem; S.cur.pot += g.pot;
   for (const j in g.shard) S.shard[j] += g.shard[j]; S.shard.g += g.gshard;
   S.qitem[r] += g.qitem;
@@ -792,7 +806,8 @@ function claimDaily(k, week) {
   const Q = week ? S.q.weekly : S.q.daily, L = week ? WEEKLY : DAILY, q = L.find(x => x.k === k);
   if (!q || Q.got[k] || (Q.p[k] || 0) < q.v) return '';
   Q.got[k] = 1; const give = week ? WEEKGIVE : DAILYGIVE; giveBundle(give); if (!week) passGain('daily');
-  let t = bundleText(give);
+  const ax = Math.round(needExp(acctLv()) * (week ? 0.3 : 0.06)); addAcct(ax);
+  let t = bundleText(give) + `、帳號經驗 ${ax}`;
   if (!Q.all && L.every(x => Q.got[x.k])) { Q.all = 1; const b = week ? { gem: 150, gshard: 3 } : { gem: 30 }; giveBundle(b); t += '；全部完成獎勵：' + bundleText(b); }
   return t;
 }
@@ -1116,7 +1131,7 @@ function packCheck() {
   S.packs = S.packs || {}; const P = S.packs, now = NOW();
   const add = k => { if (!P[k]) P[k] = { until: now + PACKDEF[k].h * 3600e3, got: 0 }; };
   if (!S.born) S.born = now; if (!P.newbie) P.newbie = { until: S.born + PACKDEF.newbie.h * 3600e3, got: 0 };
-  for (const lv of [20, 40, 60]) if (S.hero.lv >= lv) add('g' + lv);
+  for (const lv of [20, 40, 60]) if (acctLv() >= lv) add('g' + lv);
   if (S.hero.job !== 'adv') add('gjob');
   for (let r = 1; r < 7; r++) if (isOpen(r, 1)) add('r' + r);
 }
@@ -1811,12 +1826,12 @@ function simBattle(r, s, seed, inputs, maxTick) {
 // ---------- 動作清單：手機和伺服器共用 ----------
 // 會改存檔的事情都叫「動作」。手機按下去先自己算（畫面立刻有反應），同時把動作送伺服器；
 // 伺服器用同一份規則再算一次，結果以伺服器為準。伺服器只接受這裡列出來的動作。
-const ACTS = ['aptUp', 'autoEquip', 'autoTeam', 'buyCrys', 'buyGem', 'buyN', 'buyPack', 'buyShop', 'buySweep', 'claimAch', 'claimDaily', 'claimGuild', 'claimMain', 'claimNewbie', 'claimReq', 'claimStarRew', 'crysToG', 'dealBuy', 'dealFree', 'dealRefresh', 'dismantle', 'equip', 'gDown', 'gUp', 'monthCardClaim', 'passBuyLv', 'passClaim', 'rankUp', 'rename', 'rerollGuild', 'shardToG', 'ssrToMedal', 'sweep', 'synth', 'transferGear', 'unequipAll', 'unequipSlot', 'usePotion', 'dexClaim', 'setPrefs', 'introFinish', 'battleDone'];
+const ACTS = ['poolLevel', 'aptUp', 'autoEquip', 'autoTeam', 'buyCrys', 'buyGem', 'buyN', 'buyPack', 'buyShop', 'buySweep', 'claimAch', 'claimDaily', 'claimGuild', 'claimMain', 'claimNewbie', 'claimReq', 'claimStarRew', 'crysToG', 'dealBuy', 'dealFree', 'dealRefresh', 'dismantle', 'equip', 'gDown', 'gUp', 'monthCardClaim', 'passBuyLv', 'passClaim', 'rankUp', 'rename', 'rerollGuild', 'shardToG', 'ssrToMedal', 'sweep', 'synth', 'transferGear', 'unequipAll', 'unequipSlot', 'usePotion', 'dexClaim', 'setPrefs', 'introFinish', 'battleDone'];
 // 靠運氣、結果要保密的：只由伺服器決定（手機等伺服器回應才知道結果）
 const SECRET = ['pull', 'firstRoll', 'gearPull', 'enhance'];
 
 // 每次動作前的例行公事（跨日重置、補公會任務、檢查禮包、每日特價）。兩邊都在動作前跑，結果才一樣
-function housekeep() { if (!S || !S.introDone) return; resetPeriodic(); guildFill(); packCheck(); deals(); }
+function housekeep() { if (!S) return; upgradeSave(); if (!S.introDone) return; resetPeriodic(); guildFill(); packCheck(); deals(); }
 
 // 圖鑑收集獎勵（暫定數字，之後跟「寶石怎麼拿」一起調）
 const DEXREW = [[10, { gem: 100 }], [20, { gem: 200 }], [30, { gem: 300 }], [40, { gem: 500 }], [50, { gem: 1000 }]];
@@ -1832,7 +1847,7 @@ function introFinish(name) {
   name = String(name || '').trim().slice(0, 6); if (!name) return '請輸入名字';
   if (S.introDone) return '';
   if (!S.comps.mira) S.comps.mira = { lv: 1, exp: 0, rank: 0, apt: 0, gear: {} };
-  if (!Object.keys(S.gear || {}).length) { const w = makeGear(0, { slot: 'wpn', job: 'war', q: 0 }); w.n = '新手木劍'; equip('hero', w.uid); }
+  if (!Object.keys(S.items || {}).length) { const w = makeGear(0, { slot: 'wpn', job: 'war', q: 0 }); w.n = '新手木劍'; equip('hero', w.uid); }
   S.name = name; S.introDone = 1; resetPeriodic(); guildFill(); return '';
 }
 
@@ -1845,9 +1860,10 @@ function battleDone(r, s, inp) {
 }
 
 // 介面偏好：只接受白名單欄位，而且檢查合不合理（例如隊伍只能放自己有的角色）
-const PREFK = ['hsub', 'tut', 'seen', 'set', 'title', 'skinOn', 'team', 'gskEq'];
+const PREFK = ['avatar', 'hsub', 'tut', 'seen', 'set', 'title', 'skinOn', 'team', 'gskEq'];
 function setPrefs(p) {
   if (!p || typeof p !== 'object') return '格式錯誤';
+  if (typeof p.avatar === 'string' && (p.avatar === 'hero' || S.comps[p.avatar])) S.avatar = p.avatar;
   if (typeof p.hsub === 'string' && ['char', 'dex', 'team'].includes(p.hsub)) S.hsub = p.hsub;
   if (p.tut && typeof p.tut === 'object') { S.tut = S.tut || {}; for (const k in p.tut) if (k.length < 30) S.tut[k] = p.tut[k] ? 1 : 0; }
   if (p.seen && typeof p.seen === 'object') { S.seen = S.seen || {}; for (const k in p.seen) if (k.length < 30) S.seen[k] = p.seen[k] ? 1 : 0; }
@@ -1883,14 +1899,25 @@ function pickSRGrant(id) {
 }
 ACTS.push('pickSRGrant');
 
+// 帳號等級／經驗池上線前的存檔：帳號等級 = 現在主角的等級，經驗池從 0 開始
+function upgradeSave() { if (!S.acct) S.acct = { lv: (S.hero && S.hero.lv) || 1, exp: 0 }; if (S.xpool == null) S.xpool = 0; }
 // 存檔補齊欄位（舊存檔第一次交給伺服器、或手機讀到舊格式時）
 function fixSave() {
   if (S.team && S.team.length === 6) { const t = Array(9).fill(null); S.team.forEach((id, i) => { if (id) t[i < 3 ? i : i + 3] = id; }); S.team = t; }
   if (S.sd == null) S.sd = (Math.random() * 4294967296) >>> 0;
   if (S.rs == null) S.rs = (Math.random() * 4294967296) >>> 0;
   S.tut = S.tut || {}; if (S.introDone == null) S.introDone = 1; S.q.jobq = S.q.jobq || {}; S.set = S.set || { spd: 1 }; S.qitem = S.qitem || [0, 0, 0, 0, 0, 0, 0];
-  S.srv = 1;
+  upgradeSave(); S.srv = 1;
 }
+
+// GM 工具：GM 帳號可以直接改自己的存檔（伺服器確認真的是 GM 才收）
+const gmOK = () => (typeof GMX !== 'undefined' ? GMX != null : (typeof gmOn === 'function' && gmOn()));
+function gmPut(d) {
+  if (!gmOK()) return 'GM 才能用';
+  if (!d || typeof d !== 'object' || !d.hero || !d.cur) return '格式錯誤';
+  const keep = { sd: S.sd }; S = d; S.sd = keep.sd; S.srv = 1; S.gmUsed = 1; return '';
+}
+ACTS.push('gmPut');
 const gmFlag = k => !!(GMX && S && S.gm && S.gm[k]);
 const FN = {}; for (const n of [...ACTS, ...SECRET]) FN[n] = eval(n);
 return { getS: () => S, setS: v => { S = v; }, setGm: v => { GMX = v; }, setRng: f => { RNGF = f; }, getB: () => B, simBattle, newState, housekeep, fixSave, applyGrant, FN, ACTS, SECRET };
