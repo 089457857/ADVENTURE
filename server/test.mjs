@@ -56,4 +56,5 @@ r = await call('/login', { acc: 'player002', pw: 'pass1234' }); ok(r.st === 403,
 r = await call('/gm/freeze', { token: tg, acc: 'gmtest001', on: 1 }); ok(r.st === 404, 'cannot freeze GM');
 r = await call('/gm/freeze', { token: tg, acc: 'player002', on: 0 }); r = await call('/login', { acc: 'player002', pw: 'pass1234' }); ok(r.st === 200, 'unfreeze');
 await import('./test2.mjs').then(m => m.run(call, ok, db));
+await import('./test3.mjs').then(m => m.run(call, ok, db));
 await srv.stop(); process.exit();

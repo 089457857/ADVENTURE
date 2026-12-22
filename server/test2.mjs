@@ -48,7 +48,7 @@ export async function run(call, ok, db) {
   // GM 發寶石 → /act 時套用
   await db.query("update adv.users set gm=true where acc_l='bind12345'");
   r = await call('/gm/grant', { token: tb, acc: 'mig12345', kind: 'gem', data: { n: 50 } }); ok(r.st === 200, 'gm grant');
-  const g0 = (await call('/state', { token: tm })).j; ok(g0.grants.length === 1 && g0.S.cur.gem === 200050, 'grant applied on state');
+  const g0 = (await call('/state', { token: tm })).j; ok(g0.grants.length === 1 && g0.S.cur.gem === 200000 && g0.S.mail.some(m => m.g && m.g.gem === 50), 'grant goes to mailbox on state');
   // GM 改自己的存檔：非 GM 不行、GM 可以
   r = await call('/state', { token: tm }); const md = r.j.S; md.cur.gem = 777777;
   r = await call('/act', { token: tm, acts: [{ aid: 'gm1', fn: 'gmPut', args: [md] }] }); ok(r.j.res[0].r === 'GM 才能用' && r.j.S.cur.gem !== 777777, 'gmPut rejected for non-GM');

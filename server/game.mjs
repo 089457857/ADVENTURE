@@ -179,7 +179,7 @@ const JOBQ = {
   sag: { n: '慈悲之手', d: v => `單場戰鬥中，主角補血 ${v} 點`, k: 'healed', v: [800, 2500, 6000, 12000] },
 };
 
-// 公會任務
+// 協會任務
 const GUILDQ = [
   { k: 'kill', n: '討伐', d: (v, r) => `擊倒${REGIONS[r].n}的敵人 ${v} 隻`, v: 20 },
   { k: 'elite', n: '菁英獵人', d: v => `擊倒菁英怪 ${v} 隻`, v: 3 },
@@ -241,11 +241,11 @@ const ACH = [
 // 每日、每週
 const DAILY = [
   ['login', '登入遊戲', 1], ['battle', '戰鬥 5 場', 5], ['sweep', '掃蕩 3 次', 3], ['pull', '招募 1 次', 1], ['enhance', '強化裝備 1 次', 1],
-  ['dismantle', '分解 5 件裝備', 5], ['gsk', '使用守護技能 10 次', 10], ['guild', '完成 1 個公會任務', 1], ['trial', '完成 1 次每日試煉', 1],
+  ['dismantle', '分解 5 件裝備', 5], ['gsk', '使用守護技能 10 次', 10], ['guild', '完成 1 個協會任務', 1], ['trial', '完成 1 次每日試煉', 1],
 ].map(a => ({ k: a[0], n: a[1], v: a[2] }));
-const WEEKLY = [['boss', '擊倒區域頭目 3 次', 3], ['guild', '完成 15 個公會任務', 15], ['star', '收集 10 顆新的星星', 10], ['trial', '完成 15 次每日試煉', 15]].map(a => ({ k: a[0], n: a[1], v: a[2] }));
+const WEEKLY = [['boss', '擊倒區域頭目 3 次', 3], ['guild', '完成 15 個協會任務', 15], ['star', '收集 10 顆新的星星', 10], ['trial', '完成 15 次每日試煉', 15]].map(a => ({ k: a[0], n: a[1], v: a[2] }));
 
-// 公會商店
+// 協會商店
 const GSHOP = [
   { id: 'gshard', n: '通用碎片', c: 60, give: { gshard: 1 } },
   { id: 'jshard', n: '職業碎片 ×5（自選職業）', c: 80, pick: 1 },
@@ -303,7 +303,7 @@ function mb32(a) { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1
 let RNGF = null;   // 伺服器抽卡時換成真正保密的亂數
 function rand01() { if (RNGF) return RNGF(); if (typeof S === 'undefined' || !S) return Math.random(); if (S.rs == null) S.rs = (Math.random() * 4294967296) | 0; const [a, v] = mb32(S.rs); S.rs = a; return v; }
 const pick = a => a[Math.floor(rand01() * a.length)];
-// 用固定的種子跑一段亂數（不動 S.rs）：關卡敵人、公會任務、每日特價這種「畫面隨時可能先算」的東西用這個，手機和伺服器才不會算到不同的結果
+// 用固定的種子跑一段亂數（不動 S.rs）：關卡敵人、協會任務、每日特價這種「畫面隨時可能先算」的東西用這個，手機和伺服器才不會算到不同的結果
 function h32(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
 function seeded(key, fn) { const old = RNGF; let st = h32(String(key) + '|' + ((S && S.sd) || 0)); RNGF = () => { const [a, v] = mb32(st); st = a; return v; }; try { return fn(); } finally { RNGF = old; } }
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -466,14 +466,14 @@ const aptCost = a => a + 1;
 function aptInfo(id) {
   const c = charOf(id); if (c.apt >= 5) return { max: 1 };
   const n = aptCost(c.apt);
-  if (id === 'hero') return { n, have: S.cur.medal, ok: S.cur.medal >= n, what: '冒險家勳章' };
+  if (id === 'hero') return { n, have: S.cur.hcrys || 0, ok: (S.cur.hcrys || 0) >= n, what: '主角結晶' };
   const r = CMAP[id].r, own = S.crys[id] || 0, g = S.gcrys[r];
   return { n, have: own + g, own, g, ok: own + g >= n, what: `${nameOf(id)}的結晶（不足時用 ${r} 通用結晶補）` };
 }
 function aptUp(id) {
   const inf = aptInfo(id); if (inf.max || !inf.ok) return '材料不足';
   const c = charOf(id);
-  if (id === 'hero') S.cur.medal -= inf.n;
+  if (id === 'hero') S.cur.hcrys -= inf.n;
   else { const use = Math.min(inf.own, inf.n); S.crys[id] = inf.own - use; S.gcrys[CMAP[id].r] -= inf.n - use; }
   c.apt++; if (c.apt >= 5) achCheck(); return '';
 }
@@ -482,7 +482,8 @@ function crysToG(id) { if ((S.crys[id] || 0) < 5) return '需要 5 個'; S.crys[
 const RUP = { R: 'SR', SR: 'SSR' }, RDN = { SR: 'R', SSR: 'SR' };
 function gUp(r) { if (!RUP[r] || S.gcrys[r] < 10) return '需要 10 個'; S.gcrys[r] -= 10; S.gcrys[RUP[r]]++; return ''; }
 function gDown(r) { if (!RDN[r] || S.gcrys[r] < 1) return '數量不足'; S.gcrys[r]--; S.gcrys[RDN[r]] += 10; return ''; }
-function ssrToMedal() { if (S.gcrys.SSR < 3) return '需要 3 個 SSR 通用結晶'; S.gcrys.SSR -= 3; S.cur.medal++; return ''; }
+// 主角結晶：3 個 SSR 通用結晶換 1 個（主角資質用）
+function ssrToHcrys() { if (S.gcrys.SSR < 3) return '需要 3 個 SSR 通用結晶'; S.gcrys.SSR -= 3; S.cur.hcrys = (S.cur.hcrys || 0) + 1; return ''; }
 function shardToG(j) { if (S.shard[j] < 5) return '需要 5 個'; S.shard[j] -= 5; S.shard.g++; return ''; }
 function spend(g) { S.cur.gold -= g; reqEvent('spend', g); }
 
@@ -509,6 +510,7 @@ function grant(ids) {
 }
 function pull(kind, n) {
   if (kind === 'n') { const cost = n === 10 ? 9000 : 1000; if (S.cur.gold < cost) return { err: '金幣不足' }; spend(cost); }
+  else if ((S.cur.ptix || 0) >= n) S.cur.ptix -= n;   // 有高級招募券先用券
   else { const cost = n === 10 ? 900 : 100; if (S.cur.gem < cost) return { err: '寶石不足' }; S.cur.gem -= cost; }
   const ids = n === 10 ? rollTen(kind === 'p') : [rollOne(kind === 'p')];
   if (kind === 'n' && n === 10 && !ids.some(id => CMAP[id].r !== 'R')) { }
@@ -746,13 +748,13 @@ function sweep(r, s) {
 }
 const countBeasts = waves => waves.reduce((a, w) => a + w.mobs.filter(m => isBeast(m.n)).length + (w.boss && isBeast(w.boss.n) ? 1 : 0), 0);
 function starTotal(r) { let n = 0; for (let s = 1; s <= 10; s++) (S.prog.stars[stageKey(r, s)] || []).forEach(x => x && n++); return n; }
-const STARREW = [{ need: 10, give: { gem: 50, pot: 2 } }, { need: 20, give: { gem: 100, gshard: 2 } }, { need: 30, give: { gem: 200, medal: 1 } }];
+const STARREW = [{ need: 10, give: { gem: 50, pot: 2 } }, { need: 20, give: { gem: 100, gshard: 2 } }, { need: 30, give: { gem: 200, hcrys: 1 } }];
 function claimStarRew(r, i) {
   const k = r + '-' + i; if (S.prog.starRew[k] || starTotal(r) < STARREW[i].need) return '';
   S.prog.starRew[k] = 1; giveBundle(STARREW[i].give); return bundleText(STARREW[i].give);
 }
 function giveBundle(b) { for (const k in b) { if (k === 'gshard') S.shard.g += b[k]; else if (k === 'pot') addPot(b[k]); else S.cur[k] = (S.cur[k] || 0) + b[k]; } }
-const CURN = { gold: '金幣', gem: '寶石', medal: '冒險家勳章', gp: '公會點數', stone: '強化石', pot: '經驗', gshard: '通用碎片', hpS: '小紅藥水', hpL: '大紅藥水', swt: '掃蕩券', rcard: '改名卡' };
+const CURN = { gold: '金幣', gem: '寶石', medal: '冒險家勳章', hcrys: '主角結晶', gc: '公會幣', ptix: '高級招募券', ttix: '試煉次數券', gp: '協會點數', stone: '強化石', pot: '經驗', gshard: '通用碎片', hpS: '小紅藥水', hpL: '大紅藥水', swt: '掃蕩券', rcard: '改名卡' };
 const potText = n => `經驗池 +${fmt(potXP() * n)}`;
 const bundleText = b => Object.keys(b).map(k => k === 'pot' ? potText(b[k]) : `${CURN[k]} ×${b[k]}`).join('、');
 
@@ -770,7 +772,7 @@ function mainQuests() {
     const R = REGIONS[r].n;
     out.push({ id: 'm' + r + 'a', n: `踏入${R}`, d: `過${R}第 1 關`, chk: () => S.prog.clear[stageKey(r, 1)], give: { gem: 20, gold: 500 * (r + 1) } });
     out.push({ id: 'm' + r + 'b', n: `${R}的守門人`, d: `擊倒第 5 關的${REGIONS[r].mid}`, chk: () => S.prog.clear[stageKey(r, 5)], give: { gem: 40, pot: 2 } });
-    out.push({ id: 'm' + r + 'c', n: `${R}之王`, d: `擊倒第 10 關的${REGIONS[r].boss}`, chk: () => S.prog.clear[stageKey(r, 10)], give: { gem: 80, medal: 1 } });
+    out.push({ id: 'm' + r + 'c', n: `${R}之王`, d: `擊倒第 10 關的${REGIONS[r].boss}`, chk: () => S.prog.clear[stageKey(r, 10)], give: { gem: 80, hcrys: 1 } });
     out.push({ id: 'm' + r + 'd', n: `征服${R}`, d: `${R}收集 20 顆星`, chk: () => starTotal(r) >= 20, give: { gem: 100, gshard: 2 } });
   }
   return out;
@@ -786,7 +788,7 @@ function jobQuest() {
   const Q = JOBQ[h.job], v = Q.v[tier];
   return { key, n: Q.n, d: Q.d(v), v, p: S.q.jobp || 0, k: Q.k };
 }
-// 公會任務
+// 協會任務
 function newGuildQ() { S.q.gn = (S.q.gn || 0) + 1; return seeded('gq' + S.q.gn, newGuildQ0); }
 function newGuildQ0() {
   const maxR = highestRegion();
@@ -811,7 +813,7 @@ function claimDaily(k, week) {
   Q.got[k] = 1; const give = week ? WEEKGIVE : DAILYGIVE; giveBundle(give); if (!week) passGain('daily');
   const ax = Math.round(needExp(acctLv()) * (week ? 0.3 : 0.06)); addAcct(ax);
   let t = bundleText(give) + `、帳號經驗 ${ax}`;
-  if (!Q.all && L.every(x => Q.got[x.k] || (x.k === 'trial' && !trialUnlocked()))) { Q.all = 1; const b = week ? { gem: 300, gshard: 3 } : { gem: 60 }; giveBundle(b); t += '；全部完成獎勵：' + bundleText(b); }
+  if (!Q.all && L.every(x => Q.got[x.k] || (x.k === 'trial' && !trialUnlocked()))) { Q.all = 1; const b = week ? { gem: 300, gshard: 3, medal: 10 } : { gem: 60, medal: 2 }; giveBundle(b); t += '；全部完成獎勵：' + bundleText(b); }
   return t;
 }
 // 夥伴委託
@@ -827,7 +829,7 @@ function claimReq(id) {
   const q = REQ[id], st = S.q.req[id]; if (!q || !st || st.done) return '';
   let have = q.k === 'item' ? S.qitem[q.item] : st.p; if (have < q.v) return '';
   if (q.k === 'item') S.qitem[q.item] -= q.v;
-  st.done = 1; S.cur.gp += 40; S.q.aff[id] = (S.q.aff[id] || 0) + 100; return '公會點數 ×40，好感度提升，解鎖了專屬小故事！';
+  st.done = 1; S.cur.gp += 40; S.q.aff[id] = (S.q.aff[id] || 0) + 100; return '協會點數 ×40，好感度提升，解鎖了專屬小故事！';
 }
 // 戰鬥後的任務進度
 function battleQuests(b) {
@@ -852,12 +854,14 @@ function battleQuests(b) {
 }
 function claimGuild(i) {
   const q = S.q.guild[i]; if (!q || q.p < q.v) return '';
-  S.cur.gp += q.gp; S.cur.medal += q.medal; S.q.guild.splice(i, 1); guildFill(); qDaily('guild', 1); qWeekly('guild', 1);
-  return `公會點數 ×${q.gp}` + (q.medal ? '、冒險家勳章 ×1' : '');
+  // 協會任務每次都給 1 個勳章，每天最多 5 個
+  const md = (S.q.daily.gm || 0) < 5 ? 1 : 0; S.q.daily.gm = (S.q.daily.gm || 0) + md;
+  S.cur.gp += q.gp; S.cur.medal += md; S.q.guild.splice(i, 1); guildFill(); qDaily('guild', 1); qWeekly('guild', 1);
+  return `協會點數 ×${q.gp}` + (md ? '、冒險家勳章 ×1' : '');
 }
 function rerollGuild(i) { if (S.cur.gold < 300) return '金幣不足'; spend(300); S.q.guild.splice(i, 1); guildFill(); return ''; }
 function buyShop(id, job) {
-  const it = GSHOP.find(x => x.id === id); if (S.cur.gp < it.c) return '公會點數不足';
+  const it = GSHOP.find(x => x.id === id); if (S.cur.gp < it.c) return '協會點數不足';
   S.cur.gp -= it.c; if (it.pick) S.shard[job] += 5; else giveBundle(it.give); return '';
 }
 // 成就
@@ -1249,7 +1253,7 @@ function startBattle(r, s, seed, tr) {
   B = {
     rs: seed != null ? seed >>> 0 : (rand01() * 4294967296) >>> 0, tick: 0, inp: [], acc: 0,
     r, s, waves, wi: 0, t: 0, wt: 0, over: 0, win: 0, log: [], last: '', hl: {}, gcd: {}, gUsed: 0, spd: S.set.spd || 1,
-    trial: tr || null, tl: tr && tr.k === 'gold' ? TRIAL_GOLD_T : WAVE_T, heroes: [], foes: [], deaths: 0, heroDied: 0, waveTimes: [], minRatio: 1, eliteKilled: 0, kills: 0, beasts: 0, bossKilled: 0,
+    trial: tr || null, tl: tr && DMGMODE[tr.k] ? TRIAL_GOLD_T : WAVE_T, heroes: [], foes: [], deaths: 0, heroDied: 0, waveTimes: [], minRatio: 1, eliteKilled: 0, kills: 0, beasts: 0, bossKilled: 0,
     hero: { dealt: 0, taken: 0, healed: 0, crit: 0, backKill: 0, multiHit: 0 }, potUsed: 0, potCd: 0, poisoned: 0, gEffects: [], pause: 0, gap: 0, fx: [],
   };
   S.team.forEach((id, i) => { if (id) B.heroes.push(mkUnit(0, id, i)); });
@@ -1525,13 +1529,13 @@ function step(dt) {
   }
   const hp = alive(B.heroes).reduce((a, u) => a + u.hp, 0), mhp = B.heroes.reduce((a, u) => a + u.mhp, 0);
   B.minRatio = Math.min(B.minRatio, hp / mhp);
-  if (!alive(B.heroes).length) return B.trial && B.trial.k === 'gold' ? end(1, '全隊倒下了，結算傷害。') : end(0, '全隊倒下了……');
+  if (!alive(B.heroes).length) return B.trial && DMGMODE[B.trial.k] ? end(1, '全隊倒下了，結算傷害。') : end(0, '全隊倒下了……');
   if (!alive(B.foes).length) {
     B.waveTimes.push(B.wt);
     if (B.wi >= B.waves.length - 1) return end(1, '過關！');
     B.wi++; B.gap = 1.3; logp(`第 ${B.wi + 1} 波敵人來了！`, 1); return;
   }
-  if (B.wt >= B.tl) return B.trial && B.trial.k === 'gold' ? end(1, '時間到！結算傷害。') : end(0, '時間到，撤退了。');
+  if (B.wt >= B.tl) return B.trial && DMGMODE[B.trial.k] ? end(1, '時間到！結算傷害。') : end(0, '時間到，撤退了。');
 }
 function end(win, msg) { B.over = 1; B.win = win; logp(msg, 1); }
 // MVP：傷害 + 治療 × 1.5（補師的數字通常比較小，加權後才有機會）
@@ -1852,15 +1856,19 @@ const trialUnlocked = () => !!(S.prog && S.prog.clear[stageKey(0, 10)]);
 const trialOpen = k => TRIALDAY[wday()].includes(k);
 const trialDays = k => [1, 2, 3, 4, 5, 6, 0].filter(d => TRIALDAY[d].includes(k));
 function trialSt() { if (!S.trial) S.trial = { d: '', n: {}, b: {}, best: {}, gr: {}, job: 'kni' }; return S.trial; }
-function trialReset() { const T = trialSt(), d = today(); if (T.d !== d) { T.d = d; T.n = {}; T.b = {}; } }
-const trialNow = () => { const T = trialSt(); return T.d === today() ? T : { n: {}, b: {} }; };   // 過了換日還沒重置，也當作新的一天
-const trialLeft = k => { const T = trialNow(); return TRIAL_FREE + (T.b[k] || 0) - (T.n[k] || 0); };
+function trialReset() { const T = trialSt(), d = today(); if (T.d !== d) { T.d = d; T.n = {}; T.b = {}; T.t = {}; } }
+const trialNow = () => { const T = trialSt(); return T.d === today() ? T : { n: {}, b: {}, t: {} }; };   // 過了換日還沒重置，也當作新的一天
+const trialLeft = k => { const T = trialNow(); return TRIAL_FREE + (T.b[k] || 0) + ((T.t || {})[k] || 0) - (T.n[k] || 0); };
+// 試煉次數券：今天這個試煉多 1 次（不算在寶石購買的次數裡）
+function trialTix(k) { if (!TRIALS[k] || !trialUnlocked()) return '還沒開放'; trialReset(); if (!trialOpen(k)) return '今天沒開'; if ((S.cur.ttix || 0) < 1) return '沒有試煉次數券'; S.cur.ttix--; const T = trialSt(); T.t = T.t || {}; T.t[k] = (T.t[k] || 0) + 1; return ''; }
 const trialFreeLeft = k => Math.max(0, TRIAL_FREE - (trialNow().n[k] || 0));
 const trialBought = k => trialNow().b[k] || 0;
 const trialBest = k => trialSt().best[k] || 0;
 // 第 L 級的強度對應主線第 7L 關附近
 function trialStage(lv) { const n = lv * 7; return [Math.floor((n - 1) / 10), (n - 1) % 10 + 1]; }
+const DMGMODE = { gold: 1, gboss: 1 };   // 打傷害的戰鬥：時間到或全倒都算打完，看造成多少傷害
 function trialWaves(k, lv) {
+  if (k === 'gboss') return [{ boss: { n: gbossName(), lv: gbossLv(lv), big: 2, hpMul: 400, atMul: 0.8 }, mobs: [] }];
   const [r, s] = trialStage(lv);
   return seeded(`t-${k}-${lv}`, () => {
     const L = REGIONS[r].L, mobs = L[Math.min(4, Math.floor((s - 1) / 2))], ml = stageLv(r, s);
@@ -1907,6 +1915,7 @@ function finishTrial(job) {
   const T = trialSt();
   if (k === 'gold') { T.gr[lv] = Math.max(T.gr[lv] || 0, Math.round(ratio * 1000) / 1000); if (ratio >= 1 && lv > trialBest(k)) { T.best[k] = lv; res.newBest = lv; } }
   else if (lv > trialBest(k)) { T.best[k] = lv; res.newBest = lv; }
+  if (res.newBest) { res.medal = lv <= 3 ? 1 : lv <= 7 ? 2 : 3; S.cur.medal += res.medal; }   // 每一級第一次過關給勳章
   res.g = trialGive(k, lv, ratio, job); passGain('win'); save();
   return res;
 }
@@ -2529,12 +2538,12 @@ function bondApply() {
 // ---------- 動作清單：手機和伺服器共用 ----------
 // 會改存檔的事情都叫「動作」。手機按下去先自己算（畫面立刻有反應），同時把動作送伺服器；
 // 伺服器用同一份規則再算一次，結果以伺服器為準。伺服器只接受這裡列出來的動作。
-const ACTS = ['poolLevel', 'aptUp', 'autoEquip', 'autoTeam', 'buyCrys', 'buyGem', 'buyN', 'buyPack', 'buyShop', 'buySweep', 'claimAch', 'claimDaily', 'claimGuild', 'claimMain', 'claimNewbie', 'claimReq', 'claimStarRew', 'crysToG', 'dealBuy', 'dealFree', 'dealRefresh', 'dismantle', 'equip', 'gDown', 'gUp', 'monthCardClaim', 'passBuyLv', 'passClaim', 'rankUp', 'rename', 'rerollGuild', 'shardToG', 'ssrToMedal', 'sweep', 'synth', 'transferGear', 'unequipAll', 'unequipSlot', 'dexClaim', 'setPrefs', 'introFinish', 'battleDone', 'trialDone', 'trialSweep', 'trialSweepAll', 'trialBuy'];
+const ACTS = ['poolLevel', 'aptUp', 'autoEquip', 'autoTeam', 'buyCrys', 'buyGem', 'buyN', 'buyPack', 'buyShop', 'buySweep', 'claimAch', 'claimDaily', 'claimGuild', 'claimMain', 'claimNewbie', 'claimReq', 'claimStarRew', 'crysToG', 'dealBuy', 'dealFree', 'dealRefresh', 'dismantle', 'equip', 'gDown', 'gUp', 'monthCardClaim', 'passBuyLv', 'passClaim', 'rankUp', 'rename', 'rerollGuild', 'shardToG', 'ssrToHcrys', 'sweep', 'synth', 'transferGear', 'unequipAll', 'unequipSlot', 'dexClaim', 'setPrefs', 'introFinish', 'battleDone', 'trialDone', 'trialSweep', 'trialSweepAll', 'trialBuy'];
 // 靠運氣、結果要保密的：只由伺服器決定（手機等伺服器回應才知道結果）
 const SECRET = ['pull', 'firstRoll', 'gearPull', 'enhance'];
 
-// 每次動作前的例行公事（跨日重置、補公會任務、檢查禮包、每日特價）。兩邊都在動作前跑，結果才一樣
-function housekeep() { if (!S) return; upgradeSave(); if (!S.introDone) return; resetPeriodic(); guildFill(); packCheck(); deals(); }
+// 每次動作前的例行公事（跨日重置、補協會任務、檢查禮包、每日特價）。兩邊都在動作前跑，結果才一樣
+function housekeep() { if (!S) return; upgradeSave(); socialUpgrade(); if (!S.introDone) return; resetPeriodic(); guildFill(); packCheck(); deals(); mailClean(); }
 
 // 圖鑑收集獎勵
 const DEXREW = [[10, { gem: 150 }], [20, { gem: 300 }], [30, { gem: 500 }], [40, { gem: 800 }], [50, { gem: 1500 }]];
@@ -2582,15 +2591,13 @@ function setPrefs(p) {
 }
 
 // GM 發的東西（儲值、月卡、通行證、新手禮包）：伺服器在動作前直接套用到存檔
+// GM 發的東西、儲值：全部寄到信箱，玩家自己領（綁定帳號的標記馬上生效）
 function applyGrant(kind, d) {
   d = d || {};
-  if (kind === 'gem') { S.cur.gem += d.n || 0; return ''; }
-  if (kind === 'topup') return topupGrant(d.id) ? '（首次購買雙倍）' : '';
-  if (kind === 'mcard') { monthCardGrant(); return ''; }
-  if (kind === 'passprem') { pass().prem = 1; return ''; }
-  if (kind === 'newbie') { S.packs = S.packs || {}; S.packs.newbie = Object.assign(S.packs.newbie || {}, { got: 1 }); S.cur.gem += 600; S.cur.gold += 20000; S.pendSR = (S.pendSR || 0) + 1; return ''; }
-  if (kind === 'bind') { S.cur.gem += d.n || 0; S.bound = 1; return ''; }
-  return '';
+  if (kind === 'bind') S.bound = 1;
+  const f = GRANTMAIL[kind]; if (!f) return '';
+  const m = f(d); if (kind === 'topup') m.x = { id: d.id };
+  mailAdd(m); return '';
 }
 // 新手禮包的自選 SR（有 S.pendSR 才能選）
 function pickSRGrant(id) {
@@ -2621,7 +2628,162 @@ function gmPut(d) {
   const keep = { sd: S.sd }; S = d; S.sd = keep.sd; S.srv = 1; S.gmUsed = 1; return '';
 }
 ACTS.push('gmPut');
+// 冒險這件小事 — 信箱、勳章商店、公會（遊戲規則：手機和伺服器同一份）
+
+// ================= 信箱 =================
+// 一封信：{ id, t 寄出時間, n 標題, d 內容, g 附件（giveAny 的格式）, k 特殊項目（儲值、月卡…）, x 特殊項目的資料, exp 過期時間（0＝不會過期） }
+// GM 發的東西、儲值、公會頭目週結算都寄到信箱，玩家自己領
+const MAILDAYS = 30, DAYMS2 = 864e5;
+const GRANTMAIL = {
+  gem: d => ({ n: 'GM 的禮物', d: d.note || '', g: { gem: d.n || 0 } }),
+  topup: d => ({ n: '儲值到帳', d: (TOPUP.find(t => t.id === d.id) || {}).n || '', k: 'topup', keep: 1 }),
+  mcard: () => ({ n: '月卡開通', d: '領取後月卡就會開始生效', k: 'mcard', keep: 1 }),
+  passprem: () => ({ n: '通行證進階線開通', d: '', k: 'passprem', keep: 1 }),
+  newbie: () => ({ n: '新手禮包', d: '寶石 600、金幣 20,000、自選 SR 夥伴 1 隻', k: 'newbie', keep: 1 }),
+  bind: d => ({ n: '綁定帳號福利', d: '謝謝你綁定帳號！', g: { gem: d.n || 0 } }),
+  mail: d => ({ n: d.n || '通知', d: d.d || '', g: d.g || {}, days: d.days }),
+};
+function mailAdd(m) {
+  S.mail = S.mail || []; S.mailN = (S.mailN || 0) + 1;
+  const now = NOW(), days = m.days == null ? MAILDAYS : m.days;
+  S.mail.unshift({ id: S.mailN, t: now, n: String(m.n || '').slice(0, 30), d: String(m.d || '').slice(0, 300), g: m.g || {}, k: m.k || null, x: m.x || null, exp: m.keep || !days ? 0 : now + days * DAYMS2 });
+  if (S.mail.length > 100) S.mail.length = 100;
+}
+const mailLive = () => (S.mail || []).filter(m => !m.exp || m.exp > NOW());
+function mailClean() { if (S.mail) S.mail = mailLive(); }
+// 領一封信
+function mailClaim(id) {
+  const m = mailLive().find(x => x.id === id); if (!m) return { err: '這封信不見了（可能過期了）' };
+  let t = '';
+  if (m.k) t = mailSpecial(m.k, m.x || {});
+  if (m.g && Object.keys(m.g).length) { giveAny(m.g); t = (t ? t + '、' : '') + anyText(m.g); }
+  S.mail = S.mail.filter(x => x.id !== id);
+  return { text: t || '已領取', sr: m.k === 'newbie' };
+}
+function mailClaimAll() {
+  const ids = mailLive().map(m => m.id), out = []; let sr = 0;
+  for (const id of ids) { const r = mailClaim(id); if (r.text) out.push(r.text); if (r.sr) sr = 1; }
+  return { n: ids.length, text: out.join('；'), sr };
+}
+// 儲值、月卡這些特殊項目（原本 GM 直接發，現在領信才生效）
+function mailSpecial(k, d) {
+  if (k === 'topup') return topupGrant(d.id) ? '寶石已入帳（首次購買雙倍）' : '寶石已入帳';
+  if (k === 'mcard') { monthCardGrant(); return '月卡開通了'; }
+  if (k === 'passprem') { pass().prem = 1; return '通行證進階線開通了'; }
+  if (k === 'newbie') { S.packs = S.packs || {}; S.packs.newbie = Object.assign(S.packs.newbie || {}, { got: 1 }); S.cur.gem += 600; S.cur.gold += 20000; S.pendSR = (S.pendSR || 0) + 1; return '寶石 600、金幣 20,000'; }
+  return '';
+}
+ACTS.push('mailClaim', 'mailClaimAll');
+
+// ================= 限購（每週、每月） =================
+const monthId = () => { const d = gday(); return d.getUTCFullYear() + '-' + (d.getUTCMonth() + 1); };
+function limSt() { const w = weekId(), m = monthId(); if (!S.lim) S.lim = { w, m, n: {} }; const L = S.lim; if (L.w !== w) { L.w = w; for (const k in L.n) if (k.endsWith('@w')) delete L.n[k]; } if (L.m !== m) { L.m = m; for (const k in L.n) if (k.endsWith('@m')) delete L.n[k]; } return L; }
+const limKey = it => it.id + '@' + (it.per || 'w');
+const limLeft = it => it.lim ? it.lim - (limSt().n[limKey(it)] || 0) : 99;
+const limUse = it => { if (it.lim) { const L = limSt(), k = limKey(it); L.n[k] = (L.n[k] || 0) + 1; } };
+
+// ================= 勳章商店 =================
+const MSHOP = [
+  { id: 'ptix', n: '高級招募券', c: 60, lim: 2, give: { ptix: 1 } },
+  { id: 'gsr', n: 'SR 通用結晶', c: 25, lim: 5, give: { gcrys_SR: 1 } },
+  { id: 'gssr', n: 'SSR 通用結晶', c: 120, lim: 3, per: 'm', give: { gcrys_SSR: 1 } },
+  { id: 'jsh', n: '職業碎片 ×20（自選職業）', c: 30, lim: 3, pick: 20 },
+  { id: 'swt', n: '掃蕩券 ×5', c: 15, lim: 3, give: { swt: 5 } },
+  { id: 'ttix', n: '試煉次數券', c: 10, lim: 5, give: { ttix: 1 } },
+];
+function buyMShop(id, job) {
+  const it = MSHOP.find(x => x.id === id); if (!it) return '沒有這個商品';
+  if (limLeft(it) < 1) return it.per === 'm' ? '這個月買完了' : '這週買完了';
+  if ((S.cur.medal || 0) < it.c) return '冒險家勳章不足';
+  if (it.pick && !JOBKEYS.includes(job)) return '請選擇職業';
+  S.cur.medal -= it.c; limUse(it);
+  if (it.pick) S.shard[job] += it.pick; else giveAny(it.give);
+  return '';
+}
+ACTS.push('buyMShop', 'trialTix');
+
+// ================= 公會（存檔裡只放：公會快照 S.guild、公會幣 S.cur.gc、頭目次數 S.gb） =================
+// 公會本身（成員、等級、申請）放在伺服器的資料表；S.guild 是伺服器每次同步時寫進來的快照
+const GUILD_LV = 20, GUILD_COST = 500, GUILD_MAXLV = 10;
+const GLVEXP = [0, 300, 800, 1600, 2800, 4500, 7000, 10500, 15000, 21000];   // 升到第 i+1 級要累積的經驗
+const gCap = lv => 20 + 2 * (lv - 1);
+const GRANKN = ['會長', '副會長', '幹部', '成員'], GRANKMAX = [1, 2, 5, 99];
+const GSIGN = { exp: 10, ct: 10, gc: 30 };
+const GDON = { gold: { cost: 20000, exp: 30, ct: 30, gc: 30, n: '金幣 20,000' }, gem: { cost: 100, exp: 100, ct: 100, gc: 100, n: '寶石 100' } }, GDON_MAX = 3;
+// 公會幣商店（公會等級夠才買得到）
+const GCSHOP = [
+  { id: 'stone', n: '強化石 ×20', c: 50, lv: 1, give: { stone: 20 } },
+  { id: 'gsh', n: '通用碎片', c: 60, lv: 1, give: { gshard: 1 } },
+  { id: 'pot', n: '經驗 ×3 份', c: 40, lv: 1, give: { pot: 3 } },
+  { id: 'jsh', n: '職業碎片 ×10（自選職業）', c: 120, lv: 3, pick: 10 },
+  { id: 'swt', n: '掃蕩券 ×3', c: 60, lv: 3, give: { swt: 3 } },
+  { id: 'gsr', n: 'SR 通用結晶', c: 200, lv: 5, lim: 3, give: { gcrys_SR: 1 } },
+  { id: 'ptix', n: '高級招募券', c: 300, lv: 5, lim: 1, give: { ptix: 1 } },
+  { id: 'medal', n: '冒險家勳章 ×5', c: 150, lv: 8, lim: 2, give: { medal: 5 } },
+  { id: 'gssr', n: 'SSR 通用結晶', c: 900, lv: 8, lim: 1, per: 'm', give: { gcrys_SSR: 1 } },
+];
+function buyGCShop(id, job) {
+  const it = GCSHOP.find(x => x.id === id); if (!it) return '沒有這個商品';
+  if (!S.guild) return '要先加入公會';
+  if ((S.guild.lv || 1) < it.lv) return `公會 Lv${it.lv} 才能買`;
+  const L = Object.assign({}, it, { id: 'gc_' + it.id });
+  if (limLeft(L) < 1) return it.per === 'm' ? '這個月買完了' : '這週買完了';
+  if ((S.cur.gc || 0) < it.c) return '公會幣不足';
+  if (it.pick && !JOBKEYS.includes(job)) return '請選擇職業';
+  S.cur.gc -= it.c; limUse(L);
+  if (it.pick) S.shard[job] += it.pick; else giveAny(it.give);
+  return '';
+}
+ACTS.push('buyGCShop');
+
+// ---------- 公會頭目：每週換一隻，每天 3 次，60 秒內打越多傷害越好 ----------
+const GBOSS_TRY = 3;
+const GBOSSES = REGIONS.flatMap(R => [R.mid, R.boss]);
+// 第幾週（2026-01-05 那週＝0），用台灣早上 4 點換週
+const weekNo = () => { const [y, m, d] = weekId().split('-').map(Number); return Math.floor((Date.UTC(y, m - 1, d) - Date.UTC(2026, 0, 5)) / (7 * DAYMS2)); };
+const gbossName = () => GBOSSES[((weekNo() % GBOSSES.length) + GBOSSES.length) % GBOSSES.length];
+const gbossLv = glv => 15 + 8 * (glv || 1);
+const gbossRegion = () => Math.max(0, REGIONS.findIndex(R => R.mid === gbossName() || R.boss === gbossName()));
+function gbSt() { const d = today(); if (!S.gb || S.gb.d !== d) S.gb = { d, n: 0 }; return S.gb; }
+const gbossLeft = () => GBOSS_TRY - gbSt().n;
+function gbossCheck() {
+  if (!S.guild) return '要先加入公會';
+  if (gbossLeft() < 1) return '今天的次數用完了';
+  if (!teamIds().includes('hero')) return '主角要在隊伍裡';
+  return '';
+}
+// 傷害換公會幣：看頭目等級換算，最少 20、最多 120
+const gbossCoins = (dmg, glv) => clamp(Math.round(dmg / (gbossLv(glv) * 25)), 20, 120);
+function finishGboss() {
+  const b = B.foes.find(u => u.big), dmg = b ? Math.max(0, Math.round(b.mhp - Math.max(0, b.hp))) : 0;
+  const T = gbSt(); T.n++; const gc = gbossCoins(dmg, (S.guild && S.guild.lv) || 1); S.cur.gc = (S.cur.gc || 0) + gc; S.gbBest = Math.max(S.gbBest || 0, dmg);
+  passGain('win'); save();
+  return { win: 1, dmg, gc };
+}
+// 打完公會頭目（手機先算，伺服器用同樣的輸入重播；伺服器再把傷害記到公會）
+function gbossDone(inp) {
+  const e = gbossCheck(); if (e) return { err: e };
+  simBattle(gbossRegion(), 1, undefined, Array.isArray(inp) ? inp.slice(0, 600) : [], undefined, { k: 'gboss', lv: S.guild.lv || 1 });
+  return finishGboss();
+}
+ACTS.push('gbossDone');
+// 週結算的獎勵：看全公會這週的總傷害（門檻跟公會等級有關）
+const GBTIER = [10, 30, 60, 100, 150];   // 大約要打幾場（× 公會等級 × 2.5 萬傷害）
+const gbNeed = (i, glv) => GBTIER[i] * (glv || 1) * 25000;
+const GBTIERREW = [{ gc: 100, gem: 30 }, { gc: 200, gem: 60 }, { gc: 300, gem: 100, medal: 3 }, { gc: 450, gem: 150, medal: 5 }, { gc: 600, gem: 200, medal: 8 }];
+function gbTier(total, glv) { let t = -1; GBTIER.forEach((x, i) => { if (total >= gbNeed(i, glv)) t = i; }); return t; }
+
+// ---------- 舊存檔補欄位 ----------
+function socialUpgrade() {
+  if (!S.cur) return;
+  if (S.cur.hcrys == null) {   // 主角結晶上線前已經領過的主線頭目、30 星獎勵，補發主角結晶
+    let n = 0; for (let r = 0; r < 7; r++) { if (S.q && S.q.main && S.q.main['m' + r + 'c']) n++; if (S.prog && S.prog.starRew && S.prog.starRew[r + '-2']) n++; }
+    S.cur.hcrys = n;
+  }
+  for (const k of ['gc', 'ptix', 'ttix']) if (S.cur[k] == null) S.cur[k] = 0;
+  if (!S.mail) S.mail = [];
+}
 const gmFlag = k => !!(GMX && S && S.gm && S.gm[k]);
 const FN = {}; for (const n of [...ACTS, ...SECRET]) FN[n] = eval(n);
-return { getS: () => S, setS: v => { S = v; }, setGm: v => { GMX = v; }, setRng: f => { RNGF = f; }, getB: () => B, simBattle, newState, housekeep, fixSave, applyGrant, FN, ACTS, SECRET };
+return { R: { weekId, today, gbTier, GBTIERREW, GLVEXP, GSIGN, GDON, GDON_MAX, GUILD_LV, GUILD_COST, GUILD_MAXLV, gCap, GRANKMAX, GRANKN, acctLv: () => acctLv() }, getS: () => S, setS: v => { S = v; }, setGm: v => { GMX = v; }, setRng: f => { RNGF = f; }, getB: () => B, simBattle, newState, housekeep, fixSave, applyGrant, FN, ACTS, SECRET };
 }
