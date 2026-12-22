@@ -29,6 +29,11 @@ function init() {
       id bigserial primary key, uid int not null references adv.users(id) on delete cascade,
       at timestamptz not null default now(), ip text, ua text, how text)`);
     await q(`create index if not exists logins_uid_ix on adv.logins(uid, at desc)`);
+    // GM 發給玩家的東西：玩家下次上線自動領取（不直接改玩家存檔，才不會跟玩家正在玩的進度互相蓋掉）
+    await q(`create table if not exists adv.grants (
+      id bigserial primary key, uid int not null references adv.users(id) on delete cascade,
+      kind text not null, data jsonb not null default '{}', note text, by_uid int, at timestamptz not null default now(), claimed_at timestamptz)`);
+    await q(`create index if not exists grants_uid_ix on adv.grants(uid) where claimed_at is null`);
     await q(`create table if not exists adv.saves (
       uid int primary key references adv.users(id) on delete cascade, data jsonb not null, ver int not null default 1,
       name text, hero_lv int, power int, updated_at timestamptz not null default now())`);
@@ -123,6 +128,32 @@ const R = {
     await kickOthers(u.id, null); await logLogin(u.id, ctx, 'recover');
     return { token: await newSession(u.id), rec: recFmt(rec), acc: u.acc };
   },
+  // ---------- 玩家：領取 GM 發的東西 ----------
+  'POST /claim': async (b, ctx, u) => ({ list: (await q('update adv.grants set claimed_at=now() where uid=$1 and claimed_at is null returning id, kind, data, note, at', [u.id])).rows.map(r => ({ id: +r.id, kind: r.kind, data: r.data, note: r.note, t: +new Date(r.at) })) }),
+  // ---------- GM ----------
+  'POST /gm/find': async (b, ctx, u) => {
+    const acc = String(b.acc || '').trim().toLowerCase();
+    const t = (await q(`select u.id, u.acc, u.gm, u.frozen, u.created_at, s.name, s.hero_lv, s.power, s.updated_at, (s.data->'cur'->>'gem')::int as gem,
+      (select max(at) from adv.logins l where l.uid=u.id) as last_login from adv.users u left join adv.saves s on s.uid=u.id where u.acc_l=$1`, [acc])).rows[0];
+    if (!t) throw new E(404, '找不到這個帳號');
+    const gs = (await q('select kind, data, note, at, claimed_at from adv.grants where uid=$1 order by at desc limit 20', [t.id])).rows;
+    return { acc: t.acc, gm: t.gm, frozen: t.frozen, created: +new Date(t.created_at), name: t.name, lv: t.hero_lv, power: t.power, gem: t.gem, saved: t.updated_at ? +new Date(t.updated_at) : 0, last: t.last_login ? +new Date(t.last_login) : 0,
+      grants: gs.map(g => ({ kind: g.kind, data: g.data, note: g.note, t: +new Date(g.at), claimed: g.claimed_at ? +new Date(g.claimed_at) : 0 })) };
+  },
+  'POST /gm/grant': async (b, ctx, u) => {
+    const acc = String(b.acc || '').trim().toLowerCase(), kind = String(b.kind || ''), data = b.data && typeof b.data === 'object' ? b.data : {};
+    if (!GRANTK.has(kind)) throw new E(400, '不支援的項目');
+    if (kind === 'gem' && !(Number.isInteger(data.n) && data.n > 0 && data.n <= 100000)) throw new E(400, '寶石數量要是 1～100,000');
+    const t = (await q('select id from adv.users where acc_l=$1', [acc])).rows[0]; if (!t) throw new E(404, '找不到這個帳號');
+    await q('insert into adv.grants(uid, kind, data, note, by_uid) values($1,$2,$3,$4,$5)', [t.id, kind, JSON.stringify(data), String(b.note || '').slice(0, 60), u.id]);
+    return { ok: 1 };
+  },
+  'POST /gm/freeze': async (b, ctx, u) => {
+    const acc = String(b.acc || '').trim().toLowerCase(), on = !!b.on;
+    const t = (await q('update adv.users set frozen=$2 where acc_l=$1 and not gm returning id', [acc, on])).rows[0]; if (!t) throw new E(404, '找不到這個帳號（GM 不能被凍結）');
+    if (on) await q('delete from adv.sessions where uid=$1', [t.id]);
+    return { ok: 1 };
+  },
   'POST /logins': async (b, ctx, u) => ({ list: (await q('select at, ip, how from adv.logins where uid=$1 order by at desc limit 20', [u.id])).rows.map(r => ({ t: +new Date(r.at), ip: r.ip, how: r.how })) }),
   'POST /load': async (b, ctx, u) => {
     const s = (await q('select data, ver, updated_at from adv.saves where uid=$1', [u.id])).rows[0];
@@ -146,7 +177,10 @@ const R = {
     return { ver: r.rows[0].ver, at: +new Date(r.rows[0].updated_at) };
   },
 };
-const NEEDUSER = new Set(['POST /me', 'POST /password', 'POST /reccode', 'POST /logins', 'POST /load', 'POST /save']);
+const NEEDUSER = new Set(['POST /me', 'POST /password', 'POST /reccode', 'POST /logins', 'POST /load', 'POST /save', 'POST /claim', 'POST /gm/find', 'POST /gm/grant', 'POST /gm/freeze']);
+const NEEDGM = new Set(['POST /gm/find', 'POST /gm/grant', 'POST /gm/freeze']);
+// GM 能發的東西：寶石、儲值方案（照首購雙倍規則）、月卡、通行證進階線、新手禮包
+const GRANTK = new Set(['gem', 'topup', 'mcard', 'passprem', 'newbie']);
 
 // ---------- 入口 ----------
 const ORIGINS = [/^https:\/\/089457857\.github\.io$/, /^http:\/\/localhost(:\d+)?$/, /^http:\/\/127\.0\.0\.1(:\d+)?$/, /^null$/, /^https:\/\/[a-z0-9-]+\.claudeusercontent\.com$/];
@@ -169,7 +203,7 @@ export default {
       let b = {};
       if (req.method === 'POST') { const t = await req.text(); if (t.length > MAXSAVE + 4096) throw new E(413, '資料太大了'); try { b = t ? JSON.parse(t) : {}; } catch (e) { throw new E(400, '格式不對'); } }
       let u = null;
-      if (NEEDUSER.has(key)) { u = await userOf(String(b.token || '')); if (!u) throw new E(401, '請重新登入'); if (u.frozen) throw new E(403, '這個帳號已被凍結'); }
+      if (NEEDUSER.has(key)) { u = await userOf(String(b.token || '')); if (!u) throw new E(401, '請重新登入'); if (u.frozen) throw new E(403, '這個帳號已被凍結'); if (NEEDGM.has(key) && !u.gm) throw new E(403, '沒有 GM 權限'); }
       return json(200, await fn(b, ctx, u), h);
     } catch (e) {
       if (e instanceof E) return json(e.st, { error: e.message, ...(e.extra || {}) }, h);

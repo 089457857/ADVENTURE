@@ -40,4 +40,23 @@ r = await call('/login', { acc: 'lai12345', pw: 'reset123' }); ok(r.st === 429, 
 r = await call('/logout', { token: t3 }); r = await call('/me', { token: t3 }); ok(r.st === 401, 'logout');
 r = await call('/nope', {}); ok(r.st === 404, '404');
 const o = await app.fetch(new Request('http://x/save', { method: 'OPTIONS', headers: { origin: 'https://evil.com' } })); ok(!o.headers.get('access-control-allow-origin'), 'no cors for other origin');
+// ---------- GM ----------
+r = await call('/register', { acc: 'gmtest001', pw: 'pass1234' }); const tg = r.j.token;
+r = await call('/register', { acc: 'player002', pw: 'pass1234' }); const tp = r.j.token;
+r = await call('/gm/find', { token: tg, acc: 'player002' }); ok(r.st === 403, 'non-GM blocked');
+await db.query("update adv.users set gm=true where acc_l='gmtest001'");
+r = await call('/me', { token: tg }); ok(r.j.gm === true, 'me says gm');
+r = await call('/gm/find', { token: tg, acc: 'nobody00x' }); ok(r.st === 404, 'find missing');
+r = await call('/gm/grant', { token: tg, acc: 'player002', kind: 'gem', data: { n: 500 }, note: '測試' }); ok(r.st === 200, 'grant gem');
+r = await call('/gm/grant', { token: tg, acc: 'player002', kind: 'topup', data: { id: 't150' } }); ok(r.st === 200, 'grant topup');
+r = await call('/gm/grant', { token: tg, acc: 'player002', kind: 'gem', data: { n: -5 } }); ok(r.st === 400, 'bad gem amount');
+r = await call('/gm/grant', { token: tg, acc: 'player002', kind: 'hack', data: {} }); ok(r.st === 400, 'bad kind');
+r = await call('/gm/find', { token: tg, acc: 'PLAYER002' }); ok(r.st === 200 && r.j.grants.length === 2 && !r.j.grants[0].claimed, 'find shows 2 pending');
+r = await call('/claim', { token: tp }); ok(r.st === 200 && r.j.list.length === 2 && r.j.list.some(x => x.kind === 'gem' && x.data.n === 500), 'player claims 2');
+r = await call('/claim', { token: tp }); ok(r.j.list.length === 0, 'claim only once');
+r = await call('/gm/freeze', { token: tg, acc: 'player002', on: 1 }); ok(r.st === 200, 'freeze');
+r = await call('/me', { token: tp }); ok(r.st === 401, 'frozen kicked');
+r = await call('/login', { acc: 'player002', pw: 'pass1234' }); ok(r.st === 403, 'frozen cannot login');
+r = await call('/gm/freeze', { token: tg, acc: 'gmtest001', on: 1 }); ok(r.st === 404, 'cannot freeze GM');
+r = await call('/gm/freeze', { token: tg, acc: 'player002', on: 0 }); r = await call('/login', { acc: 'player002', pw: 'pass1234' }); ok(r.st === 200, 'unfreeze');
 await srv.stop(); process.exit();

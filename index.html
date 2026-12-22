@@ -235,7 +235,7 @@ button,div,span{touch-action:manipulation}
 .rec{font:700 22px ui-monospace,Menlo,monospace;letter-spacing:2px;text-align:center;border:2px dashed var(--line);border-radius:4px;padding:14px 6px;margin:12px 0;user-select:all;-webkit-user-select:all}
 .tacc{margin-top:28px;font-size:13px;color:var(--sub)}.tacc u{color:var(--fg);cursor:pointer;padding:6px 2px}
 </style></head><body><div id="vnew"></div><div id="app"></div><div class="tabs"></div><div id="bat"></div><div id="sheet"><div class="in"></div></div><div id="toast"></div><div id="dlg"></div><div id="tut"></div><script>
-const BUILD = '1797879898';
+const BUILD = '1797906614';
 // 冒險這件小事 — 遊戲資料
 const JOBS = {
   adv:  { n: '冒險家', row: 'front', atk: 'p', base: { hp: 120, pa: 14, ma: 10, pd: 8, md: 8, spd: 100, agi: 10, hit: 95 } },
@@ -1497,6 +1497,7 @@ function attack(u, t, mul, o) {
 function addDot(t, dps, dur, k) { if (t.trait === 'immuneDot') return; const ex = t.dot.find(d => d.k === k); if (ex) { ex.t = dur; ex.dps = Math.max(ex.dps, dps); } else t.dot.push({ k, dps, t: dur, acc: 0 }); }
 function hurt(t, d, src, isDot) {
   if (!t.alive) return 0;
+  if (typeof gmFlag === 'function') { if (t.side === 0 && gmFlag('god')) return 0; if (t.side === 1 && src && src.side === 0 && gmFlag('ohk')) d = Math.max(d, t.hp + 1e6); }   // GM：無敵、一擊必殺
   if (t.side === 0 && B.invul > B.t) return 0;
   if (t.side === 0) d *= 1 - bval(t, 'guard');
   // 不動要塞：替隊友承受
@@ -2093,6 +2094,8 @@ async function afterLogin(a, isNew) {
   if (g && g.introDone) return ask(`這台裝置有一份遊客進度（${esc(g.name)}，主角 Lv ${g.hero.lv}）。<br>要把它綁到帳號「${esc(a.acc)}」嗎？綁定後換裝置登入也能接著玩。`, '綁到這個帳號', () => { lsSet(SAVEKEY, null); use(g, 0, 1); }, '從頭開始', () => use(null, 0, 0));
   use(null, 0, 0);
 }
+// 開著遊戲的時候，每 2 分鐘看一次有沒有 GM 發的東西
+setInterval(() => { if (document.visibilityState === 'visible' && (typeof B === 'undefined' || !B || B.over)) claimGrants(); }, 120000);
 function conflictAtLogin(lo, cloud) {
   const c = cloud.data;
   ask(`這個帳號在雲端和這台裝置各有一份進度：<br><br>雲端：${esc(c.name)}，主角 Lv ${c.hero.lv}<br>這台裝置：${esc(lo.name)}，主角 Lv ${lo.hero.lv}<br><br>要用哪一份？另一份會被蓋掉。`, '用雲端的', () => { S = c; migrate(); lsSet(cvKey(), String(cloud.ver)); CLOUD.last = JSON.stringify(S); localSave(); lsSet(dirtyKey(), null); afterSwitch(); }, '用這台的', async () => { S = lo; migrate(); localSave(); try { const r = await api('/save', withTok({ data: S, force: 1 })); lsSet(cvKey(), String(r.ver)); CLOUD.last = JSON.stringify(S); lsSet(dirtyKey(), null); } catch (e) { toast(e.message); } afterSwitch(); });
@@ -2106,6 +2109,7 @@ async function cloudInit() {
   try {
     const me = await api('/me', withTok());
     ACC.gm = me.gm; setAcc(ACC);
+    setTimeout(claimGrants, 1500);   // GM 發的東西
     if (me.ver > cv()) {
       // 別的裝置有上傳過新的進度
       const cloud = await api('/load', withTok());
@@ -2140,7 +2144,7 @@ function loginSheet(mode, acc) {
     $('#lgo').disabled = true; err('');
     try {
       if (S && ACC && ACC.token && !ACC.dead) await pushNow();
-      if (mode === 'login') { const r = await api('/login', { acc: a, pw: p }); await afterLogin({ acc: r.acc, token: r.token, gm: r.gm }); toast(`歡迎回來，${r.acc}`); }
+      if (mode === 'login') { const r = await api('/login', { acc: a, pw: p }); await afterLogin({ acc: r.acc, token: r.token, gm: r.gm }); toast(`歡迎回來，${r.acc}`); setTimeout(claimGrants, 1500); }
       else { const r = await api(mode === 'reg' ? '/register' : '/recover', mode === 'reg' ? { acc: a, pw: p } : { acc: a, code: $('#lc').value, pw: p }); recSheet(r.rec, () => afterLogin({ acc: r.acc, token: r.token })); }
     } catch (e) { err(e.message); $('#lgo').disabled = false; }
   };
@@ -2859,7 +2863,7 @@ function doNewbie() {
   sheet(`<div class="big">${c.n} 成為你的夥伴了！</div><p class="sub">${JOBS[c.job].n}（${JOBS[c.job].row === 'front' ? '適合前排' : '適合後排'}）・${c.r}　${c.desc}</p><p>「${JOINL[r.comp] || c.line.replace(/^「|」$/g, '')}」</p><p class="sub" style="font-size:12.5px">到「隊伍」分頁把${c.n}排進隊伍吧。</p><button class="pri" style="width:100%" ${on(() => { closeSheet(); TAB = 'team'; render(); })}>去排隊伍</button>`);
 }
 function settingsSheet() {
-  sheet(`<div class="big">設定</div>${accBlock()}${renameBlock()}
+  sheet(`<div class="big">設定</div>${gmOn() ? `<button class="pri mt" style="width:100%" ${on(gmSheet)}>GM 工具</button>` : ''}${accBlock()}${renameBlock()}
   <h3>備份</h3><p class="sub" style="font-size:12px">把下面的文字複製起來存好，換手機時貼回來就能還原。</p>
   <textarea id="bk" style="width:100%;height:70px;font-size:10px" readonly>${btoa(unescape(encodeURIComponent(JSON.stringify(S))))}</textarea>
   <div class="btns mt"><button ${on(() => { const t = $('#bk'); t.select(); try { navigator.clipboard.writeText(t.value); toast('已複製'); } catch (e) { document.execCommand('copy'); toast('已複製'); } })}>複製備份</button>
@@ -3140,7 +3144,7 @@ function buildBat() {
   $('#bat').innerHTML = `<div class="scene" id="scene"><canvas id="pcv"></canvas><div id="bgrid"></div></div>
   <div class="btop"><div class="vs"><div class="vsl" id="vsl"></div><div class="vsm"><b>VS</b><span id="bwave"></span></div><div class="vsr" id="vsr"></div></div>
   <div class="bsub"><span class="stg">${B.intro ? '蘑菇森林的小路' : REGIONS[B.r].n + ' 第 ' + B.s + ' 關'}</span><button class="bset" id="bset" aria-label="設定" ${on(batSettings)}>⚙</button></div><div id="bossbar"></div></div>
-  <div class="bbot"><div class="tdmg" id="tdmg"></div><div class="brow"><div class="gskr">${gs.map(k => `<button class="gb" id="g_${k}" ${on(() => { useGsk(k); })}><span>${GSK[k].n}</span></button>`).join('')}${B.intro ? '' : `<button class="gb pot" id="g_pot" ${on(() => { if (!usePot()) toast(potLeft() ? (B.potUsed >= POT_MAX ? `每場最多用 ${POT_MAX} 瓶` : '藥水冷卻中') : '沒有藥水了，商店有賣'); })}><span>藥水</span><em id="potn"></em></button>`}</div><button class="spdb" id="bspd" ${on(() => { B.spd = B.spd === 1 ? 2 : 1; S.set.spd = B.spd; })}>×1</button></div></div>`;
+  <div class="bbot"><div class="tdmg" id="tdmg"></div><div class="brow"><div class="gskr">${gs.map(k => `<button class="gb" id="g_${k}" ${on(() => { useGsk(k); })}><span>${GSK[k].n}</span></button>`).join('')}${B.intro ? '' : `<button class="gb pot" id="g_pot" ${on(() => { if (!usePot()) toast(potLeft() ? (B.potUsed >= POT_MAX ? `每場最多用 ${POT_MAX} 瓶` : '藥水冷卻中') : '沒有藥水了，商店有賣'); })}><span>藥水</span><em id="potn"></em></button>`}</div><button class="spdb" id="bspd" ${on(() => { B.spd = B.spd === 1 ? 2 : B.spd === 2 && gmFlag('spd4') ? 4 : 1; S.set.spd = Math.min(2, B.spd); })}>×1</button></div></div>`;
   pxInit($('#scene')); buildCells();
 }
 function batSettings() {
@@ -3502,4 +3506,101 @@ function skinBlock() {
   return `<h3>造型</h3><div class="box list" style="padding:2px 8px"><div class="row" ${on(() => { S.skinOn = null; save(); charSheet('hero'); render(); })}><span>轉職造型</span><span>${S.skinOn ? '' : '穿著中'}</span></div>${own.map(k => { const ok = skinJob(k) === S.hero.job; return `<div class="row" ${ok ? on(() => { S.skinOn = k; save(); charSheet('hero'); render(); }) : ''} style="${ok ? '' : 'opacity:.5'}"><span>${skinName(k)}<br><span class="sub" style="font-size:12px">${ok ? (ART[k] ? '只改外觀，不加數值' : '美術製作中，先顯示原本的造型') : `收藏中・${JOBS[skinJob(k)].n}才能穿`}</span></span><span>${S.skinOn === k ? '穿著中' : ''}</span></div>`; }).join('')}</div>`;
 }
 function passReady() { const P = pass(), lv = passLv(); for (let i = 1; i <= lv; i++) { if (!P.f[i]) return true; if (P.prem && !P.p[i]) return true; } return false; }
+// 冒險這件小事 — GM 工具（只有伺服器名單上的 GM 帳號看得到）
+// 「自己」的工具只改 GM 自己的存檔；「玩家」的工具透過伺服器發給玩家，玩家下次上線自動領取
+const gmOn = () => !!(ACC && ACC.gm && !ACC.dead && API);
+const gmFlag = k => gmOn() && S && S.gm && S.gm[k];
+let GMSEG = 'self', GMP = null;   // 目前分頁；查到的玩家
+
+// ---------- 領取 GM 發的東西 ----------
+const GRANTN = { gem: g => `寶石 ×${fmt(g.n)}`, topup: g => { const t = TOPUP.find(x => x.id === g.id); return t ? `${t.n}（NT$${t.p}）` : '儲值'; }, mcard: () => '月卡', passprem: () => '通行證進階線', newbie: () => '新手禮包' };
+async function claimGrants() {
+  if (!ACC || !ACC.token || ACC.dead || !API || !S || !S.introDone) return;
+  let r; try { r = await api('/claim', withTok()); } catch (e) { if (e.st === 401) kicked(); return; }
+  if (!r.list || !r.list.length) return;
+  const lines = [];
+  let needSR = 0;
+  for (const g of r.list) {
+    const d = g.data || {}; let extra = '';
+    if (g.kind === 'gem') S.cur.gem += d.n || 0;
+    else if (g.kind === 'topup') { if (topupGrant(d.id)) extra = '（首次購買雙倍）'; }
+    else if (g.kind === 'mcard') monthCardGrant();
+    else if (g.kind === 'passprem') pass().prem = 1;
+    else if (g.kind === 'newbie') { S.packs = S.packs || {}; S.packs.newbie = Object.assign(S.packs.newbie || {}, { got: 1 }); S.cur.gem += 600; S.cur.gold += 20000; needSR++; }
+    lines.push(`・${(GRANTN[g.kind] || (() => g.kind))(d)}${extra}${g.note ? `　<span class="sub">${esc(g.note)}</span>` : ''}`);
+  }
+  save(); render();
+  const body = lines.join('<br>');
+  sheet(`<div class="big">收到 GM 發送的東西</div><p>${body}</p>${needSR ? '<p class="sub">新手禮包可以自選 1 隻 SR 夥伴。</p>' : ''}<button class="pri" id="grok" style="width:100%">${needSR ? '選 SR 夥伴' : '好'}</button>`);
+  $('#grok').onclick = () => { if (!needSR) { $('#sheet').classList.remove('on'); return; } pickSR(needSR); };
+}
+function pickSR(n) {
+  pickComp('SR', `新手禮包：選 1 隻 SR 夥伴${n > 1 ? `（還有 ${n} 隻）` : ''}`, id => {
+    if (S.comps[id]) { S.crys[id] = (S.crys[id] || 0) + SYNTH.SR; toast(`${CMAP[id].n} 已經有了，改給 ${SYNTH.SR} 個結晶`); }
+    else { S.comps[id] = { lv: 1, exp: 0, rank: 0, apt: 0, gear: {} }; toast(`${CMAP[id].n} 加入了！`); }
+    save(); render(); if (n > 1) pickSR(n - 1);
+  });
+}
+
+// ---------- GM 面板 ----------
+function gmSheet() {
+  if (!gmOn()) return;
+  S.gm = S.gm || {};
+  let h = `<div class="big">GM 工具 <span class="tag hot">GM</span></div><div class="seg mt">${[['self', '自己'], ['player', '玩家']].map(([k, n]) => `<div class="${GMSEG === k ? 'on' : ''}" ${on(() => { GMSEG = k; gmSheet(); })}>${n}</div>`).join('')}</div>`;
+  h += GMSEG === 'self' ? gmSelf() : gmPlayer();
+  sheet(h);
+  if (GMSEG === 'player') { const i = $('#gma'); if (i) i.onkeydown = e => { if (e.key === 'Enter') gmFind(); }; }
+}
+const gmDo = (f, msg) => { f(); S.gmUsed = 1; save(); render(); gmSheet(); toast(msg || '好了'); };
+function gmSelf() {
+  const G = S.gm, row = (n, k) => `<div class="row"><span>${n}</span><button class="sm ${G[k] ? 'pri' : ''}" style="flex:none" ${on(() => gmDo(() => { G[k] = !G[k]; }, `${n}：${G[k] ? '開' : '關'}`))}>${G[k] ? '開' : '關'}</button></div>`;
+  const add = (k, v, n) => `<button class="sm" ${on(() => gmDo(() => giveAny({ [k]: v }), `${n} +${fmt(v)}`))}>${n} +${fmt(v)}</button>`;
+  const lv = S.hero.lv;
+  return `<p class="sub" style="font-size:12px;margin:6px 0">這些只會改你自己的存檔。用過 GM 工具的存檔會被標記，之後不列入排行榜。</p>
+  <h3>資源</h3><div class="btns">${add('gold', 1e6, '金幣')}${add('gem', 1e4, '寶石')}${add('stone', 500, '強化石')}</div>
+  <div class="btns mt">${add('pot', 100, '經驗藥水')}${add('medal', 50, '勳章')}${add('gp', 5000, '公會點數')}</div>
+  <div class="btns mt">${add('hpL', 20, '大紅藥水')}${add('rcard', 10, '改名卡')}<button class="sm" ${on(() => gmDo(() => { S.shard.g += 50; JOBKEYS.forEach(j => S.shard[j] += 100); ['R', 'SR', 'SSR'].forEach(r => S.gcrys[r] += 50); }, '碎片、通用結晶都加了'))}>碎片＋結晶</button></div>
+  <h3>主角</h3><div class="row"><span>等級 ${lv}・${RANKN[S.hero.rank]}・${jobName('hero')}</span></div>
+  <div class="btns mt">${[15, 30, 45, 60, 75, 90, 100].map(L => `<button class="sm" ${on(() => gmDo(() => gmSetLv(L), `主角 Lv ${L}`))}>Lv${L}</button>`).join('')}</div>
+  <div class="btns mt">${JOBKEYS.map(j => `<button class="sm ${S.hero.job === j ? 'pri' : ''}" ${on(() => gmDo(() => gmSetJob(j), `轉職：${JOBS[j].n}`))}>${JOBS[j].n}</button>`).join('')}</div>
+  <div class="btns mt">${[1, 2, 3, 4, 5].map(t => `<button class="sm ${S.hero.jt === t ? 'pri' : ''}" ${S.hero.job === 'adv' ? 'disabled' : ''} ${on(() => gmDo(() => { S.hero.jt = t; S.hero.lv = Math.max(S.hero.lv, [0, 15, 30, 45, 60, 75][t]); }, `第 ${t} 階轉職`))}>${t} 階</button>`).join('')}</div>
+  <h3>夥伴</h3><div class="btns"><button class="sm" ${on(() => gmDo(() => gmAllComps(), '全部夥伴都給你了'))}>全部夥伴（等級＝主角）</button><button class="sm" ${on(() => gmDo(() => { for (const id in S.comps) { const c = S.comps[id]; c.lv = S.hero.lv; c.rank = S.hero.rank; } }, '夥伴等級拉到跟主角一樣'))}>夥伴等級拉齊</button></div>
+  <h3>關卡</h3><div class="btns">${REGIONS.map((R, r) => `<button class="sm" ${on(() => gmDo(() => gmUnlock(r), `解鎖到 ${R.n}（全部三星）`))}>${R.n}</button>`).join('')}</div>
+  <h3>戰鬥</h3><div class="box list" style="padding:2px 8px">${row('無敵（我方不會受傷）', 'god')}${row('一擊必殺', 'ohk')}${row('速度按鈕可以切到 ×4', 'spd4')}</div>
+  <h3>重置</h3><div class="btns"><button class="sm" ${on(() => gmDo(() => { S.tut = {}; }, '教學會重新出現'))}>重置教學</button><button class="sm" ${on(() => gmDo(() => { S.seen = {}; }, '劇情對話會重新出現'))}>重置劇情</button><button class="sm" ${on(() => gmDo(() => { S.deal = null; S.buy = {}; }, '每日特價、限購都重置了'))}>重置每日限購</button></div>`;
+}
+function gmSetLv(L) { const h = S.hero; h.lv = L; h.exp = 0; h.rank = Math.max(h.rank, Math.min(RANKN.length - 1, Math.floor(L / 5))); if (h.job !== 'adv') h.jt = Math.max(h.jt, [15, 30, 45, 60, 75].filter(x => L >= x).length); }
+function gmSetJob(j) { const h = S.hero; h.job = j; if (h.lv < 15) h.lv = 15; h.jt = Math.max(1, [15, 30, 45, 60, 75].filter(x => h.lv >= x).length); h.rank = Math.max(h.rank, Math.floor(h.lv / 5)); }
+function gmAllComps() { for (const c of COMP) if (!S.comps[c.id]) S.comps[c.id] = { lv: S.hero.lv, exp: 0, rank: S.hero.rank, apt: 0, gear: {} }; achCheck(); }
+function gmUnlock(r) { for (let rr = 0; rr <= r; rr++) for (let s = 1; s <= 10; s++) { const k = stageKey(rr, s); S.prog.clear[k] = 1; S.prog.stars[k] = [1, 1, 1]; } S.introDone = 1; }
+
+// ---------- 玩家：查詢、發送 ----------
+function gmPlayer() {
+  let h = `<div class="row mt" style="gap:6px"><input id="gma" placeholder="玩家帳號" autocapitalize="off" maxlength="16" value="${esc(GMP ? GMP.acc : '')}" style="flex:1"><button class="sm pri" style="flex:none" ${on(gmFind)}>查詢</button></div>`;
+  if (!GMP) return h + `<p class="sub" style="font-size:12.5px">輸入玩家的帳號查詢。發送的東西玩家下次打開遊戲會自動領取。</p>`;
+  const P = GMP, dt = t => t ? new Date(t).toLocaleString('zh-TW', { hour12: false }) : '—';
+  h += `<div class="box mt"><div class="row"><b>${esc(P.acc)}</b><span>${P.gm ? '<span class="tag hot">GM</span>' : ''}${P.frozen ? '<span class="tag hot">已凍結</span>' : ''}</span></div>
+  <div class="sub" style="font-size:12.5px;line-height:1.7">角色：${P.name ? esc(P.name) + `　Lv ${P.lv}` : '還沒有雲端存檔'}<br>寶石：${P.gem != null ? fmt(P.gem) : '—'}（以上次同步為準）<br>最後登入：${dt(P.last)}<br>最後同步：${dt(P.saved)}<br>註冊：${dt(P.created)}</div></div>
+  <h3>發送</h3>
+  <div class="row" style="gap:6px"><input id="gmn" type="number" min="1" max="100000" placeholder="寶石數量" style="flex:1"><button class="sm" style="flex:none" ${on(() => { const n = Math.floor(+$('#gmn').value); if (!(n > 0)) { toast('請輸入數量'); return; } gmGrant('gem', { n }, `寶石 ×${fmt(n)}`); })}>發寶石</button></div>
+  <div class="row mt" style="gap:6px"><input id="gmnote" placeholder="備註（玩家看得到，例如：12/22 儲值）" maxlength="60" style="flex:1"></div>
+  <div class="box list mt" style="padding:2px 8px">${TOPUP.map(t => `<div class="row"><span>${t.n}<br><span class="sub" style="font-size:12px">NT$${fmt(t.p)}・寶石 ${fmt(t.gem)}（玩家第一次買這個方案會雙倍）</span></span><button class="sm" style="flex:none" ${on(() => gmGrant('topup', { id: t.id }, `${t.n}（NT$${t.p}）`))}>發送</button></div>`).join('')}
+  <div class="row"><span>月卡<br><span class="sub" style="font-size:12px">NT$${MONTHCARD.p}</span></span><button class="sm" style="flex:none" ${on(() => gmGrant('mcard', {}, '月卡'))}>發送</button></div>
+  <div class="row"><span>通行證進階線<br><span class="sub" style="font-size:12px">NT$290・本季</span></span><button class="sm" style="flex:none" ${on(() => gmGrant('passprem', {}, '通行證進階線'))}>發送</button></div>
+  <div class="row"><span>新手禮包<br><span class="sub" style="font-size:12px">NT$${PACKDEF.newbie.money}・${PACKDEF.newbie.d}</span></span><button class="sm" style="flex:none" ${on(() => gmGrant('newbie', {}, '新手禮包'))}>發送</button></div></div>
+  <h3>紀錄（最近 20 筆）</h3><div class="box list" style="padding:2px 8px">${P.grants.length ? P.grants.map(g => `<div class="row"><span>${(GRANTN[g.kind] || (() => g.kind))(g.data || {})}${g.note ? `<br><span class="sub" style="font-size:12px">${esc(g.note)}</span>` : ''}</span><span class="sub" style="font-size:12px;text-align:right">${dt(g.t)}<br>${g.claimed ? '已領取' : '<span class="red">還沒領</span>'}</span></div>`).join('') : '<div class="sub">沒有紀錄</div>'}</div>
+  ${P.gm ? '' : `<div class="btns mt"><button class="sm" ${on(() => ask(P.frozen ? `要解除凍結 ${esc(P.acc)} 嗎？` : `要凍結 ${esc(P.acc)} 嗎？凍結後會立刻登出，而且不能再登入。`, P.frozen ? '解除凍結' : '凍結', async () => { try { await api('/gm/freeze', withTok({ acc: P.acc, on: !P.frozen })); toast(P.frozen ? '已解除凍結' : '已凍結'); gmFind(P.acc); } catch (e) { toast(e.message); } }))}>${P.frozen ? '解除凍結' : '凍結帳號'}</button></div>`}`;
+  return h;
+}
+async function gmFind(acc) {
+  acc = typeof acc === 'string' ? acc : ($('#gma') ? $('#gma').value.trim() : '');
+  if (!acc) { toast('請輸入玩家帳號'); return; }
+  try { GMP = await api('/gm/find', withTok({ acc })); gmSheet(); } catch (e) { toast(e.message); if (e.st === 401) kicked(); }
+}
+function gmGrant(kind, data, label) {
+  const P = GMP; if (!P) return; const note = $('#gmnote') ? $('#gmnote').value.trim() : '';
+  ask(`要發送「${label}」給 ${esc(P.acc)} 嗎？`, '發送', async () => {
+    try { await api('/gm/grant', withTok({ acc: P.acc, kind, data, note })); toast('已發送，玩家下次上線會自動領取'); gmFind(P.acc); } catch (e) { toast(e.message); }
+  });
+}
 </script></body></html>
