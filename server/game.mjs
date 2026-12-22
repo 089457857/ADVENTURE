@@ -2195,7 +2195,7 @@ SK.rat = [
 ];
 SK.afei = [
   SKU('空中迴旋', '前排敵人 #0 倍，自己閃避 +50% 3 秒', [[1.4, 1.7, 2.0]], (u, V) => { const ts = skFront(u); ts.forEach(x => uh(u, x, V[0])); countMulti(u, ts.length); bf(u, 'dodge', 0.5, 3); }),
-  SKP('不想爬高', '閃避 +#0%', [[10, 15]], { dodge: (u, V) => pct(V[0]) }),
+  SKP('閃避', '閃避 +#0%', [[10, 15]], { dodge: (u, V) => pct(V[0]) }),
   SKA('飛刀', 9, '#0 倍並減速', [[1.1, 1.4]], (u, V, t) => { ah(u, t, V[0]); stA(t, 'slow', 3, u); }),
   SKP('落地翻滾', '閃避成功後，下一擊 +#0%', [[40, 60]], { dodged: (u, V) => { u._nextMul = 1 + pct(V[0]); } }),
 ];
@@ -2265,7 +2265,7 @@ SK.laura = [
 // ================= 法師 =================
 SK.augus = [
   SKU('隕石術', '敵方全體 #0 倍並燃燒', [[1.6, 1.9, 2.2]], (u, V) => { const ts = skE(u); ts.forEach(x => { uh(u, x, V[0]); stA(x, 'burn', 4, u); }); countMulti(u, ts.length); }),
-  SKP('五分鐘記憶', '放完大招 #0% 機率忘記放過了，能量立刻回 50', [[30, 45]], { ultDone: (u, V) => { if (brnd() < pct(V[0])) { u.energy = 50; logp(`${u.n}：「咦，我剛剛放過了嗎？」`); } } }),
+  SKP('健忘', '放完大招 #0% 機率忘記放過了，能量立刻回 50', [[30, 45]], { ultDone: (u, V) => { if (brnd() < pct(V[0])) { u.energy = 50; logp(`${u.n}：「咦，我剛剛放過了嗎？」`); } } }),
   SKA('火雨', 12, '目標附近 #0 倍並燃燒', [[1, 1.3]], (u, V, t) => { const ts = skNear(u, t, 28); fx('col', u, ts); ts.forEach(x => { ah(u, x, V[0]); stA(x, 'burn', 4, u); }); }),
   SKP('五百年', '魔攻 +#0%', [[10, 15]], { stat: (u, V, k) => k === 'ma' ? 1 + pct(V[0]) : 1 }),
 ];
@@ -2273,7 +2273,7 @@ SK.karen = [
   SKU('絕對零度', '敵方全體 0.8 倍並冰凍 #0 秒', [[2.5, 3, 3.5]], (u, V) => { skE(u).forEach(x => { uh(u, x, 0.8); stA(x, 'freeze', V[0], u); }); }),
   SKP('碎冰', '打冰凍的敵人 +#0%', [[40, 60]], { out: (u, V, t) => stHas(t, 'freeze') ? 1 + pct(V[0]) : 1 }),
   SKA('冰槍', 9, '#0 倍，目標減速中就直接冰凍 1.5 秒', [[1.3, 1.6]], (u, V, t) => { const s = t && stHas(t, 'slow'); ah(u, t, V[0]); if (s) stA(t, 'freeze', 1.5, u); else stA(t, 'slow', 3, u); }),
-  SKP('怕冷', '被近戰打到時，攻擊者減速 #0 秒', [[3, 4]], { hurt: (u, V, src, d, o) => { if (src && src.alive && isMelee(src) && !(o && o.m)) stA(src, 'slow', V[0], u); } }),
+  SKP('絕對領域', '被近戰打到時，攻擊者減速 #0 秒', [[3, 4]], { hurt: (u, V, src, d, o) => { if (src && src.alive && isMelee(src) && !(o && o.m)) stA(src, 'slow', V[0], u); } }),
 ];
 SK.bibi = [
   SKU('大變身', '隨機一個敵人變青蛙，暈 #0 秒（頭目較短）', [[4, 5, 6]], (u, V) => { const x = bpick(skE(u)); if (x) { stA(x, 'stun', V[0], u); logp(`${x.n}變成了青蛙！呱。`); } }),
@@ -2321,7 +2321,7 @@ SK.alicia = [
 ];
 SK.bard = [
   SKU('英雄讚歌', '全隊攻擊、速度 +#0% 6 秒', [[30, 35, 40]], (u, V) => skAl(u).forEach(x => { bf(x, 'atk', pct(V[0]), 6); bf(x, 'spd', pct(V[0]), 6); })),
-  SKP('亂編歌詞', '每 8 秒隨機一個隊友能量 +#0', [[15, 25]], { tick: (u, V, dt) => { if (every(u, '_ts', dt, 8)) { const x = bpick(skAl(u)); if (x) x.energy = Math.min(100, x.energy + V[0]); } } }),
+  SKP('胡鬧', '每 8 秒隨機一個隊友能量 +#0', [[15, 25]], { tick: (u, V, dt) => { if (every(u, '_ts', dt, 8)) { const x = bpick(skAl(u)); if (x) x.energy = Math.min(100, x.energy + V[0]); } } }),
   SKA('安可', 14, '全隊身上的增益延長 #0 秒', [[2, 3]], (u, V) => skAl(u).forEach(x => x.buffs.forEach(b => { if (!b.aura && !NEGB[b.k]) b.t += V[0]; })), 1),
   SKP('合唱', '放大招時全隊回 #0% 血', [[10, 15]], { ultDone: (u, V) => skAl(u).forEach(x => healPct(u, x, pct(V[0]))) }),
 ];
@@ -2339,7 +2339,7 @@ SK.dodo = [
 ];
 SK.cici = [
   SKU('命運之輪', '隨機三選一：全體回 #0%、全體敵人暈 #1 秒、全隊攻擊 +#2%', [[30, 35, 40], [1.5, 2, 2.5], [40, 45, 50]], (u, V) => { const r = brnd(); if (r < 0.34) { skAl(u).forEach(x => healPct(u, x, pct(V[0]))); logp('命運之輪：全體回血！'); } else if (r < 0.67) { skE(u).forEach(x => stA(x, 'stun', V[1], u)); logp('命運之輪：敵人全部暈了！'); } else { skAl(u).forEach(x => bf(x, 'atk', pct(V[2]), 6)); logp('命運之輪：全隊變強！'); } }),
-  SKP('隨口預言', '補血時隨機給一個隊友增益', [], { healed: u => randomBuff(u) }),
+  SKP('預言', '補血時隨機給一個隊友增益', [], { healed: u => randomBuff(u) }),
   SKA('占卜', 13, '血最多的敵人易傷 #0% 6 秒', [[20, 30]], (u, V) => { stA(highHp(skE(u)), 'vuln', 6, u, pct(V[0])); }, 1),
   SKP('水晶球', '開場全隊爆擊率 +#0%', [[5, 8]], { start: (u, V) => skAl(u).forEach(x => bf(x, 'crit', pct(V[0]), 9999, 1)) }),
 ];
