@@ -281,8 +281,9 @@ button,div,span{touch-action:manipulation}
 .row.dim{opacity:.45}
 .vtip{font-size:12.5px;text-align:center;color:var(--sub);margin-top:8px;cursor:pointer}
 html:has(#sheet.on),html:has(#dlg.on){overflow:hidden}html:has(#sheet.on) body,html:has(#dlg.on) body{overflow:hidden}#dlg .in{overscroll-behavior:contain;overflow:auto;max-height:85vh}
+.vp{position:relative}.vp .vlv{position:absolute;right:1px;bottom:0;font-style:normal;font-size:8px;font-weight:800;line-height:1;color:#fff;text-shadow:0 0 2px #000,0 0 2px #000}
 </style></head><body><div id="vnew"></div><div id="net"></div><div id="busy"><div class="bx">處理中…</div></div><div id="app"></div><div class="tabs"></div><div id="bat"></div><div id="sheet"><div class="in"></div></div><div id="toast"></div><div id="dlg"></div><div id="tut"></div><script>
-const BUILD = '1797935265';
+const BUILD = '1797937868';
 // 冒險這件小事 — 遊戲資料
 const JOBS = {
   adv:  { n: '冒險家', row: 'front', atk: 'p', base: { hp: 120, pa: 14, ma: 10, pd: 8, md: 8, spd: 100, agi: 10, hit: 95 } },
@@ -1304,7 +1305,7 @@ function homeE(u) {
 }
 const MOVESPD = 55;
 const reachOf = t => t.big ? 30 : 19;          // 近戰站在目標旁邊多遠
-const ringCap = t => t.big || bval(t, 'taunt') > 0 ? 5 : 3;   // 一隻目標最多幾個近戰圍（頭目、主動嘲諷中：5 個）
+const ringCap = t => t.big || bval(t, 'taunt') > 0 ? 4 : 2;   // 一隻目標最多幾個近戰圍（一般 2 個；頭目、主動嘲諷中 4 個），其他人去找別的敵人，不會全部擠在一起
 // 站位：都站在目標「靠我方的那一側」——正前、上斜、下斜（頭目多兩個外側）
 const RING = [[0, 0], [-3, -17], [-3, 17], [6, -30], [6, 30]];
 const passiveTaunter = x => x.trait === 'taunt' || (x.job === 'kni' && x.side === 0 && x.st.fx.jobfx.kni);
@@ -3055,9 +3056,13 @@ function drawScene() {
 // ---------- 位置 ----------
 // 九宮格位置：排 0 前、1 中、2 後；路 0 上、1 中、2 下。頭目站中排中路
 let ROWY = [214, 254, 294];
-function homeOf(u) { const h = homeE(u); return { x: h.x, y: ROWY[0] + h.y }; }
+// 引擎座標 → 畫面座標：上下拉開（三路之間的距離只在畫面上放大，不影響戰鬥計算），
+// 再依高度左右錯開一點（上面的往右、下面的往左），看起來是斜線站位，前後排不會完全疊在一起
+const SKEW = 0.14;
+const scrPos = (x, y) => ({ x: x + (40 - y) * SKEW, y: ROWY[0] + y * (ROWY[2] - ROWY[0]) / 80 });
+function homeOf(u) { const h = homeE(u); return scrPos(h.x, h.y); }
 // 位置由戰鬥引擎決定（battle.js 的 moveU），這裡只把引擎座標換成畫面座標
-function curPos(u) { if (u.x == null) return homeOf(u); return { x: u.x, y: ROWY[0] + u.y * (ROWY[2] - ROWY[0]) / 80 }; }
+function curPos(u) { if (u.x == null) return homeOf(u); return scrPos(u.x, u.y); }
 function posOf(u) {
   const c = curPos(u); let x = c.x, y = c.y, atk = 0;
   if (u._lunge != null) { const t = (PX.now - u._lunge) / 0.25; if (t >= 1) u._lunge = null; else { atk = 1; x += (u.side === 0 ? 1 : -1) * (isMelee(u) ? 4 : 1.5) * Math.sin(t * Math.PI); } }
@@ -3065,16 +3070,27 @@ function posOf(u) {
 }
 
 // ---------- 事件 ----------
+// 傷害數字：同一個人 0.15 秒內的同一種數字合併成一個；同時有好幾個數字時左右上下錯開，不會疊在一起
+const fmtK = v => v >= 1e5 ? (Math.round(v / 1e3) / 10) + '萬' : fmt(v);
+const POPST = { hit: ['#ffffff', 5], crit: ['#ffd23f', 7], dot: ['#c8a0ff', 4.5], heal: ['#7aff9a', 5], miss: ['#d8d8d8', 4.5] };
+function popAdd(u, now, kind, v) {
+  const live = PX.pops.filter(q => q.u === u && now - q.t0 < 0.6);
+  const same = kind !== 'crit' && kind !== 'miss' && live.find(q => q.kind === kind && now - q.t0 < 0.15);
+  const txt = n => kind === 'miss' ? '落空' : kind === 'heal' ? '+' + fmtK(n) : kind === 'crit' ? '爆擊 ' + fmtK(n) : fmtK(n);
+  if (same) { same.v += v; same.t = txt(same.v); return; }
+  const p = curPos(u), n = live.length % 4, [col, sz] = POPST[kind];
+  PX.pops.push({ u, kind, v, x: p.x + [0, -6, 6, 0][n], y: p.y - hOf(u) - 6 - [0, 3, 3, 7][n], t: txt(v), col, sz, t0: now });
+}
 function pxEvent(e) {
   const u = e.u, now = PX.now;
   if (e.k === 'strike') {
     const t = e.v; if (!t) return; u._tgt = t; u._lunge = now; const tp = curPos(t), up = curPos(u);
     if (!isMelee(u)) { const col = u.job === 'arc' ? '#e8e0c8' : u.job === 'sag' ? '#fff6a0' : u.job === 'mag' ? '#7ad8ff' : '#ff8a5a'; PX.shots.push({ x0: up.x + (u.side === 0 ? 6 : -6), y0: up.y - 12, x1: tp.x, y1: tp.y - 10, t0: now, dur: 0.22, col, arrow: u.job === 'arc' }); }
   }
-  if (e.k === 'hit') { u._hurt = now; const p = curPos(u); PX.pops.push({ x: p.x, y: p.y - hOf(u) - 6, t: (e.c ? '爆擊 ' : '') + fmt(e.v), col: e.c ? '#ffd23f' : '#ffffff', big: e.c, t0: now }); if (u.side === 1) PX.total += e.v; }
-  if (e.k === 'dot') { const p = curPos(u); PX.pops.push({ x: p.x, y: p.y - hOf(u) - 4, t: fmt(e.v), col: '#c8a0ff', t0: now, sm: 1 }); if (u.side === 1) PX.total += e.v; }
-  if (e.k === 'heal') { const p = curPos(u); PX.pops.push({ x: p.x, y: p.y - hOf(u) - 6, t: '+' + fmt(e.v), col: '#7aff9a', t0: now }); }
-  if (e.k === 'miss') { const p = curPos(u); PX.pops.push({ x: p.x, y: p.y - hOf(u) - 6, t: '落空', col: '#d8d8d8', t0: now, sm: 1 }); }
+  if (e.k === 'hit') { u._hurt = now; popAdd(u, now, e.c ? 'crit' : 'hit', e.v); if (u.side === 1) PX.total += e.v; }
+  if (e.k === 'dot') { popAdd(u, now, 'dot', e.v); if (u.side === 1) PX.total += e.v; }
+  if (e.k === 'heal') popAdd(u, now, 'heal', e.v);
+  if (e.k === 'miss') popAdd(u, now, 'miss', 0);
   // 法師大招：被打的那一排一起炸開；弓手穿透：整路一道光
   if (e.k === 'col' && e.v) e.v.forEach(t => { const p = curPos(t); PX.booms.push({ x: p.x, y: p.y - 8, t0: now }); });
   if (e.k === 'lane') { const t = e.v, up = curPos(u), tp = curPos(t); PX.beams.push({ x0: up.x, y: (t.big ? up.y : tp.y) - 10, dir: u.side === 0 ? 1 : -1, t0: now }); }
@@ -3086,7 +3102,7 @@ const hOf = u => u.side === 0 ? (sprOf(u) ? Math.round(28 * sprScale(u) + (artDi
 // ---------- 每一幀 ----------
 function pxInit(wrap) {
   PX.cv = wrap.querySelector('canvas'); PX.g = PX.cv.getContext('2d');
-  const vw = wrap.clientWidth || innerWidth, vh = wrap.clientHeight || innerHeight; PX.LH = Math.max(300, Math.min(520, Math.round(PX.LW * vh / vw))); PX.GY = Math.round(PX.LH * 0.34); const mid = PX.GY + (PX.LH - PX.GY - 70) / 2 + 12; ROWY = [mid - 38, mid + 2, mid + 42];
+  const vw = wrap.clientWidth || innerWidth, vh = wrap.clientHeight || innerHeight; PX.LH = Math.max(300, Math.min(520, Math.round(PX.LW * vh / vw))); PX.GY = Math.round(PX.LH * 0.34); const spread = clamp(Math.round(PX.LH * 0.3), 80, 130), bot = PX.LH - 62; ROWY = [bot - spread, bot - spread / 2, bot];
   PX.low = document.createElement('canvas'); PX.low.width = PX.LW; PX.low.height = PX.LH; PX.lg = PX.low.getContext('2d');
   PX.pops = []; PX.shots = []; PX.rings = []; PX.booms = []; PX.beams = []; PX.bubble = null; PX.total = 0;
   pxResize();
@@ -3104,7 +3120,7 @@ function pxDraw(now) {
     const f = u.side === 0 ? 1 : -1, W = u._hurt && now - u._hurt < 0.12 ? '#ffffff' : null, sc = scaleOf(u);
     PG.save(); PG.globalAlpha = u.alive ? 1 : 0.35;
     // 影子
-    PG.globalAlpha *= 0.25; PR(p.x - 7 * sc, p.y - 1, 14 * sc, 2, '#000'); PG.globalAlpha = u.alive ? 1 : 0.35;
+    PG.globalAlpha *= 0.3; PG.fillStyle = '#000'; PG.beginPath(); PG.ellipse(p.x, p.y, 8 * sc, 2 * sc, 0, 0, Math.PI * 2); PG.fill(); PG.globalAlpha = u.alive ? 1 : 0.35;
     if (sc !== 1) { PG.translate(p.x, p.y); PG.scale(sc, sc); PG.translate(-p.x, -p.y); }
     if (!u.alive) { PG.translate(p.x, p.y); PG.rotate(f * -Math.PI / 2); PG.translate(-p.x, -p.y); }
     if (u.side === 0) { if (!sprOf(u)) drawHum(p.x, p.y, f, lookOf(u), { white: W, walk: p.walk, atk: p.atk }); }
@@ -3150,30 +3166,29 @@ function pxDraw(now) {
   g.textAlign = 'center'; g.textBaseline = 'alphabetic';
   for (const { u, p } of all) {
     if (!u.alive || (u.big && u.side === 1)) continue;
-    const bw = 16 * k, bx = p.x * k - bw / 2, by = (p.y - hOf(u) - 4) * k, r = Math.max(0, u.hp / u.mhp);
-    g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(bx - 1, by - 1, bw + 2, 0.9 * k + 2);
-    g.fillStyle = u.side === 0 ? (r < 0.3 ? '#ff5a3a' : '#5ad85a') : '#ff4a4a'; g.fillRect(bx, by, bw * r, 0.9 * k);
+    const bw = 14 * k, bx = p.x * k - bw / 2, by = (p.y - hOf(u) - 3) * k, r = Math.max(0, u.hp / u.mhp), bh = 0.7 * k;
+    g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(bx - 1, by - 1, bw + 2, bh + 2);
+    g.fillStyle = u.side === 0 ? (r < 0.3 ? '#ff5a3a' : '#5ad85a') : '#ff4a4a'; g.fillRect(bx, by, bw * r, bh);
     if (u.shield > 0) { g.fillStyle = '#9ad8ff'; g.fillRect(bx, by - 0.6 * k, bw * Math.min(1, u.shield / u.mhp), 0.5 * k); }
-    const lv = u.lv;
-    g.font = `700 ${Math.round(4.2 * k)}px system-ui,sans-serif`; g.lineWidth = Math.max(2, k * 0.9); g.strokeStyle = 'rgba(0,0,0,.7)';
-    const tx = (u.elite ? '★' : '') + 'Lv' + lv; g.strokeText(tx, p.x * k, by - 1.2 * k); g.fillStyle = u.elite ? '#ffd23f' : '#ffffff'; g.fillText(tx, p.x * k, by - 1.2 * k);
+    g.lineWidth = Math.max(2, k * 0.9); g.strokeStyle = 'rgba(0,0,0,.7)';
+    if (u.elite) { g.font = `700 ${Math.round(4.2 * k)}px system-ui,sans-serif`; g.strokeText('★', p.x * k, by - 1.2 * k); g.fillStyle = '#ffd23f'; g.fillText('★', p.x * k, by - 1.2 * k); }   // 等級改到 VS 列看，頭上只留血條
     // 狀態小圖示
     const ic = []; if (u.stun > 0) ic.push('💫'); if (u.freeze > 0) ic.push('❄'); if (u.dot.length) ic.push('☠'); if (u.energy >= 100) ic.push('⚡');
-    if (ic.length) { g.font = `${Math.round(4.5 * k)}px system-ui`; g.fillText(ic.join(''), p.x * k, by - 6 * k); }
+    if (ic.length) { g.font = `${Math.round(4 * k)}px system-ui`; g.fillText(ic.join(''), p.x * k, by - (u.elite ? 5.5 : 1.5) * k); }
   }
   // 傷害數字
   PX.pops = PX.pops.filter(q => now - q.t0 < 0.9);
-  for (const q of PX.pops) { const t = (now - q.t0) / 0.9; g.globalAlpha = t < 0.7 ? 1 : 1 - (t - 0.7) / 0.3; g.font = `900 ${Math.round((q.big ? 7 : q.sm ? 4.5 : 5.5) * k)}px system-ui,sans-serif`; g.lineWidth = Math.max(2, k); g.strokeStyle = 'rgba(0,0,0,.8)'; const y = (q.y - t * 10) * k; g.strokeText(q.t, q.x * k, y); g.fillStyle = q.col; g.fillText(q.t, q.x * k, y); }
+  for (const q of PX.pops) { const t = (now - q.t0) / 0.9; g.globalAlpha = t < 0.7 ? 1 : 1 - (t - 0.7) / 0.3; g.font = `900 ${Math.round((q.sz || 5) * k)}px system-ui,sans-serif`; g.lineWidth = Math.max(2, k); g.strokeStyle = 'rgba(0,0,0,.8)'; const y = (q.y - t * 10) * k; g.strokeText(q.t, q.x * k, y); g.fillStyle = q.col; g.fillText(q.t, q.x * k, y); }
   g.globalAlpha = 1;
   // 台詞泡泡
   if (PX.bubble && now - PX.bubble.t0 < 1.6 && PX.bubble.u.alive) {
-    const b = PX.bubble, p = posOf(b.u); g.font = `600 ${Math.round(5 * k)}px system-ui,sans-serif`;
-    const tw = Math.min(g.measureText(b.text).width, 120 * k), pw = tw + 6 * k, ph = 9 * k;
-    let bx = p.x * k - pw / 2; bx = Math.max(2 * k, Math.min(PX.cv.width - pw - 2 * k, bx)); const by = (p.y - 44) * k;
+    const b = PX.bubble, p = posOf(b.u); g.font = `600 ${Math.round(4.2 * k)}px system-ui,sans-serif`;
+    const tw = Math.min(g.measureText(b.text).width, 90 * k), pw = tw + 5 * k, ph = 7.5 * k;
+    let bx = p.x * k - pw / 2; bx = Math.max(2 * k, Math.min(PX.cv.width - pw - 2 * k, bx)); const by = (p.y - hOf(b.u) - 16) * k;
     g.fillStyle = '#ffffff'; g.strokeStyle = '#1a1a1a'; g.lineWidth = Math.max(1.5, k * 0.6);
     g.beginPath(); g.roundRect ? g.roundRect(bx, by, pw, ph, 2 * k) : g.rect(bx, by, pw, ph); g.fill(); g.stroke();
     g.beginPath(); g.moveTo(p.x * k - 2 * k, by + ph); g.lineTo(p.x * k, by + ph + 3 * k); g.lineTo(p.x * k + 2 * k, by + ph); g.fill();
-    g.fillStyle = '#1a1a1a'; g.textAlign = 'left'; g.fillText(b.text, bx + 3 * k, by + 6.5 * k, 120 * k); g.textAlign = 'center';
+    g.fillStyle = '#1a1a1a'; g.textAlign = 'left'; g.fillText(b.text, bx + 2.5 * k, by + 5.4 * k, 90 * k); g.textAlign = 'center';
   }
   // 教學用的熱區（跟著角色）
   const hb = document.getElementById('bgrid');
@@ -3784,7 +3799,7 @@ function batSettings() {
 }
 function buildCells() {
   B.wbuilt = B.wi; $('#bgrid').innerHTML = '';
-  const side = (list, el) => { el.innerHTML = ''; list.forEach(u => { const d = document.createElement('div'); d.className = 'vp'; d.appendChild(portrait(u, 24)); d.dataset.k = list.indexOf(u); el.appendChild(d); }); };
+  const side = (list, el) => { el.innerHTML = ''; list.forEach(u => { const d = document.createElement('div'); d.className = 'vp'; d.appendChild(portrait(u, 24)); const l = document.createElement('i'); l.className = 'vlv'; l.textContent = u.lv; d.appendChild(l); d.dataset.k = list.indexOf(u); el.appendChild(d); }); };
   side(B.heroes, $('#vsl')); side(B.foes.filter(u => !u.big), $('#vsr'));
   const boss = B.foes.find(u => u.big); if (boss) { const d = Object.assign(document.createElement('div'), { className: 'vp boss' }); d.appendChild(portrait(boss, 30)); $('#vsr').prepend(d); }
 }
@@ -3798,7 +3813,7 @@ function drawBat() {
   const boss = B.foes.find(u => u.big), bb = $('#bossbar');
   if (boss && boss.alive) { const r = Math.max(0, boss.hp / boss.mhp); const h = `<div class="bn">${esc(boss.n)}${boss.charge > 0 ? '<span class="chg">蓄力中！</span>' : ''}</div><div class="bb"><i style="width:${r * 100}%"></i></div>`; if (bb._h !== h) { bb.innerHTML = h; bb._h = h; } bb.style.display = ''; } else bb.style.display = 'none';
   $('#bwave').textContent = `${B.wi + 1}/${B.waves.length} 波・${Math.max(0, Math.ceil((B.tl || WAVE_T) - B.wt))}秒`;
-  const td = `總傷害 <b>${fmt(PX.total)}</b>`; const te = $('#tdmg'); if (te._h !== td) { te.innerHTML = td; te._h = td; }
+  const td = `總傷害 <b>${fmtK(PX.total)}</b>`; const te = $('#tdmg'); if (te._h !== td) { te.innerHTML = td; te._h = td; }
   for (const k of S.gsk.eq) { const b = $('#g_' + k); if (!b) continue; const cd = B.gcd[k] || 0, full = GSK[k].cd || 1; b.classList.toggle('cd', cd > 0); b.style.setProperty('--p', cd > 0 ? Math.round(cd / full * 100) + '%' : '0%'); const t = cd > 0 ? Math.ceil(cd) + '' : GSK[k].n; if (b._t !== t) { b.firstChild.textContent = t; b._t = t; } }
   const pb = $('#g_pot'); if (pb) { const cd = B.potCd, n = Math.min(potLeft(), POT_MAX - B.potUsed); pb.classList.toggle('cd', cd > 0 || n <= 0); pb.style.setProperty('--p', cd > 0 ? Math.round(cd / POT_CD * 100) + '%' : n <= 0 ? '100%' : '0%'); const t = cd > 0 ? Math.ceil(cd) + '' : '藥水'; if (pb._t !== t) { pb.firstChild.textContent = t; pb._t = t; } const nt = `${potLeft()}`; const ne = $('#potn'); if (ne.textContent !== nt) ne.textContent = nt; }
   const sb = $('#bspd'); const st = '×' + (B.spd || 1); if (sb.textContent !== st) sb.textContent = st;

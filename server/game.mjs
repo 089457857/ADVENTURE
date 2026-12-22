@@ -1339,7 +1339,7 @@ function homeE(u) {
 }
 const MOVESPD = 55;
 const reachOf = t => t.big ? 30 : 19;          // 近戰站在目標旁邊多遠
-const ringCap = t => t.big || bval(t, 'taunt') > 0 ? 5 : 3;   // 一隻目標最多幾個近戰圍（頭目、主動嘲諷中：5 個）
+const ringCap = t => t.big || bval(t, 'taunt') > 0 ? 4 : 2;   // 一隻目標最多幾個近戰圍（一般 2 個；頭目、主動嘲諷中 4 個），其他人去找別的敵人，不會全部擠在一起
 // 站位：都站在目標「靠我方的那一側」——正前、上斜、下斜（頭目多兩個外側）
 const RING = [[0, 0], [-3, -17], [-3, 17], [6, -30], [6, 30]];
 const passiveTaunter = x => x.trait === 'taunt' || (x.job === 'kni' && x.side === 0 && x.st.fx.jobfx.kni);
