@@ -290,7 +290,7 @@ html:has(#sheet.on),html:has(#dlg.on){overflow:hidden}html:has(#sheet.on) body,h
 @keyframes ubin{0%{transform:translateX(60%);opacity:0}20%{transform:translateX(0);opacity:1}75%{transform:translateX(0);opacity:1}100%{transform:translateX(-40%);opacity:0}}
 #bat .batflash{position:absolute;inset:0;z-index:4;pointer-events:none;opacity:.35;animation:bfl .35s ease-out forwards}@keyframes bfl{to{opacity:0}}
 </style></head><body><div id="vnew"></div><div id="net"></div><div id="busy"><div class="bx">處理中…</div></div><div id="app"></div><div class="tabs"></div><div id="bat"></div><div id="sheet"><div class="in"></div></div><div id="toast"></div><div id="dlg"></div><div id="tut"></div><script>
-const BUILD = '1797940886';
+const BUILD = '1797941447';
 // 冒險這件小事 — 遊戲資料
 const JOBS = {
   adv:  { n: '冒險家', row: 'front', atk: 'p', base: { hp: 120, pa: 14, ma: 10, pd: 8, md: 8, spd: 100, agi: 10, hit: 95 } },
@@ -3930,7 +3930,7 @@ function loop(now) {
   if (B && B.over) { setTimeout(() => battleEnd(), 900); return; }
   RAF = requestAnimationFrame(loop);
 }
-function battleEnd() {
+function battleEnd() { setTimeout(verBar, 3000);
   if (!B || B.ended) return; B.ended = 1;
   if (B.intro) { introEnd(); return; }
   if (B.trial) {
@@ -4092,7 +4092,7 @@ document.addEventListener('touchmove', e => {
 document.addEventListener('touchstart', e => { if (e.target.closest && e.target.closest('#bat .scene')) e.preventDefault(); }, { passive: false });
 document.addEventListener('contextmenu', e => { if (!e.target.closest || !e.target.closest('input,textarea,select')) e.preventDefault(); });
 // ---------- 自動檢查新版本（只在 GitHub 網頁版） ----------
-// 每次打開、或從背景切回來（至少隔 3 分鐘）就看一下 version.json；有新版就在上面顯示「點一下更新」，戰鬥中不打擾
+// 每次打開、或從背景切回來（至少隔 3 分鐘）就看一下 version.json；有新版就自動更新（戰鬥中等打完）
 // iPhone 鍵盤彈出時，從下面升上來的視窗要跟著往上移（不然會被鍵盤蓋住，看不到在打什麼）
 // 鍵盤高度：只有正在打字（輸入框有焦點）而且差距像鍵盤那麼大時才抬高視窗；
 // 不然 iPhone 捲動回彈時 visualViewport 會晃，視窗會跟著上下跳、露出後面的畫面
@@ -4111,8 +4111,11 @@ function verBar() {
   const el = $('#vnew'); if (!el) return;
   const busy = B && !B.over;
   if (!VNEW || busy) { el.classList.remove('on'); return; }
-  el.innerHTML = '✨ 有新版本了，點一下更新'; el.classList.add('on');
-  el.onclick = () => { if (S) save(); try { cloudPush(1); } catch (e) { } el.innerHTML = '更新中……'; setTimeout(() => location.replace(location.pathname + '?v=' + VNEW), 400); };
+  const go = () => { if (S) save(); try { cloudPush(1); } catch (e) { } el.innerHTML = '更新中……'; el.classList.add('on'); setTimeout(() => location.replace(location.pathname + '?v=' + VNEW), 400); };
+  // 自動更新：不在戰鬥中就直接更新；同一個版本只自動試一次（網站還沒同步完時不會一直重整），之後才顯示按鈕
+  let tried = ''; try { tried = sessionStorage.getItem('adv-vtry') || ''; } catch (e) { }
+  if (tried !== VNEW) { try { sessionStorage.setItem('adv-vtry', VNEW); } catch (e) { } go(); return; }
+  el.innerHTML = '✨ 有新版本了，點一下更新'; el.classList.add('on'); el.onclick = go;
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) verCheck(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && S) { save(); cloudPush(1); } });
