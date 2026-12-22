@@ -1227,7 +1227,7 @@ function mkUnit(side, id, pos) {
   let st, job, n, rar = 'R', trait = null, ult = null, beast = false, big = 0, elite = 0, line = '';
   if (side === 0) {
     st = charStats(id); job = jobOf(id); n = nameOf(id); rar = rarOf(id);
-    if (id !== 'hero') { const c = CMAP[id]; trait = c.trait; ult = c.ult || JOBULT[job]; line = c.line; } else ult = JOBULT[job];
+    if (id !== 'hero') { const c = CMAP[id]; ult = c.ult || JOBULT[job]; line = c.line; } else ult = JOBULT[job];   // 夥伴的特色、大招改由技能（skill.js）處理
   } else {
     const m = id; const r = monStats(m, m.big || 0); st = r.o; if (m.hpMul) st.hp = Math.round(st.hp * m.hpMul); if (m.atMul) st.at = Math.round(st.at * m.atMul); job = r.job; n = m.n; beast = isBeast(m.n); big = m.big || 0; elite = m.elite || 0;
     ult = big ? 'bossBlast' : JOBULT[job];
@@ -1239,8 +1239,8 @@ function mkUnit(side, id, pos) {
     rank: side === 0 ? RANKN[charOf(id).rank] : RANKN[clamp(Math.floor((st && id.lv - 1) / 5), 0, 20)],
   };
   if (side === 1) u.rank = RANKN[clamp(Math.floor((id.lv - 1) / 5), 0, 20)];
-  if (trait === 'startShield') u.shield = u.mhp * 0.2;
   if (st.fx && st.fx.shield) u.shield += u.mhp * 0.15 * st.fx.shield;
+  if (side === 0) skInit(u);
   return u;
 }
 const TICK = 0.05;   // 戰鬥固定每步 0.05 秒（手機卡頓也不會跳步，伺服器重播才會一樣）
@@ -1255,7 +1255,7 @@ function startBattle(r, s, seed, tr) {
   S.team.forEach((id, i) => { if (id) B.heroes.push(mkUnit(0, id, i)); });
   B.size = B.heroes.length; B.onlyR = teamIds().every(id => id === 'hero' || CMAP[id].r === 'R');
   B.jobs = new Set(teamIds().map(jobOf));
-  for (const u of B.heroes) if (u.trait === 'spdAura') B.heroes.forEach(x => x.buffs.push({ k: 'spd', v: 0.1, t: 9999, aura: 1 }));
+  for (const u of B.heroes) skRun(u, 'start');   // 開場被動
   spawnWave();
   return B;
 }
@@ -1317,11 +1317,12 @@ function bval(u, k) { let v = 0; for (const b of u.buffs) if (b.k === k) v += b.
 function eff(u, k) {
   let v = u.st[k];
   if (k === 'pa' || k === 'ma') v *= 1 + bval(u, 'atk') + Math.min(0.2, u.atkStack);
-  if (k === 'pd' || k === 'md') { v *= 1 + bval(u, 'def') - bval(u, 'defDown'); if (u.trait === 'lowHpDef') v *= 1 + 0.6 * (1 - u.hp / u.mhp); }
+  if (k === 'pd' || k === 'md') v *= 1 + bval(u, 'def') - bval(u, 'defDown');
   if (k === 'spd') { v *= 1 + bval(u, 'spd'); if (u.slow > 0) v *= 0.7; }
+  if (u.skh) v *= skMul(u, 'stat', k);
   return Math.max(1, v);
 }
-const interval = u => clamp(2.2 * 100 / eff(u, 'spd'), 0.45, 6) * (u.trait === 'heavyShot' ? 1.9 : 1);
+const interval = u => clamp(2.2 * 100 / eff(u, 'spd'), 0.45, 6);
 
 // ---------- 移動 ----------
 // 每個人只有三種狀態：走路、站定攻擊、排隊。
@@ -1342,7 +1343,7 @@ const reachOf = t => t.big ? 30 : 19;          // 近戰站在目標旁邊多遠
 const ringCap = t => t.big || bval(t, 'taunt') > 0 ? 4 : 2;   // 一隻目標最多幾個近戰圍（一般 2 個；頭目、主動嘲諷中 4 個），其他人去找別的敵人，不會全部擠在一起
 // 站位：都站在目標「靠我方的那一側」——正前、上斜、下斜（頭目多兩個外側）
 const RING = [[0, 0], [-3, -17], [-3, 17], [6, -30], [6, 30]];
-const passiveTaunter = x => x.trait === 'taunt' || (x.job === 'kni' && x.side === 0 && x.st.fx.jobfx.kni);
+const passiveTaunter = x => x.ptaunt || (x.job === 'kni' && x.side === 0 && x.st.fx.jobfx.kni);
 const myTeam = u => u.side === 0 ? B.heroes : B.foes, opTeam = u => u.side === 0 ? B.foes : B.heroes;
 const meleeOn = (t, except) => myTeam(except).filter(x => x !== except && x.alive && isMelee(x) && x.tgt === t);
 function freeSlot(u, t) { const used = new Set(meleeOn(t, u).map(x => x.slot)); for (let i = 0; i < ringCap(t); i++) if (!used.has(i)) return i; return -1; }
@@ -1359,8 +1360,8 @@ function chooseTarget(u) {
     const c = al.filter(open); const pool = c.length ? c : al;
     return pool.reduce((a, x) => x.hp < a.hp || (x.hp === a.hp && dist(u, x) < dist(u, a)) ? x : a, pool[0]);
   }
-  if (!melee) {                                                       // 遠程：只選走得到射程內的
-    const ok = al.filter(x => rangedReach(u, x)); const fr = frontOf(al).filter(x => ok.includes(x));
+  if (!melee) {                                                       // 遠程：只選走得到射程內的（有標記的優先）
+    const ok = al.filter(x => rangedReach(u, x)); const mk = ok.filter(x => bval(x, 'mark') > 0); if (mk.length) return pickNear(u, mk); const fr = frontOf(al).filter(x => ok.includes(x));
     return pickNear(u, fr.length ? fr : ok.length ? ok : frontOf(al));
   }
   // 近戰：最前面那一排、同一路、還有空位、人少的優先；前排都圍滿了就去打下一隻最近的
@@ -1506,6 +1507,7 @@ function step(dt) {
     u.dot = u.dot.filter(d => d.t > 0);
     if (u.regen && u.alive) { u.regen.t -= dt; heal(u, u.mhp * 0.01 * dt, null, 2); if (u.regen.t <= 0) u.regen = null; }
   }
+  for (const u of all) if (u.alive && u.ska && !B.over) skTick(u, dt);
   if (B.timeStop > 0) B.timeStop -= dt;
   for (const u of all) if (u.x == null) { const h = homeE(u); u.x = h.x; u.y = h.y; }
   for (const u of all) moveU(u, dt);
@@ -1545,32 +1547,18 @@ function pickTarget(u) {
 function act(u) {
   fx('atk', u);
   if (u.energy >= 100) { u.energy = 0; return ultimate(u); }
-  u.energy = Math.min(100, u.energy + (u.big ? 20 : 25));
+  u.energy = Math.min(100, u.energy + (u.big ? 20 : 25) * (u.skh ? skMul(u, 'energy') : 1));
   if (u.job === 'sag') {
     const al = alive(u.side === 0 ? B.heroes : B.foes).filter(x => x === u || u.big || dist(u, x) <= rangeOf(u) * 1.1); const low = al.reduce((a, x) => x.hp / x.mhp < a.hp / a.mhp ? x : a, al[0]);   // 只補得到射程內的隊友
     if (low && low.hp / low.mhp < 0.85) { fx('strike', u, low);
-      let k = 1.2; if (u.trait === 'randHeal') k *= brange(0.3, 1.8); if (u.trait === 'cleanseHeal') { k *= 0.6; cleanseU(low); }
-      heal(low, eff(u, 'ma') * k * (u.st.fx.jobfx.sag ? 1.15 : 1), u);
-      if (u.trait === 'regenAll') alive(u.side === 0 ? B.heroes : B.foes).forEach(x => x.regen = { t: 4 });
-      if (u.trait === 'randomBuff') randomBuff(u);
+      heal(low, eff(u, 'ma') * 1.2 * (u.st.fx.jobfx.sag ? 1.15 : 1), u);
+      skRun(u, 'healed', low);
       return;
     }
-    if (u.trait === 'regenAll') alive(u.side === 0 ? B.heroes : B.foes).forEach(x => x.regen = { t: 4 });
-    if (u.trait === 'randomBuff') randomBuff(u);
   }
   const t = pickTarget(u); if (!t) return;
-  if (u.trait === 'frontAoe') { const fr = frontOf(u.side === 0 ? B.foes : B.heroes); const ts = fr.length ? fr : [t]; ts.forEach(x => attack(u, x, 0.6)); countMulti(u, ts.length); return; }
-  if (u.trait === 'randomSpell') {
-    const r = brnd();
-    if (r < 0.33) { const ts = alive(u.side === 0 ? B.foes : B.heroes); ts.forEach(x => attack(u, x, 0.6)); countMulti(u, ts.length); logp(`${u.n}唸了一個咒語……竟然是群體法術！`); }
-    else if (r < 0.66) { attack(u, t, 1.7); }
-    else { attack(u, t, 0.9, { burn: 1 }); }
-    return;
-  }
-  if (u.trait === 'twin') { attack(u, t, 0.6); if (t.alive) attack(u, t, 0.6); return; }
-  attack(u, t, u.trait === 'heavyShot' ? 3 : 1);
-  if (u.trait === 'doubleHit' && brnd() < 0.25 && t.alive) attack(u, t, 1);
-  if (u.trait === 'selfAtkUp') u.atkStack += 0.02;
+  if (!skRun(u, 'normalAtk', t)) attack(u, t, 1);
+  skRun(u, 'normal', t);
 }
 function countMulti(u, n) { if (u.id === 'hero' && n >= 3) B.hero.multiHit++; }
 function attack(u, t, mul, o) {
@@ -1578,8 +1566,10 @@ function attack(u, t, mul, o) {
   if (!t || !t.alive) return 0;
   const magic = JOBS[u.job].atk === 'm';
   fx('strike', u, t);
-  const hitC = clamp(0.85 + (eff(u, 'hit') - eff(t, 'agi')) / 200, 0.3, 0.95);
-  if (!o.sure && brnd() > hitC) {
+  o.m = magic;
+  const hitC = clamp(0.85 + (eff(u, 'hit') - eff(t, 'agi')) / 200 - bval(t, 'dodge') - (t.skh ? skSum(t, 'dodge', u) : 0), 0.15, 0.95);
+  if (!o.sure && !(u.skh && skRun(u, 'sure', t)) && brnd() > hitC) {
+    if (u.skh) skRun(u, 'miss', t); if (t.skh) skRun(t, 'dodged', u);
     if (u.side === 0) S.st.misses++;
     if (brnd() < 0.25) logp(bpick([`${u.n}自信滿滿地一擊……打到了空氣。`, `${t.n}輕鬆閃過了${u.n}的攻擊。`, `${u.n}的攻擊落空了。`]));
     fx('miss', t); return 0;
@@ -1587,39 +1577,40 @@ function attack(u, t, mul, o) {
   const atk = eff(u, magic ? 'ma' : 'pa');
   let def = eff(t, magic ? 'md' : 'pd'); if (o.pierce) def *= 1 - o.pierce;
   let d = atk * atk / (atk + def) * mul * brange(0.92, 1.08);
-  if (u.trait === 'beastBonus' && t.beast) d *= 1.3;
-  if (u.trait === 'dotBonus' && t.dot.length) d *= 1.4;
-  if (u.trait === 'drunk') d *= 1;
+  if (u.skh) d *= skMul(u, 'out', t, o);
+  if (t.skh) d *= skMul(t, 'inc', u, o);
+  d *= 1 + bval(t, 'vuln') + (bval(t, 'mark') > 0 ? 0.1 : 0);
+  // 站位：前排受到傷害 -10%、後排造成傷害 +10%（頭目不算）
+  if (!u.big && colOf(u) === 2) d *= 1.1;
+  if (!t.big && colOf(t) === 0) d *= 0.9;
+  if (u._nextMul && !o.ex) { d *= u._nextMul; u._nextMul = 0; }
   // 戰士・狂怒：每損失 10% 血量，傷害 +4%（最多 +36%）
   if (u.side === 0 && u.job === 'war') d *= 1 + 0.04 * Math.min(9, Math.floor((1 - u.hp / u.mhp) * 10));
-  let critC = 0.05 + (u.job === 'arc' ? 0.1 : 0) + 0.15 * (u.st.fx.crit || 0) + (u.st.fx.jobfx.arc && u.job === 'arc' ? 0.1 : 0);
-  const crit = o.crit || brnd() < critC;
-  if (crit) { d *= 1.6; if (u.id === 'hero') { B.hero.crit++; S.st.crit++; } }
+  let critC = 0.05 + (u.job === 'arc' ? 0.1 : 0) + 0.15 * (u.st.fx.crit || 0) + (u.st.fx.jobfx.arc && u.job === 'arc' ? 0.1 : 0) + bval(u, 'crit') + (u.skh ? skSum(u, 'crit', t) : 0);
+  const crit = o.crit || (u._nextCrit && !o.ex) || brnd() < critC; if (u._nextCrit && !o.ex) u._nextCrit = 0;
+  if (crit) { d *= 1.6 + (u.skh ? skSum(u, 'critDmg') : 0); if (u.id === 'hero') { B.hero.crit++; S.st.crit++; } }
   const dealt = hurt(t, d, u);
   fx('hit', t, dealt, crit);
   tauntHit(u, t);
   if (u.st.fx.lifesteal) heal(u, dealt * 0.1 * u.st.fx.lifesteal, null, 2);
   // 戰士・吸血：回復造成傷害的 8%（大招 30%，職業裝備再 +5%）
   if (u.side === 0 && u.job === 'war' && u.alive) heal(u, dealt * ((o.ult ? 0.3 : 0.08) + (u.st.fx.jobfx.war ? 0.05 : 0)), null, 2);
+  if (u.skh && u.alive) skRun(u, 'hit', t, dealt, o, crit);
   if (t.alive) {
-    if (u.trait === 'poison' || o.poison) { addDot(t, atk * 0.15, 5, 'poison'); B.poisoned++; if (u.side === 0) reqEvent('poisoned', 1); }
-    if (u.trait === 'burn' || o.burn) addDot(t, atk * 0.2, 4, 'burn');
-    if (u.trait === 'stunChance' && brnd() < 0.12) { t.stun = 1; logp(`${t.n}被${u.n}打暈了！`); }
-    if (u.trait === 'slowChance' && brnd() < 0.25) t.slow = 3;
-    if (u.trait === 'confuse' && brnd() < 0.12) { t.confuse = 1; }
-    if (u.trait === 'dispel') t.buffs = t.buffs.filter(b => b.aura || b.k === 'defDown');
-    if (t.trait === 'stunOnHit' && brnd() < 0.15) { u.stun = 1; logp(`${t.n}：「要不要考慮一下保險？」${u.n}聽得發呆了。`); }
+    if (o.poison) stA(t, 'poison', 5, u);
+    if (o.burn) stA(t, 'burn', 4, u);
+    if (t.skh) skRun(t, 'hurt', u, dealt, o);
     if (t.st.fx.counter && brnd() < 0.2) attack(t, u, 0.6);
     if (!t.big) t.energy = Math.min(100, t.energy + 8);
   }
   return dealt;
 }
-function addDot(t, dps, dur, k) { if (t.trait === 'immuneDot') return; const ex = t.dot.find(d => d.k === k); if (ex) { ex.t = dur; ex.dps = Math.max(ex.dps, dps); } else t.dot.push({ k, dps, t: dur, acc: 0 }); }
+function addDot(t, dps, dur, k) { if (t.immDot) return; const ex = t.dot.find(d => d.k === k); if (ex) { ex.t = dur; ex.dps = Math.max(ex.dps, dps); } else t.dot.push({ k, dps, t: dur, acc: 0 }); }
 function hurt(t, d, src, isDot) {
   if (!t.alive) return 0;
   if (typeof gmFlag === 'function') { if (t.side === 0 && gmFlag('god')) return 0; if (t.side === 1 && src && src.side === 0 && gmFlag('ohk')) d = Math.max(d, t.hp + 1e6); }   // GM：無敵、一擊必殺
   if (t.side === 0 && B.invul > B.t) return 0;
-  if (t.side === 0) d *= 1 - bval(t, 'guard');
+  d *= 1 - Math.min(0.9, bval(t, 'guard'));
   // 不動要塞：替隊友承受
   if (t.side === 0 && !isDot) { const fort = B.heroes.find(x => x.alive && x !== t && bval(x, 'fortress') > 0); if (fort) { t = fort; d *= 0.5; } }
   d = Math.max(1, Math.round(d));
@@ -1631,12 +1622,15 @@ function hurt(t, d, src, isDot) {
   if (src && src.side === 0) src.dmgT = (src.dmgT || 0) + d;
   if (src && src.side === 0 && src.id === 'hero') B.hero.dealt += d;
   if (t.id === 'hero') B.hero.taken += d;
-  if (src && bval(t, 'reflect') > 0 && src.alive) { const rf = Math.round(d * 0.5); src.hp -= rf; if (src.hp <= 0) kill(src, t); }
+  if (t.hp <= 0 && bval(t, 'insure') > 0) t.hp = 1;   // 保險理賠：留 1 滴血
+  if (src && bval(t, 'reflect') > 0 && src.alive) { const rf = Math.round(d * Math.min(1, bval(t, 'reflect'))); src.hp -= rf; if (src.hp <= 0) kill(src, t); }
   if (t.hp <= 0) kill(t, src);
   return d;
 }
 function kill(t, src) {
   t.hp = 0; t.alive = false; t.charge = 0; t.dot = [];
+  if (src && src.skh && src.alive) skRun(src, 'kill', t);
+  for (const x of alive(t.side === 0 ? B.heroes : B.foes)) if (x.skh) skRun(x, 'allyDie', t);
   if (t.side === 0) { B.deaths++; if (t.id === 'hero') { B.heroDied = 1; logp(`${t.n}倒下了！守護技能的冷卻時間加倍！`, 1); } else logp(`${t.n}倒下了。`, 1); if (t.id === 'barton') S.st.bartonDown++; }
   else {
     B.kills++; if (t.beast) B.beasts++; if (t.elite) B.eliteKilled++;
@@ -1648,7 +1642,11 @@ function kill(t, src) {
   }
 }
 function heal(t, v, src, quiet) {
-  if (!t.alive) return 0; v = Math.round(v); const real = Math.min(v, t.mhp - t.hp); t.hp += real;
+  if (!t.alive) return 0;
+  if (src && src.skh && quiet !== 2) v *= skMul(src, 'healOut', t, quiet);
+  if (t.skh) v *= skMul(t, 'healIn');
+  v = Math.round(v); const real = Math.min(v, t.mhp - t.hp); t.hp += real;
+  if (src && src.skh && v > real && quiet !== 2) skRun(src, 'over', t, v - real);
   if (src && src.side === 0) src.healT = (src.healT || 0) + real;
   if (src && src.id === 'hero') B.hero.healed += real;
   if (quiet !== 2 && real > 0) fx('heal', t, real);
@@ -1663,6 +1661,7 @@ function bossBlast(u) {
 }
 function ultimate(u) {
   const my = u.side === 0 ? B.heroes : B.foes, op = u.side === 0 ? B.foes : B.heroes;
+  if (u.skU) { logp(`${u.n}施放了「${u.ultN}」！` + (u.line && brnd() < 0.6 ? ' ' + u.line : ''), 1); fx('ult', u); skUlt(u); return; }
   const name = ULTN[u.ult] || '大招';
   if (u.ult === 'bossBlast') { u.charge = 2.5; logp(`${u.n}正在蓄力……（快用閃光彈或無敵瞬間！）`, 1); return; }
   logp(`${u.n}施放了「${name}」！` + (u.line && brnd() < 0.6 ? ' ' + u.line : ''), 1); fx('ult', u);
@@ -1945,6 +1944,484 @@ function trialBuy(k) {
   const T = trialSt(), b = T.b[k] || 0; if (b >= TRIAL_BUY.length) return '今天已經買滿了';
   if (S.cur.gem < TRIAL_BUY[b]) return '寶石不足';
   S.cur.gem -= TRIAL_BUY[b]; T.b[k] = b + 1; return '';
+}
+// 冒險這件小事 — 角色技能
+// 每個角色 4 個技能：U 大招、其他三格是 A（冷卻好了自動放）或 P（被動）
+// v：每個數值一組陣列（大招 Lv1～3、其他 Lv1～2）；說明裡的 #0 #1… 換成數值
+// P 的 h 是「掛勾」：戰鬥引擎在對的時間點呼叫（見 battle.js 裡的 skMul / skSum / skRun）
+const SKU = (n, d, v, f) => ({ k: 'U', n, d, v, f });
+const SKA = (n, cd, d, v, f, self) => ({ k: 'A', n, cd, d, v, f, self: !!self });
+const SKP = (n, d, v, h) => ({ k: 'P', n, d, v, h });
+
+// ---------- 小工具 ----------
+const skE = u => alive(opTeam(u)), skAl = u => alive(myTeam(u));
+const skFront = u => { const f = frontOf(opTeam(u)); return f.length ? f : skE(u); };
+const skBack = u => { const b = backOf(opTeam(u)); return b.length ? b : skE(u); };
+const skNear = (u, t, r) => t ? nearMates(opTeam(u), t, r) : [];
+const lowR = l => l.length ? l.reduce((a, x) => x.hp / x.mhp < a.hp / a.mhp ? x : a, l[0]) : null;
+const lowHp = l => l.length ? l.reduce((a, x) => x.hp < a.hp ? x : a, l[0]) : null;
+const highHp = l => l.length ? l.reduce((a, x) => x.hp > a.hp ? x : a, l[0]) : null;
+const uh = (u, t, m, o) => t && t.alive ? attack(u, t, m, Object.assign({ sk: 1, u: 1, ult: 1 }, o)) : 0;   // 大招的一擊
+const ah = (u, t, m, o) => t && t.alive ? attack(u, t, m, Object.assign({ sk: 1 }, o)) : 0;                // 小技能的一擊
+const bf = (t, k, v, dur, aura) => { if (t && t.alive) t.buffs.push({ k, v, t: dur, aura: aura ? 1 : 0 }); };
+const NEGB = { defDown: 1, vuln: 1, mark: 1 };
+const posBuffs = t => t.buffs.filter(b => !b.aura && !NEGB[b.k]);
+const dispelU = t => { t.buffs = t.buffs.filter(b => b.aura || NEGB[b.k]); };
+const atkOf = u => eff(u, JOBS[u.job].atk === 'm' ? 'ma' : 'pa');
+const pct = v => v / 100;
+// 狀態：燃燒 burn、中毒 poison、冰凍 freeze、暈眩 stun、減速 slow、破甲 brk、易傷 vuln、標記 mark（另外還有混亂 confuse）
+function stA(t, k, dur, src, v) {
+  if (!t || !t.alive) return false;
+  const cc = k === 'stun' || k === 'freeze' || k === 'confuse';
+  if (cc && t.immCC) return false;
+  if (k === 'slow' && t.immSlow) return false;
+  const d = t.big && (k === 'stun' || k === 'freeze') ? dur * 0.4 : dur;   // 頭目只吃 40% 時間
+  switch (k) {
+    case 'burn': addDot(t, atkOf(src) * 0.2 * (v || 1), dur, 'burn'); break;
+    case 'poison': addDot(t, atkOf(src) * 0.15 * (v || 1), dur, 'poison'); B.poisoned++; if (src && src.side === 0) reqEvent('poisoned', 1); break;
+    case 'stun': t.stun = Math.max(t.stun, d); break;
+    case 'freeze': t.freeze = Math.max(t.freeze, d); break;
+    case 'slow': t.slow = Math.max(t.slow, dur); break;
+    case 'confuse': t.confuse = 1; break;
+    case 'brk': bf(t, 'defDown', v || 0.25, dur); break;
+    case 'vuln': bf(t, 'vuln', v || 0.2, dur); break;
+    case 'mark': if (bval(t, 'mark') > 0) { const b = t.buffs.find(x => x.k === 'mark'); b.t = Math.max(b.t, dur); } else bf(t, 'mark', 1, dur); break;
+  }
+  if (src && (k === 'stun' || k === 'confuse')) skRun(src, 'daze', t);
+  return true;
+}
+function stHas(t, k) {
+  switch (k) {
+    case 'burn': case 'poison': return t.dot.some(d => d.k === k);
+    case 'dot': return t.dot.length > 0;
+    case 'stun': return t.stun > 0;
+    case 'freeze': return t.freeze > 0;
+    case 'slow': return t.slow > 0;
+    case 'brk': return bval(t, 'defDown') > 0;
+    case 'vuln': return bval(t, 'vuln') > 0;
+    case 'mark': return bval(t, 'mark') > 0;
+    case 'any': return t.dot.length > 0 || t.stun > 0 || t.freeze > 0 || t.slow > 0 || t.confuse > 0 || bval(t, 'defDown') > 0 || bval(t, 'vuln') > 0 || bval(t, 'mark') > 0;
+  }
+  return false;
+}
+const healPct = (src, t, p) => heal(t, t.mhp * p, src, 1);
+const every = (u, key, dt, sec) => { u[key] = (u[key] || 0) + dt; if (u[key] >= sec) { u[key] -= sec; return true; } return false; };
+
+const SK = {};
+// ================= 主角 =================
+SK.h_adv = [
+  SKU('冒險家之劍', '打目標 #0 倍，自己回 10% 血', [[1.8, 2.1, 2.4]], (u, V, t) => { uh(u, t, V[0]); healPct(u, u, 0.1); }),
+  SKP('初心', '全隊攻擊 +#0%', [[5, 8]], { start: (u, V) => skAl(u).forEach(x => bf(x, 'atk', pct(V[0]), 9999, 1)) }),
+];
+SK.h_kni = [
+  SKU('聖盾壁壘', '全隊護盾（主角血量 #0%），自己嘲諷 4 秒', [[20, 25, 30]], (u, V) => { skAl(u).forEach(x => x.shield += u.mhp * pct(V[0])); bf(u, 'taunt', 1, 4); }),
+  SKA('盾擊', 8, '#0 倍並暈 1 秒', [[1.3, 1.6]], (u, V, t) => { ah(u, t, V[0]); stA(t, 'stun', 1, u); }),
+  SKP('守護意志', '物防、魔防 +#0%', [[15, 25]], { stat: (u, V, k) => k === 'pd' || k === 'md' ? 1 + pct(V[0]) : 1 }),
+  SKA('挑釁', 14, '嘲諷 3 秒，期間受傷 -#0%', [[30, 40]], (u, V) => { bf(u, 'taunt', 1, 3); bf(u, 'guard', pct(V[0]), 3); }, 1),
+];
+SK.h_war = [
+  SKU('旋風斬', '目標和周圍敵人 #0 倍', [[1.6, 1.9, 2.2]], (u, V, t) => { const ts = skNear(u, t, 30); fx('col', u, ts); ts.forEach(x => uh(u, x, V[0])); countMulti(u, ts.length); }),
+  SKA('破甲斬', 7, '#0 倍並破甲 5 秒', [[1.3, 1.6]], (u, V, t) => { ah(u, t, V[0]); stA(t, 'brk', 5, u); }),
+  SKP('戰意', '每擊殺一個敵人攻擊 +#0%，最多 5 層', [[6, 10]], { kill: u => { u._ws = Math.min(5, (u._ws || 0) + 1); }, stat: (u, V, k) => k === 'pa' ? 1 + (u._ws || 0) * pct(V[0]) : 1 }),
+  SKA('衝鋒', 12, '衝向後排血最少的敵人 #0 倍並暈 0.8 秒', [[1.5, 1.8]], (u, V) => { const x = lowHp(skBack(u)); ah(u, x, V[0]); stA(x, 'stun', 0.8, u); }),
+];
+SK.h_rog = [
+  SKU('影襲', '血量最低的 3 個敵人各 #0 倍', [[1.5, 1.8, 2.1]], (u, V) => { const ts = skE(u).sort((a, b) => a.hp - b.hp).slice(0, 3); ts.forEach(x => uh(u, x, V[0])); countMulti(u, ts.length); }),
+  SKA('毒刃', 6, '#0 倍並中毒', [[1.1, 1.4]], (u, V, t) => { ah(u, t, V[0]); stA(t, 'poison', 5, u); }),
+  SKP('趁虛而入', '對有負面狀態的敵人 +#0%', [[20, 30]], { out: (u, V, t) => stHas(t, 'any') ? 1 + pct(V[0]) : 1 }),
+  SKA('煙霧彈', 15, '閃避 +#0% 4 秒，並標記目標', [[40, 50]], (u, V, t) => { bf(u, 'dodge', pct(V[0]), 4); stA(t, 'mark', 6, u); }),
+];
+SK.h_arc = [
+  SKU('穿透箭', '一直線上的敵人 #0 倍，無視一半防禦', [[1.7, 2.0, 2.3]], (u, V, t) => { if (!t) return; const ts = lineMates(opTeam(u), t, u); fx('lane', u, t); ts.forEach(x => uh(u, x, V[0], { pierce: 0.5 })); countMulti(u, ts.length); }),
+  SKA('標記射擊', 8, '#0 倍並標記 6 秒', [[1.2, 1.5]], (u, V, t) => { ah(u, t, V[0]); stA(t, 'mark', 6, u); }),
+  SKP('鷹眼', '爆擊率 +#0%', [[10, 15]], { crit: (u, V) => pct(V[0]) }),
+  SKA('連射', 10, '連射 3 箭，各 #0 倍', [[0.6, 0.75]], (u, V, t) => { for (let i = 0; i < 3; i++) { const x = t && t.alive ? t : chooseTarget(u); ah(u, x, V[0]); } }),
+];
+SK.h_mag = [
+  SKU('元素爆發', '目標附近 #0 倍並燃燒', [[1.5, 1.8, 2.1]], (u, V, t) => { const ts = skNear(u, t, 28); fx('col', u, ts); ts.forEach(x => { uh(u, x, V[0]); stA(x, 'burn', 4, u); }); countMulti(u, ts.length); }),
+  SKA('火球', 7, '#0 倍並燃燒', [[1.4, 1.7]], (u, V, t) => { ah(u, t, V[0]); stA(t, 'burn', 4, u); }),
+  SKP('元素共鳴', '對燃燒或冰凍的敵人 +#0%', [[20, 30]], { out: (u, V, t) => stHas(t, 'burn') || stHas(t, 'freeze') ? 1 + pct(V[0]) : 1 }),
+  SKA('寒冰箭', 11, '#0 倍並減速 3 秒', [[1.2, 1.5]], (u, V, t) => { ah(u, t, V[0]); stA(t, 'slow', 3, u); }),
+];
+SK.h_sag = [
+  SKU('治癒之光', '全體回 #0% 血', [[25, 32, 40]], (u, V) => skAl(u).forEach(x => healPct(u, x, pct(V[0])))),
+  SKA('祝福', 10, '血量最低的隊友護盾 #0%', [[15, 22]], (u, V) => { const x = lowR(skAl(u)); if (x) x.shield += x.mhp * pct(V[0]); }, 1),
+  SKP('慈悲', '治療量 +#0%', [[15, 25]], { healOut: (u, V) => 1 + pct(V[0]) }),
+  SKA('淨化', 14, '解除全體負面狀態並回 #0% 血', [[8, 12]], (u, V) => skAl(u).forEach(x => { cleanseU(x); healPct(u, x, pct(V[0])); }), 1),
+];
+
+// ================= 騎士 =================
+SK.leo = [
+  SKU('不動要塞', '替全隊承受傷害（只吃一半）#0 秒', [[4, 5, 6]], (u, V) => { bf(u, 'fortress', 1, V[0]); bf(u, 'def', 0.3, V[0]); }),
+  SKP('團長', '開場全隊防禦 +#0%', [[10, 15]], { start: (u, V) => skAl(u).forEach(x => bf(x, 'def', pct(V[0]), 9999, 1)) }),
+  SKA('迷路衝鋒', 12, '衝向隨機一個敵人 1.5 倍並暈 #0 秒', [[1, 1.5]], (u, V) => { const x = bpick(skE(u)); ah(u, x, 1.5); stA(x, 'stun', V[0], u); }),
+  SKP('堅守陣線', '站前排時受傷再 -#0%', [[10, 15]], { inc: (u, V) => colOf(u) === 0 ? 1 - pct(V[0]) : 1 }),
+];
+SK.bryn = [
+  SKU('聖盾審判', '嘲諷 5 秒，反彈受到傷害的 #0%', [[40, 50, 60]], (u, V) => { bf(u, 'reflect', pct(V[0]), 5); bf(u, 'taunt', 1, 5); }),
+  SKA('講道理', 12, '目標聽到想睡：減速 4 秒、能量 -#0', [[30, 45]], (u, V, t) => { if (!t) return; stA(t, 'slow', 4, u); if (!t.big) t.energy = Math.max(0, t.energy - V[0]); }),
+  SKP('聖盾', '被打時 #0% 機率擋下一半傷害', [[15, 25]], { inc: (u, V) => brnd() < pct(V[0]) ? 0.5 : 1 }),
+  SKA('審判之錘', 14, '#0 倍，目標減速中就再暈 1 秒', [[2, 2.4]], (u, V, t) => { const s = t && stHas(t, 'slow'); ah(u, t, V[0]); if (s) stA(t, 'stun', 1, u); }),
+];
+SK.grey = [
+  SKU('老骨頭', '自己回 #0% 血，防禦 +40% 5 秒', [[30, 40, 50]], (u, V) => { healPct(u, u, pct(V[0])); bf(u, 'def', 0.4, 5); }),
+  SKP('腰痛', '血越低防禦越高，最多 +#0%', [[60, 90]], { stat: (u, V, k) => k === 'pd' || k === 'md' ? 1 + pct(V[0]) * (1 - u.hp / u.mhp) : 1 }),
+  SKP('老兵經驗', '血量低於 50% 時攻擊 +#0%', [[20, 30]], { stat: (u, V, k) => k === 'pa' && u.hp < u.mhp * 0.5 ? 1 + pct(V[0]) : 1 }),
+  SKA('拐杖敲', 9, '#0 倍，目標減速中改成暈 1 秒', [[1.2, 1.5]], (u, V, t) => { const s = t && stHas(t, 'slow'); ah(u, t, V[0]); stA(t, s ? 'stun' : 'slow', s ? 1 : 3, u); }),
+];
+SK.sophia = [
+  SKU('閃亮鎧甲', '自己護盾 #0%，前排敵人被反光減速 4 秒', [[40, 50, 60]], (u, V) => { u.shield += u.mhp * pct(V[0]); skFront(u).forEach(x => stA(x, 'slow', 4, u)); }),
+  SKP('開場護盾', '開場護盾 #0% 血量', [[20, 30]], { start: (u, V) => { u.shield += u.mhp * pct(V[0]); } }),
+  SKP('鎧甲很貴', '有護盾時受傷 -#0%', [[15, 25]], { inc: (u, V) => u.shield > 0 ? 1 - pct(V[0]) : 1 }),
+  SKA('修補鎧甲', 12, '自己護盾 #0%', [[15, 20]], (u, V) => { u.shield += u.mhp * pct(V[0]); }, 1),
+];
+SK.can = [
+  SKU('空殼衝撞', '衝進敵陣，周圍 #0 倍並破甲', [[1.5, 1.8, 2.1]], (u, V, t) => { const ts = skNear(u, t, 30); ts.forEach(x => { uh(u, x, V[0]); stA(x, 'brk', 5, u); }); countMulti(u, ts.length); }),
+  SKP('沒有身體', '免疫中毒和燃燒', [], { start: u => { u.immDot = 1; } }),
+  SKP('吸收', '場上每有一個中毒或燃燒的敵人，物防 +#0%', [[5, 8]], { stat: (u, V, k) => k === 'pd' ? 1 + pct(V[0]) * skE(u).filter(x => x.dot.length).length : 1 }),
+  SKA('鐵罐反彈', 10, '#0 倍並破甲 5 秒', [[1, 1.3]], (u, V, t) => { ah(u, t, V[0]); stA(t, 'brk', 5, u); }),
+];
+SK.barton = [
+  SKU('守門', '嘲諷 5 秒，防禦 +#0%', [[50, 65, 80]], (u, V) => { bf(u, 'taunt', 1, 5); bf(u, 'def', pct(V[0]), 5); }),
+  SKP('吸引攻擊', '敵人常常改打他', [], { start: u => { u.ptaunt = 1; } }),
+  SKA('盾推', 10, '#0 倍並減速 3 秒', [[1.1, 1.4]], (u, V, t) => { ah(u, t, V[0]); stA(t, 'slow', 3, u); }),
+  SKP('憨厚', '受傷 -#0%', [[8, 12]], { inc: (u, V) => 1 - pct(V[0]) }),
+];
+SK.david = [
+  SKU('保險理賠', '#0 秒內隊友受到致命傷會留 1 滴血', [[4, 5, 6]], (u, V) => skAl(u).forEach(x => bf(x, 'insure', 1, V[0]))),
+  SKP('推銷', '被打時 #0% 機率讓攻擊者發呆 1 秒', [[15, 20]], { hurt: (u, V, src) => { if (src && src.alive && src.side !== u.side && brnd() < pct(V[0])) { stA(src, 'stun', 1, u); if (brnd() < 0.3) logp(`${u.n}：「要不要考慮一下保險？」${src.n}聽得發呆了。`); } } }),
+  SKA('強迫推銷', 12, '目標混亂（下一次行動跳過），能量 -#0', [[20, 35]], (u, V, t) => { if (!t) return; stA(t, 'confuse', 1, u); if (!t.big) t.energy = Math.max(0, t.energy - V[0]); }),
+  SKP('業務本色', '每讓一個敵人發呆，自己回 #0% 血', [[3, 5]], { daze: (u, V) => { healPct(u, u, pct(V[0])); } }),
+];
+SK.dull = [
+  SKU('大盾壓頂', '前排敵人 #0 倍並暈 1 秒', [[1.4, 1.7, 2.0]], (u, V) => { const ts = skFront(u); ts.forEach(x => { uh(u, x, V[0]); stA(x, 'stun', 1, u); }); countMulti(u, ts.length); }),
+  SKP('盾很重', '受到物理傷害 -#0%', [[10, 15]], { inc: (u, V, src, o) => o && !o.m ? 1 - pct(V[0]) : 1 }),
+  SKA('被盾壓住', 14, '自己倒地 2 秒不能動，但受傷 -#0%', [[60, 70]], (u, V) => { u.stun = Math.max(u.stun, 2); bf(u, 'guard', pct(V[0]), 2); }, 1),
+  SKP('穩如山', '不會被暈、冰凍；Lv2 也不會被減速', [[1, 2]], { start: (u, V) => { u.immCC = 1; if (V[0] >= 2) u.immSlow = 1; } }),
+];
+
+// ================= 戰士 =================
+SK.redmane = [
+  SKU('怒吼戰斧', '前排敵人 #0 倍並破甲 6 秒', [[1.8, 2.1, 2.4]], (u, V) => { const ts = skFront(u); ts.forEach(x => { uh(u, x, V[0]); stA(x, 'brk', 6, u, 0.3); }); countMulti(u, ts.length); }),
+  SKP('族長戰吼', '每次放完大招，全隊攻擊 +#0% 6 秒', [[10, 15]], { ultDone: (u, V) => skAl(u).forEach(x => bf(x, 'atk', pct(V[0]), 6)) }),
+  SKA('獸人跳斬', 10, '目標 #0 倍，周圍敵人 0.8 倍', [[1.5, 1.8]], (u, V, t) => { if (!t) return; const ts = skNear(u, t, 26); ah(u, t, V[0]); ts.forEach(x => { if (x !== t) ah(u, x, 0.8); }); }),
+  SKP('不倒', '血量低於 30% 時吸血 +#0%', [[15, 25]], { hit: (u, V, t, d) => { if (u.hp < u.mhp * 0.3) heal(u, d * pct(V[0]), null, 2); } }),
+];
+SK.elena = [
+  SKU('千刃斬', '對單一敵人連砍 6 次，每次 #0 倍', [[0.6, 0.7, 0.8]], (u, V, t) => { for (let i = 0; i < 6; i++) { const x = t && t.alive ? t : chooseTarget(u); uh(u, x, V[0]); } }),
+  SKP('砍錯人', '普攻 #0% 機率順手砍到旁邊另一個敵人 0.8 倍', [[20, 30]], { normal: (u, V, t) => { if (brnd() < pct(V[0])) { const o = skNear(u, t, 30).filter(x => x !== t); if (o.length) attack(u, bpick(o), 0.8, { ex: 1 }); } } }),
+  SKA('雙劍交錯', 8, '砍 2 下各 #0 倍，第二下必爆擊', [[0.8, 1.0]], (u, V, t) => { ah(u, t, V[0]); ah(u, t, V[0], { crit: 1 }); }),
+  SKP('劍舞', '每次爆擊速度 +#0%，最多 5 層', [[5, 8]], { hit: (u, V, t, d, o, c) => { if (c) u._dance = Math.min(5, (u._dance || 0) + 1); }, stat: (u, V, k) => k === 'spd' ? 1 + (u._dance || 0) * pct(V[0]) : 1 }),
+];
+SK.bobo = [
+  SKU('連環拳', '連打 8 下，每下 #0 倍', [[0.35, 0.42, 0.5]], (u, V, t) => { for (let i = 0; i < 8; i++) { const x = t && t.alive ? t : chooseTarget(u); uh(u, x, V[0]); } }),
+  SKP('連打', '攻擊 #0% 機率多打一次', [[25, 35]], { normal: (u, V, t) => { if (t && t.alive && brnd() < pct(V[0])) attack(u, t, 1, { ex: 1 }); } }),
+  SKP('越打越熱', '連續打同一個目標，每次 +#0%，最多 5 層', [[5, 8]], { out: (u, V, t) => { if (u._lt !== t) { u._lt = t; u._heat = 0; } return 1 + (u._heat || 0) * pct(V[0]); }, hit: u => { u._heat = Math.min(5, (u._heat || 0) + 1); } }),
+  SKA('上勾拳', 11, '#0 倍，目標暈眩或冰凍中傷害加倍', [[1.3, 1.6]], (u, V, t) => { if (!t) return; ah(u, t, V[0] * (t.stun > 0 || t.freeze > 0 ? 2 : 1)); }),
+];
+SK.baker = [
+  SKU('酒瓶亂砸', '隨機砸 5 次，每次 #0 倍', [[0.7, 0.85, 1.0]], (u, V) => { for (let i = 0; i < 5; i++) { const l = skE(u); if (!l.length) break; uh(u, bpick(l), V[0]); } }),
+  SKP('醉步', '被攻擊時 #0% 機率搖搖晃晃閃開', [[15, 25]], { dodge: (u, V) => pct(V[0]) }),
+  SKP('越醉越強', '攻擊落空後，下一擊 +#0%', [[40, 60]], { miss: (u, V) => { u._nextMul = 1 + pct(V[0]); } }),
+  SKA('噴酒', 12, '目標附近 #0 倍，燃燒中的敵人傷害加倍', [[0.8, 1.0]], (u, V, t) => skNear(u, t, 24).forEach(x => ah(u, x, V[0] * (stHas(x, 'burn') ? 2 : 1)))),
+];
+SK.mord = [
+  SKU('決鬥', '挑血量最高的敵人 #0 倍', [[2.5, 3.0, 3.5]], (u, V) => { uh(u, highHp(skE(u)), V[0]); }),
+  SKP('先手', '開場第一擊必爆擊；Lv2 再 +#0%', [[0, 50]], { start: (u, V) => { u._nextCrit = 1; if (V[0]) u._nextMul = 1 + pct(V[0]); } }),
+  SKP('禮儀', '攻擊滿血敵人 +#0%', [[30, 45]], { out: (u, V, t) => t.hp >= t.mhp ? 1 + pct(V[0]) : 1 }),
+  SKA('鞠躬', 12, '閃避 +30% 3 秒，下一擊 #0 倍', [[2, 2.4]], (u, V) => { bf(u, 'dodge', 0.3, 3); u._nextMul = V[0]; }, 1),
+];
+SK.strong = [
+  SKU('熱鐵錘', '#0 倍，燃燒＋破甲', [[1.6, 1.9, 2.2]], (u, V, t) => { uh(u, t, V[0]); stA(t, 'burn', 4, u); stA(t, 'brk', 5, u); }),
+  SKP('打鐵趁熱', '普攻 #0% 機率燃燒', [[15, 25]], { normal: (u, V, t) => { if (brnd() < pct(V[0])) stA(t, 'burn', 4, u); } }),
+  SKA('鍛打', 9, '#0 倍並破甲 4 秒', [[1.2, 1.5]], (u, V, t) => { ah(u, t, V[0]); stA(t, 'brk', 4, u); }),
+  SKP('熱血', '隊友倒下時攻擊 +#0%', [[20, 30]], { allyDie: (u, V) => bf(u, 'atk', pct(V[0]), 60) }),
+];
+SK.mike = [
+  SKU('伏地挺身', '全隊攻擊 +#0% 6 秒', [[15, 20, 25]], (u, V) => skAl(u).forEach(x => bf(x, 'atk', pct(V[0]), 6))),
+  SKP('再一下', '每次攻擊物攻 +#0%，最多 +20%', [[2, 3]], { normal: (u, V) => { u.atkStack += pct(V[0]); } }),
+  SKA('深蹲', 10, '自己護盾 #0%', [[12, 18]], (u, V) => { u.shield += u.mhp * pct(V[0]); }, 1),
+  SKP('教練', '前排隊友攻擊 +#0%', [[5, 8]], { start: (u, V) => skAl(u).filter(x => colOf(x) === 0).forEach(x => bf(x, 'atk', pct(V[0]), 9999, 1)) }),
+];
+SK.wang = [
+  SKU('鋤頭橫掃', '前排敵人 #0 倍並減速', [[1.5, 1.8, 2.1]], (u, V) => { const ts = skFront(u); ts.forEach(x => { uh(u, x, V[0]); stA(x, 'slow', 3, u); }); countMulti(u, ts.length); }),
+  SKP('顧菜園', '打野獸 +#0%', [[30, 45]], { out: (u, V, t) => t.beast ? 1 + pct(V[0]) : 1 }),
+  SKA('撒肥料', 12, '目標中毒（#0 倍強度）＋減速', [[1, 1.4]], (u, V, t) => { stA(t, 'poison', 5, u, V[0]); stA(t, 'slow', 3, u); }),
+  SKP('農夫體力', '每 5 秒回 #0% 血', [[2, 3]], { tick: (u, V, dt) => { if (every(u, '_tw', dt, 5)) heal(u, u.mhp * pct(V[0]), u, 2); } }),
+];
+SK.no2 = [
+  SKU('傭兵突擊', '單體 #0 倍並中毒', [[2.2, 2.6, 3.0]], (u, V, t) => { uh(u, t, V[0]); stA(t, 'poison', 5, u); }),
+  SKP('拿錢辦事', '戰鬥後金幣 +15%', [], {}),
+  SKA('刺擊', 8, '#0 倍並中毒', [[1.3, 1.6]], (u, V, t) => { ah(u, t, V[0]); stA(t, 'poison', 5, u); }),
+  SKP('沒存在感', '閃避 +#0%', [[10, 15]], { dodge: (u, V) => pct(V[0]) }),
+];
+
+// ================= 盜賊 =================
+SK.night = [
+  SKU('影縫', '敵方後排全體 #0 倍', [[1.6, 1.9, 2.2]], (u, V) => { const ts = skBack(u); ts.forEach(x => uh(u, x, V[0])); countMulti(u, ts.length); }),
+  SKP('名片', '每次攻擊留下名片（標記）；大招打有名片的敵人 +#0%', [[40, 60]], { hit: (u, V, t, d, o) => { if (!o.u) stA(t, 'mark', 6, u); }, out: (u, V, t, o) => o.u && stHas(t, 'mark') ? 1 + pct(V[0]) : 1 }),
+  SKA('影步', 9, '閃到後排血最少的敵人旁 #0 倍並標記', [[1.5, 1.8]], (u, V) => { const x = lowHp(skBack(u)); ah(u, x, V[0]); stA(x, 'mark', 6, u); }),
+  SKP('怪盜', '擊殺時能量 +#0', [[30, 50]], { kill: (u, V) => { u.energy = Math.min(100, u.energy + V[0]); } }),
+];
+SK.lilith = [
+  SKU('斷罪', '血量比例最低的敵人 #0 倍', [[4, 4.8, 5.6]], (u, V) => { const x = lowR(skE(u)); uh(u, x, V[0]); if (x && !x.alive) skRun(u, 'exec'); }),
+  SKP('不准叫小妹妹', '斷罪殺死目標時，返還 #0 能量', [[50, 80]], { exec: (u, V) => { u.energy = Math.min(100, u.energy + V[0]); } }),
+  SKA('暗刃', 7, '#0 倍並中毒', [[1.3, 1.6]], (u, V, t) => { ah(u, t, V[0]); stA(t, 'poison', 5, u); }),
+  SKP('處決者', '對血量低於 30% 的敵人 +#0%', [[25, 40]], { out: (u, V, t) => t.hp < t.mhp * 0.3 ? 1 + pct(V[0]) : 1 }),
+];
+SK.fox = [
+  SKU('情報網', '全部敵人標記＋破甲 #0 秒', [[5, 6, 7]], (u, V) => skE(u).forEach(x => { stA(x, 'mark', V[0], u); stA(x, 'brk', V[0], u); })),
+  SKP('拆台', '攻擊會消除敵人的增益', [], { hit: (u, V, t) => dispelU(t) }),
+  SKP('買賣情報', '打標記的敵人爆擊率 +#0%', [[20, 30]], { crit: (u, V, t) => stHas(t, 'mark') ? pct(V[0]) : 0 }),
+  SKA('偷襲', 10, '#0 倍，目標沒有增益時再 +50%', [[1.4, 1.7]], (u, V, t) => { if (!t) return; ah(u, t, V[0] * (posBuffs(t).length ? 1 : 1.5)); }),
+];
+SK.mouth = [
+  SKU('劇毒配方', '全體敵人強力中毒（#0 倍強度）', [[1.5, 1.8, 2.1]], (u, V) => skE(u).forEach(x => stA(x, 'poison', 6, u, V[0]))),
+  SKP('下毒', '攻擊附帶中毒（#0 倍強度）', [[1, 1.3]], { hit: (u, V, t, d, o) => { if (!o.ex && !o.u) stA(t, 'poison', 5, u, V[0]); } }),
+  SKP('配方研究', '對中毒的敵人 +#0%', [[20, 30]], { out: (u, V, t) => stHas(t, 'poison') ? 1 + pct(V[0]) : 1 }),
+  SKA('毒霧', 12, '目標附近中毒（#0 倍強度）＋減速', [[1, 1.3]], (u, V, t) => skNear(u, t, 26).forEach(x => { stA(x, 'poison', 5, u, V[0]); stA(x, 'slow', 3, u); })),
+];
+SK.twins = [
+  SKU('雙人合擊', '兩人各挑一個敵人連砍 3 下，每下 #0 倍', [[0.55, 0.65, 0.75]], (u, V, t) => { const o = skE(u).filter(x => x !== t); const t2 = o.length ? pickNear(u, o) : t; for (const x of [t, t2]) for (let i = 0; i < 3; i++) uh(u, x, V[0], { second: i > 0 }); }),
+  SKP('雙胞胎', '每次攻擊打兩下，各 #0 倍', [[0.6, 0.7]], { normalAtk: (u, V, t) => { attack(u, t, V[0]); if (t.alive) attack(u, t, V[0], { second: 1 }); return true; } }),
+  SKP('搶功勞', '同一個目標被打第二下時 +#0%', [[15, 25]], { out: (u, V, t, o) => o.second ? 1 + pct(V[0]) : 1 }),
+  SKA('分頭行動', 12, '前排、後排各一個敵人 #0 倍', [[1, 1.3]], (u, V) => { ah(u, bpick(skFront(u)), V[0]); ah(u, bpick(skBack(u)), V[0]); }),
+];
+SK.rat = [
+  SKU('順手牽羊', '#0 倍，偷走增益、能量 -30', [[1.8, 2.1, 2.4]], (u, V, t) => { if (!t) return; uh(u, t, V[0]); dispelU(t); if (!t.big) t.energy = Math.max(0, t.energy - 30); }),
+  SKP('亮亮的', '戰鬥後掉寶 +25%', [], {}),
+  SKA('咬', 8, '#0 倍並中毒', [[1.1, 1.4]], (u, V, t) => { ah(u, t, V[0]); stA(t, 'poison', 5, u); }),
+  SKP('識貨', '打精英怪 +#0%', [[15, 25]], { out: (u, V, t) => t.elite ? 1 + pct(V[0]) : 1 }),
+];
+SK.afei = [
+  SKU('空中迴旋', '前排敵人 #0 倍，自己閃避 +50% 3 秒', [[1.4, 1.7, 2.0]], (u, V) => { const ts = skFront(u); ts.forEach(x => uh(u, x, V[0])); countMulti(u, ts.length); bf(u, 'dodge', 0.5, 3); }),
+  SKP('不想爬高', '閃避 +#0%', [[10, 15]], { dodge: (u, V) => pct(V[0]) }),
+  SKA('飛刀', 9, '#0 倍並減速', [[1.1, 1.4]], (u, V, t) => { ah(u, t, V[0]); stA(t, 'slow', 3, u); }),
+  SKP('落地翻滾', '閃避成功後，下一擊 +#0%', [[40, 60]], { dodged: (u, V) => { u._nextMul = 1 + pct(V[0]); } }),
+];
+SK.knife = [
+  SKU('主廚特餐', '#0 倍，中毒＋燃燒', [[1.5, 1.8, 2.1]], (u, V, t) => { uh(u, t, V[0]); stA(t, 'poison', 5, u); stA(t, 'burn', 4, u); }),
+  SKP('下刀', '對中毒或燃燒的敵人 +#0%', [[40, 55]], { out: (u, V, t) => t.dot.length ? 1 + pct(V[0]) : 1 }),
+  SKA('切絲', 8, '#0 倍並中毒', [[1, 1.3]], (u, V, t) => { ah(u, t, V[0]); stA(t, 'poison', 5, u); }),
+  SKP('刀工', '爆擊率 +#0%', [[8, 12]], { crit: (u, V) => pct(V[0]) }),
+];
+
+// ================= 弓手 =================
+SK.sylvie = [
+  SKU('流星箭雨', '敵方全體 #0 倍', [[1.3, 1.55, 1.8]], (u, V) => { const ts = skE(u); ts.forEach(x => uh(u, x, V[0])); countMulti(u, ts.length); }),
+  SKP('近視', '25% 機率射偏到隨機敵人，但傷害 +#0%', [[50, 70]], { normalAtk: (u, V, t) => { if (brnd() >= 0.25) return false; attack(u, bpick(skE(u)), 1 + pct(V[0])); return true; } }),
+  SKA('精靈之箭', 10, '貫穿一直線 #0 倍', [[1.2, 1.5]], (u, V, t) => { if (!t) return; fx('lane', u, t); lineMates(opTeam(u), t, u).forEach(x => ah(u, x, V[0])); }),
+  SKP('精靈之風', '放完大招速度 +#0% 5 秒', [[20, 30]], { ultDone: (u, V) => bf(u, 'spd', pct(V[0]), 5) }),
+];
+SK.hawk = [
+  SKU('致命一擊', '#0 倍，必爆擊、無視防禦', [[3, 3.6, 4.2]], (u, V, t) => { uh(u, t, V[0], { crit: 1, pierce: 1, sure: 1 }); }),
+  SKP('獨眼', '爆擊傷害 +#0%', [[30, 50]], { critDmg: (u, V) => pct(V[0]) }),
+  SKA('瞄準', 12, '標記目標 #0 秒，下一擊必爆擊', [[6, 9]], (u, V, t) => { stA(t, 'mark', V[0], u); u._nextCrit = 1; }),
+  SKP('賞金', '擊殺標記的敵人能量 +#0', [[40, 60]], { kill: (u, V, t) => { if (stHas(t, 'mark')) u.energy = Math.min(100, u.energy + V[0]); } }),
+];
+SK.gugu = [
+  SKU('鴿群', '敵方全體 #0 倍並標記', [[0.9, 1.1, 1.3]], (u, V) => { const ts = skE(u); ts.forEach(x => { uh(u, x, V[0]); stA(x, 'mark', 6, u); }); countMulti(u, ts.length); }),
+  SKP('鴿子瞄準', '打標記的敵人必中且 +#0%', [[15, 25]], { sure: (u, V, t) => stHas(t, 'mark'), out: (u, V, t) => stHas(t, 'mark') ? 1 + pct(V[0]) : 1 }),
+  SKA('鴿子偵查', 11, '標記血最少的敵人 #0 秒', [[6, 9]], (u, V) => { stA(lowHp(skE(u)), 'mark', V[0], u); }, 1),
+  SKP('鴿子啄', '普攻 #0% 機率多啄一下 0.4 倍', [[20, 30]], { normal: (u, V, t) => { if (t && t.alive && brnd() < pct(V[0])) attack(u, t, 0.4, { ex: 1 }); } }),
+];
+SK.jack = [
+  SKU('陷阱網', '目標附近 #0 倍並減速 4 秒', [[1.2, 1.5, 1.8]], (u, V, t) => { const ts = skNear(u, t, 28); fx('col', u, ts); ts.forEach(x => { uh(u, x, V[0]); stA(x, 'slow', 4, u); }); countMulti(u, ts.length); }),
+  SKP('獵人本能', '對減速的敵人 +#0%', [[25, 40]], { out: (u, V, t) => stHas(t, 'slow') ? 1 + pct(V[0]) : 1 }),
+  SKP('看到獵物', '打野獸 +#0%', [[30, 45]], { out: (u, V, t) => t.beast ? 1 + pct(V[0]) : 1 }),
+  SKA('捕獸夾', 10, '#0 倍，減速＋暈 0.5 秒', [[1, 1.3]], (u, V, t) => { ah(u, t, V[0]); stA(t, 'slow', 3, u); stA(t, 'stun', 0.5, u); }),
+];
+SK.vivian = [
+  SKU('攻城弩', '#0 倍並暈 1.5 秒', [[3, 3.5, 4]], (u, V, t) => { uh(u, t, V[0]); stA(t, 'stun', 1.5, u); }),
+  SKP('一發入魂', '攻擊慢很多，但每發 #0 倍', [[3, 3.3]], { stat: (u, V, k) => k === 'spd' ? 1 / 1.9 : 1, normalAtk: (u, V, t) => { attack(u, t, V[0]); return true; } }),
+  SKP('先下手', '打滿血敵人 +#0%', [[40, 60]], { out: (u, V, t) => t.hp >= t.mhp ? 1 + pct(V[0]) : 1 }),
+  SKA('快速裝填', 14, '立刻射一發 #0 倍', [[2, 2.4]], (u, V, t) => { ah(u, t, V[0]); }),
+];
+SK.lily = [
+  SKU('三連矢', '對目標連射 3 箭，各 #0 倍', [[0.8, 0.95, 1.1]], (u, V, t) => { for (let i = 0; i < 3; i++) { const x = t && t.alive ? t : chooseTarget(u); uh(u, x, V[0]); } }),
+  SKP('努力', '普攻 #0% 機率減速', [[15, 25]], { normal: (u, V, t) => { if (brnd() < pct(V[0])) stA(t, 'slow', 3, u); } }),
+  SKA('火箭', 9, '#0 倍並燃燒', [[1.2, 1.5]], (u, V, t) => { ah(u, t, V[0]); stA(t, 'burn', 4, u); }),
+  SKP('爸爸的教誨', '打前排敵人 +#0%', [[10, 15]], { out: (u, V, t) => isFront(t) ? 1 + pct(V[0]) : 1 }),
+];
+SK.wood = [
+  SKU('彈弓連發', '隨機 4 個敵人各 #0 倍並暈 0.8 秒', [[0.9, 1.1, 1.3]], (u, V) => { for (let i = 0; i < 4; i++) { const l = skE(u); if (!l.length) break; const x = bpick(l); uh(u, x, V[0]); stA(x, 'stun', 0.8, u); } }),
+  SKP('彈弓', '#0% 機率擊暈', [[12, 18]], { normal: (u, V, t) => { if (brnd() < pct(V[0])) stA(t, 'stun', 1, u); } }),
+  SKA('石頭', 8, '#0 倍並破甲', [[1.1, 1.4]], (u, V, t) => { ah(u, t, V[0]); stA(t, 'brk', 4, u); }),
+  SKP('伐木', '打頭目 +#0%', [[10, 15]], { out: (u, V, t) => t.big ? 1 + pct(V[0]) : 1 }),
+];
+SK.fatty = [
+  SKU('吃飽再射', '自己回 #0% 血，再射 1.8 倍', [[25, 30, 35]], (u, V, t) => { healPct(u, u, pct(V[0])); uh(u, t, 1.8); }),
+  SKP('吃飽有力', '血量高於 70% 時傷害 +#0%', [[10, 15]], { out: (u, V) => u.hp > u.mhp * 0.7 ? 1 + pct(V[0]) : 1 }),
+  SKA('雞腿砸', 10, '#0 倍並暈 1 秒', [[1, 1.3]], (u, V, t) => { ah(u, t, V[0]); stA(t, 'stun', 1, u); }),
+  SKP('能吃是福', '受到的治療 +#0%', [[15, 25]], { healIn: (u, V) => 1 + pct(V[0]) }),
+];
+SK.laura = [
+  SKU('社團招募', '全隊速度 +#0% 5 秒', [[20, 25, 30]], (u, V) => skAl(u).forEach(x => bf(x, 'spd', pct(V[0]), 5))),
+  SKP('社長練習', '普攻 #0% 機率多射一箭 0.6 倍', [[15, 20]], { normal: (u, V, t) => { if (t && t.alive && brnd() < pct(V[0])) attack(u, t, 0.6, { ex: 1 }); } }),
+  SKA('毒箭', 9, '#0 倍並中毒', [[1, 1.3]], (u, V, t) => { ah(u, t, V[0]); stA(t, 'poison', 5, u); }),
+  SKP('社長威嚴', '後排隊友速度 +#0%', [[5, 8]], { start: (u, V) => skAl(u).filter(x => colOf(x) === 2).forEach(x => bf(x, 'spd', pct(V[0]), 9999, 1)) }),
+];
+
+// ================= 法師 =================
+SK.augus = [
+  SKU('隕石術', '敵方全體 #0 倍並燃燒', [[1.6, 1.9, 2.2]], (u, V) => { const ts = skE(u); ts.forEach(x => { uh(u, x, V[0]); stA(x, 'burn', 4, u); }); countMulti(u, ts.length); }),
+  SKP('五分鐘記憶', '放完大招 #0% 機率忘記放過了，能量立刻回 50', [[30, 45]], { ultDone: (u, V) => { if (brnd() < pct(V[0])) { u.energy = 50; logp(`${u.n}：「咦，我剛剛放過了嗎？」`); } } }),
+  SKA('火雨', 12, '目標附近 #0 倍並燃燒', [[1, 1.3]], (u, V, t) => { const ts = skNear(u, t, 28); fx('col', u, ts); ts.forEach(x => { ah(u, x, V[0]); stA(x, 'burn', 4, u); }); }),
+  SKP('五百年', '魔攻 +#0%', [[10, 15]], { stat: (u, V, k) => k === 'ma' ? 1 + pct(V[0]) : 1 }),
+];
+SK.karen = [
+  SKU('絕對零度', '敵方全體 0.8 倍並冰凍 #0 秒', [[2.5, 3, 3.5]], (u, V) => { skE(u).forEach(x => { uh(u, x, 0.8); stA(x, 'freeze', V[0], u); }); }),
+  SKP('碎冰', '打冰凍的敵人 +#0%', [[40, 60]], { out: (u, V, t) => stHas(t, 'freeze') ? 1 + pct(V[0]) : 1 }),
+  SKA('冰槍', 9, '#0 倍，目標減速中就直接冰凍 1.5 秒', [[1.3, 1.6]], (u, V, t) => { const s = t && stHas(t, 'slow'); ah(u, t, V[0]); if (s) stA(t, 'freeze', 1.5, u); else stA(t, 'slow', 3, u); }),
+  SKP('怕冷', '被近戰打到時，攻擊者減速 #0 秒', [[3, 4]], { hurt: (u, V, src, d, o) => { if (src && src.alive && isMelee(src) && !(o && o.m)) stA(src, 'slow', V[0], u); } }),
+];
+SK.bibi = [
+  SKU('大變身', '隨機一個敵人變青蛙，暈 #0 秒（頭目較短）', [[4, 5, 6]], (u, V) => { const x = bpick(skE(u)); if (x) { stA(x, 'stun', V[0], u); logp(`${x.n}變成了青蛙！呱。`); } }),
+  SKP('亂唸咒語', '每次隨機放群體、重擊或火焰', [], { normalAtk: (u, V, t) => { const r = brnd(); if (r < 0.33) { const ts = skE(u); ts.forEach(x => attack(u, x, 0.6)); countMulti(u, ts.length); } else if (r < 0.66) attack(u, t, 1.7); else { attack(u, t, 0.9); stA(t, 'burn', 4, u); } return true; } }),
+  SKP('呱', '打混亂或暈眩的敵人 +#0%', [[25, 40]], { out: (u, V, t) => t.stun > 0 || t.confuse > 0 ? 1 + pct(V[0]) : 1 }),
+  SKA('舌頭', 10, '#0 倍並減速', [[1.2, 1.5]], (u, V, t) => { ah(u, t, V[0]); stA(t, 'slow', 3, u); }),
+];
+SK.fireguy = [
+  SKU('究極火球', '單體 #0 倍並燃燒', [[3, 3.5, 4]], (u, V, t) => { uh(u, t, V[0]); stA(t, 'burn', 5, u, 1.5); }),
+  SKP('火球', '攻擊附帶燃燒（#0 倍強度）', [[1, 1.3]], { hit: (u, V, t, d, o) => { if (!o.ex && !o.u) stA(t, 'burn', 4, u, V[0]); } }),
+  SKP('火上加油', '打燃燒的敵人 +#0%', [[25, 40]], { out: (u, V, t) => stHas(t, 'burn') ? 1 + pct(V[0]) : 1 }),
+  SKA('連珠火球', 10, '隨機 3 發，各 #0 倍', [[0.6, 0.75]], (u, V) => { for (let i = 0; i < 3; i++) { const l = skE(u); if (!l.length) break; ah(u, bpick(l), V[0]); } }),
+];
+SK.nova = [
+  SKU('標準答案', '全體敵人破甲；已經破甲的再吃 #0 倍', [[2, 2.4, 2.8]], (u, V) => { skE(u).forEach(x => { if (stHas(x, 'brk')) uh(u, x, V[0]); else stA(x, 'brk', 6, u); }); }),
+  SKP('優等生', '自己滿血時魔攻 +#0%', [[20, 30]], { stat: (u, V, k) => k === 'ma' && u.hp >= u.mhp ? 1 + pct(V[0]) : 1 }),
+  SKA('魔力飛彈', 7, '2 發，各 #0 倍', [[0.7, 0.85]], (u, V, t) => { ah(u, t, V[0]); ah(u, t && t.alive ? t : chooseTarget(u), V[0]); }),
+  SKP('考試第一', '打破甲的敵人 +#0%', [[20, 30]], { out: (u, V, t) => stHas(t, 'brk') ? 1 + pct(V[0]) : 1 }),
+];
+SK.erin = [
+  SKU('唸錯咒語', '前排敵人 #0 倍，隨機燃燒、中毒或減速', [[1.2, 1.4, 1.6]], (u, V) => { const ts = skFront(u); ts.forEach(x => { uh(u, x, V[0]); const k = bpick(['burn', 'poison', 'slow']); stA(x, k, k === 'slow' ? 3 : 4, u); }); countMulti(u, ts.length); }),
+  SKP('唸錯', '普攻改成打前排全部，各 #0 倍', [[0.6, 0.7]], { normalAtk: (u, V, t) => { const ts = skFront(u); ts.forEach(x => attack(u, x, V[0])); countMulti(u, ts.length); return true; } }),
+  SKA('火焰水果', 9, '#0 倍並燃燒', [[1.1, 1.4]], (u, V, t) => { ah(u, t, V[0]); stA(t, 'burn', 4, u); }),
+  SKP('轉學生', '能量獲得 +#0%', [[10, 20]], { energy: (u, V) => 1 + pct(V[0]) }),
+];
+SK.tom = [
+  SKU('大變魔術', '敵方全體 #0 倍並混亂', [[0.8, 1.0, 1.2]], (u, V) => { const ts = skE(u); ts.forEach(x => { uh(u, x, V[0]); stA(x, 'confuse', 1, u); }); countMulti(u, ts.length); }),
+  SKP('抽牌', '#0% 機率讓敵人混亂', [[12, 18]], { hit: (u, V, t, d, o) => { if (!o.ex && !o.u && brnd() < pct(V[0])) stA(t, 'confuse', 1, u); } }),
+  SKA('撲克飛牌', 8, '貫穿一直線 #0 倍並標記', [[0.9, 1.1]], (u, V, t) => { if (!t) return; fx('lane', u, t); lineMates(opTeam(u), t, u).forEach(x => { ah(u, x, V[0]); stA(x, 'mark', 6, u); }); }),
+  SKP('障眼法', '閃避 +#0%', [[8, 12]], { dodge: (u, V) => pct(V[0]) }),
+];
+SK.granny = [
+  SKU('織毛衣', '敵方全體 0.7 倍並減速 #0 秒', [[5, 6, 7]], (u, V) => { skE(u).forEach(x => { uh(u, x, 0.7); stA(x, 'slow', V[0], u); }); }),
+  SKP('毛線', '#0% 機率減速', [[25, 35]], { hit: (u, V, t, d, o) => { if (!o.ex && !o.u && brnd() < pct(V[0])) stA(t, 'slow', 3, u); } }),
+  SKA('毛線纏繞', 11, '目標暈 #0 秒', [[1.5, 2]], (u, V, t) => { stA(t, 'stun', V[0], u); }),
+  SKP('慢工細活', '打減速的敵人 +#0%', [[15, 25]], { out: (u, V, t) => stHas(t, 'slow') ? 1 + pct(V[0]) : 1 }),
+];
+
+// ================= 賢者 =================
+SK.alicia = [
+  SKU('神聖之光', '全體回 #0% 血，復活 1 人（#1% 血）', [[40, 50, 60], [30, 40, 50]], (u, V) => { const my = myTeam(u); alive(my).forEach(x => healPct(u, x, pct(V[0]))); const d = my.find(x => !x.alive && x.id === 'hero') || my.find(x => !x.alive); if (d) revive(d, pct(V[1])); }),
+  SKP('聖典', '每第 3 次普攻改用聖典敲 #0 倍', [[1.8, 2.2]], { normalAtk: (u, V, t) => { u._bk = (u._bk || 0) + 1; if (u._bk % 3) return false; attack(u, t, V[0]); if (brnd() < 0.3) logp(`${u.n}：「願神寬恕你……不寬恕的話我來。」`); return true; } }),
+  SKA('祈禱', 12, '全體回 #0%', [[10, 15]], (u, V) => skAl(u).forEach(x => healPct(u, x, pct(V[0]))), 1),
+  SKP('寬恕', '治療溢出的部分變成護盾 #0%', [[50, 80]], { over: (u, V, t, amt) => { t.shield = Math.min(t.mhp * 0.5, t.shield + amt * pct(V[0])); } }),
+];
+SK.bard = [
+  SKU('英雄讚歌', '全隊攻擊、速度 +#0% 6 秒', [[30, 35, 40]], (u, V) => skAl(u).forEach(x => { bf(x, 'atk', pct(V[0]), 6); bf(x, 'spd', pct(V[0]), 6); })),
+  SKP('亂編歌詞', '每 8 秒隨機一個隊友能量 +#0', [[15, 25]], { tick: (u, V, dt) => { if (every(u, '_ts', dt, 8)) { const x = bpick(skAl(u)); if (x) x.energy = Math.min(100, x.energy + V[0]); } } }),
+  SKA('安可', 14, '全隊身上的增益延長 #0 秒', [[2, 3]], (u, V) => skAl(u).forEach(x => x.buffs.forEach(b => { if (!b.aura && !NEGB[b.k]) b.t += V[0]; })), 1),
+  SKP('合唱', '放大招時全隊回 #0% 血', [[10, 15]], { ultDone: (u, V) => skAl(u).forEach(x => healPct(u, x, pct(V[0]))) }),
+];
+SK.brown = [
+  SKU('大鍋藥湯', '全體持續回血 #0 秒，並解除中毒', [[8, 10, 12]], (u, V) => skAl(u).forEach(x => { x.regen = { t: V[0] }; x.dot = x.dot.filter(d => d.k !== 'poison'); })),
+  SKP('良藥苦口', '補血時讓全隊持續回血 4 秒', [], { healed: u => skAl(u).forEach(x => { if (!x.regen || x.regen.t < 4) x.regen = { t: 4 }; }) }),
+  SKP('對症下藥', '補血量低於 40% 的隊友時 +#0%', [[30, 45]], { healOut: (u, V, t) => t.hp < t.mhp * 0.4 ? 1 + pct(V[0]) : 1 }),
+  SKA('苦藥', 12, '讓一個敵人中毒（藥太苦）#0 倍', [[0.8, 1.0]], (u, V, t) => { ah(u, t, V[0]); stA(t, 'poison', 5, u); }),
+];
+SK.dodo = [
+  SKU('狂熱鼓點', '全隊能量 +#0', [[25, 35, 45]], (u, V) => skAl(u).forEach(x => { if (x !== u) x.energy = Math.min(100, x.energy + V[0]); })),
+  SKP('跟上節奏', '全隊速度 +#0%', [[10, 15]], { start: (u, V) => skAl(u).forEach(x => bf(x, 'spd', pct(V[0]), 9999, 1)) }),
+  SKP('跳舞', '全隊閃避 +#0%', [[5, 8]], { start: (u, V) => skAl(u).forEach(x => bf(x, 'dodge', pct(V[0]), 9999, 1)) }),
+  SKA('戰鼓', 12, '全隊攻擊 +#0% 4 秒', [[15, 20]], (u, V) => skAl(u).forEach(x => bf(x, 'atk', pct(V[0]), 4)), 1),
+];
+SK.cici = [
+  SKU('命運之輪', '隨機三選一：全體回 #0%、全體敵人暈 #1 秒、全隊攻擊 +#2%', [[30, 35, 40], [1.5, 2, 2.5], [40, 45, 50]], (u, V) => { const r = brnd(); if (r < 0.34) { skAl(u).forEach(x => healPct(u, x, pct(V[0]))); logp('命運之輪：全體回血！'); } else if (r < 0.67) { skE(u).forEach(x => stA(x, 'stun', V[1], u)); logp('命運之輪：敵人全部暈了！'); } else { skAl(u).forEach(x => bf(x, 'atk', pct(V[2]), 6)); logp('命運之輪：全隊變強！'); } }),
+  SKP('隨口預言', '補血時隨機給一個隊友增益', [], { healed: u => randomBuff(u) }),
+  SKA('占卜', 13, '血最多的敵人易傷 #0% 6 秒', [[20, 30]], (u, V) => { stA(highHp(skE(u)), 'vuln', 6, u, pct(V[0])); }, 1),
+  SKP('水晶球', '開場全隊爆擊率 +#0%', [[5, 8]], { start: (u, V) => skAl(u).forEach(x => bf(x, 'crit', pct(V[0]), 9999, 1)) }),
+];
+SK.mira = [
+  SKU('守護祈禱', '全體護盾 #0%', [[15, 20, 25]], (u, V) => skAl(u).forEach(x => { x.shield += x.mhp * pct(V[0]); })),
+  SKP('用心', '治療量 +#0%', [[10, 15]], { healOut: (u, V) => 1 + pct(V[0]) }),
+  SKA('小護盾', 9, '血最少的隊友護盾 #0%', [[12, 18]], (u, V) => { const x = lowR(skAl(u)); if (x) x.shield += x.mhp * pct(V[0]); }, 1),
+  SKP('善良', '隊友倒下時全體回 #0%', [[10, 15]], { allyDie: (u, V) => skAl(u).forEach(x => healPct(u, x, pct(V[0]))) }),
+];
+SK.ade = [
+  SKU('唸經大法', '全體回隨機 #0～#1% 血', [[10, 15, 20], [40, 45, 50]], (u, V) => skAl(u).forEach(x => healPct(u, x, pct(brange(V[0], V[1]))))),
+  SKP('打瞌睡', '補血量隨機，有時很多有時很少（最少 #0 倍）', [[0.3, 0.5]], { healOut: (u, V, t, q) => q ? 1 : brange(V[0], 1.8) }),
+  SKA('木魚', 10, '0.8 倍並暈 #0 秒', [[1, 1.5]], (u, V, t) => { ah(u, t, 0.8); stA(t, 'stun', V[0], u); }),
+  SKP('睡飽', '每 10 秒自己回 #0%', [[5, 8]], { tick: (u, V, dt) => { if (every(u, '_tz', dt, 10)) heal(u, u.mhp * pct(V[0]), u, 2); } }),
+];
+SK.susan = [
+  SKU('媽媽的雞湯', '全體回 #0% 並解除所有異常', [[18, 22, 26]], (u, V) => skAl(u).forEach(x => { cleanseU(x); healPct(u, x, pct(V[0])); })),
+  SKP('雞湯', '補血只有 #0%，但會解除異常', [[60, 75]], { healOut: (u, V, t, q) => q ? 1 : pct(V[0]), healed: (u, V, t) => cleanseU(t) }),
+  SKA('熱湯潑', 10, '#0 倍並燃燒', [[0.9, 1.2]], (u, V, t) => { ah(u, t, V[0]); stA(t, 'burn', 4, u); }),
+  SKP('鄰居情', '補前排隊友 +#0%', [[15, 25]], { healOut: (u, V, t) => t && colOf(t) === 0 ? 1 + pct(V[0]) : 1 }),
+];
+
+// ---------- 等級、解鎖 ----------
+const SK_D1 = 6, SK_B1 = 12;   // 階級 D1、B1 的 index
+const skKey = id => id === 'hero' ? 'h_' + (S.hero.jt > 0 ? S.hero.job : 'adv') : id;
+function skDefs(id) { return SK[skKey(id)] || []; }
+// 回傳 4 格的等級（0 = 還沒解鎖）＋解鎖條件文字
+function skLevels(id) {
+  if (id === 'hero') {
+    const h = S.hero, jt = h.jt || 0, two = jt >= 4 ? 2 : 1;
+    return { lv: [h.awak ? 3 : jt >= 4 ? 2 : 1, two, jt >= 2 ? two : 0, jt >= 3 ? two : 0], need: ['', '', '一轉解鎖', '二轉解鎖'], up: '三轉：全部 Lv2；覺醒：大招 Lv3' };
+  }
+  const c = charOf(id), apt = c.apt || 0, r = c.rank || 0, two = apt >= 4 ? 2 : 1;
+  return { lv: [apt >= 5 ? 3 : apt >= 2 ? 2 : 1, two, r >= SK_D1 ? two : 0, r >= SK_B1 ? two : 0], need: ['', '', '階級 D1 解鎖', '階級 B1 解鎖'], up: '資質 +2：大招 Lv2；+4：其他 Lv2；+5：大招 Lv3' };
+}
+const skVals = (d, L) => (d.v || []).map(a => a[Math.min(L, a.length) - 1]);
+const skNum = x => String(Math.round(x * 100) / 100);
+// 說明文字：目前等級的數值粗體，其他等級小字
+function skDesc(d, L, html) {
+  return d.d.replace(/#(\d)/g, (m, i) => {
+    const a = (d.v || [])[+i]; if (!a) return m;
+    if (!html) return skNum(a[Math.min(Math.max(L, 1), a.length) - 1]);
+    return a.map((x, j) => j === Math.min(Math.max(L, 1), a.length) - 1 ? `<b>${skNum(x)}</b>` : skNum(x)).join('／');
+  });
+}
+// 戰鬥開始時把技能掛到角色身上
+function skInit(u) {
+  if (u.side !== 0 || !u.id) return;
+  const defs = skDefs(u.id), { lv } = skLevels(u.id);
+  u.ska = []; u.skh = {}; u.skU = null;
+  defs.forEach((d, i) => {
+    const L = lv[i]; if (!L) return;
+    const V = skVals(d, L);
+    if (d.k === 'U') { u.skU = { d, V }; u.ultN = d.n; }
+    else if (d.k === 'A') u.ska.push({ d, V, cd: d.cd * brange(0.35, 0.7) });
+    else for (const h in d.h) (u.skh[h] = u.skh[h] || []).push([d.h[h], V]);
+  });
+}
+function skMul(u, h, a, b, c) { const l = u && u.skh && u.skh[h]; if (!l) return 1; let m = 1; for (const [f, V] of l) m *= f(u, V, a, b, c); return m; }
+function skSum(u, h, a, b, c) { const l = u && u.skh && u.skh[h]; if (!l) return 0; let s = 0; for (const [f, V] of l) s += f(u, V, a, b, c) || 0; return s; }
+function skRun(u, h, a, b, c, d) { const l = u && u.skh && u.skh[h]; if (!l) return false; let r = false; for (const [f, V] of l) if (f(u, V, a, b, c, d)) r = true; return r; }
+// 每一步：冷卻倒數、時間類被動；冷卻好了又能出手就放小技能
+function skTick(u, dt) {
+  if (!u.ska || B.intro) return;
+  skRun(u, 'tick', dt);
+  for (const s of u.ska) s.cd -= dt;
+  if (u.stun > 0 || u.freeze > 0 || u.charge > 0 || !skE(u).length) return;
+  for (const s of u.ska) {
+    if (s.cd > 0) continue;
+    if (!s.d.self && !u.inR) continue;
+    const t = s.d.self ? null : pickTarget(u);
+    if (!s.d.self && !t) continue;
+    s.cd = s.d.cd;
+    fx('atk', u); fx('skill', u, s.d.n);
+    s.d.f(u, s.V, t);
+    break;   // 同一步只放一招
+  }
+}
+function skUlt(u) {
+  const t = pickTarget(u);
+  u.skU.d.f(u, u.skU.V, t);
+  skRun(u, 'ultDone');
 }
 // ---------- 動作清單：手機和伺服器共用 ----------
 // 會改存檔的事情都叫「動作」。手機按下去先自己算（畫面立刻有反應），同時把動作送伺服器；
