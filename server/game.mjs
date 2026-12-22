@@ -808,7 +808,7 @@ function claimDaily(k, week) {
   Q.got[k] = 1; const give = week ? WEEKGIVE : DAILYGIVE; giveBundle(give); if (!week) passGain('daily');
   const ax = Math.round(needExp(acctLv()) * (week ? 0.3 : 0.06)); addAcct(ax);
   let t = bundleText(give) + `、帳號經驗 ${ax}`;
-  if (!Q.all && L.every(x => Q.got[x.k])) { Q.all = 1; const b = week ? { gem: 150, gshard: 3 } : { gem: 30 }; giveBundle(b); t += '；全部完成獎勵：' + bundleText(b); }
+  if (!Q.all && L.every(x => Q.got[x.k])) { Q.all = 1; const b = week ? { gem: 300, gshard: 3 } : { gem: 60 }; giveBundle(b); t += '；全部完成獎勵：' + bundleText(b); }
   return t;
 }
 // 夥伴委託
@@ -1833,8 +1833,8 @@ const SECRET = ['pull', 'firstRoll', 'gearPull', 'enhance'];
 // 每次動作前的例行公事（跨日重置、補公會任務、檢查禮包、每日特價）。兩邊都在動作前跑，結果才一樣
 function housekeep() { if (!S) return; upgradeSave(); if (!S.introDone) return; resetPeriodic(); guildFill(); packCheck(); deals(); }
 
-// 圖鑑收集獎勵（暫定數字，之後跟「寶石怎麼拿」一起調）
-const DEXREW = [[10, { gem: 100 }], [20, { gem: 200 }], [30, { gem: 300 }], [40, { gem: 500 }], [50, { gem: 1000 }]];
+// 圖鑑收集獎勵
+const DEXREW = [[10, { gem: 150 }], [20, { gem: 300 }], [30, { gem: 500 }], [40, { gem: 800 }], [50, { gem: 1500 }]];
 const dexHave = () => COMP.filter(c => S.comps[c.id]).length;
 const dexCanClaim = () => DEXREW.filter(([n]) => dexHave() >= n && !(S.dexGot || []).includes(n));
 function dexClaim(n) {

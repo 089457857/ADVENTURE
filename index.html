@@ -270,7 +270,7 @@ button,div,span{touch-action:manipulation}
 #busy.on{display:flex}#busy .bx{background:var(--card);border:1.5px solid var(--line);border-radius:8px;padding:14px 22px;font-weight:600}
 .avbox{flex:none;width:48px;height:48px;border:1.5px solid var(--line);border-radius:8px;display:flex;align-items:center;justify-content:center;overflow:hidden;cursor:pointer;background:var(--card)}
 </style></head><body><div id="vnew"></div><div id="net"></div><div id="busy"><div class="bx">處理中…</div></div><div id="app"></div><div class="tabs"></div><div id="bat"></div><div id="sheet"><div class="in"></div></div><div id="toast"></div><div id="dlg"></div><div id="tut"></div><script>
-const BUILD = '1797921673';
+const BUILD = '1797922829';
 // 冒險這件小事 — 遊戲資料
 const JOBS = {
   adv:  { n: '冒險家', row: 'front', atk: 'p', base: { hp: 120, pa: 14, ma: 10, pd: 8, md: 8, spd: 100, agi: 10, hit: 95 } },
@@ -1076,7 +1076,7 @@ function claimDaily(k, week) {
   Q.got[k] = 1; const give = week ? WEEKGIVE : DAILYGIVE; giveBundle(give); if (!week) passGain('daily');
   const ax = Math.round(needExp(acctLv()) * (week ? 0.3 : 0.06)); addAcct(ax);
   let t = bundleText(give) + `、帳號經驗 ${ax}`;
-  if (!Q.all && L.every(x => Q.got[x.k])) { Q.all = 1; const b = week ? { gem: 150, gshard: 3 } : { gem: 30 }; giveBundle(b); t += '；全部完成獎勵：' + bundleText(b); }
+  if (!Q.all && L.every(x => Q.got[x.k])) { Q.all = 1; const b = week ? { gem: 300, gshard: 3 } : { gem: 60 }; giveBundle(b); t += '；全部完成獎勵：' + bundleText(b); }
   return t;
 }
 // 夥伴委託
@@ -2101,8 +2101,8 @@ const SECRET = ['pull', 'firstRoll', 'gearPull', 'enhance'];
 // 每次動作前的例行公事（跨日重置、補公會任務、檢查禮包、每日特價）。兩邊都在動作前跑，結果才一樣
 function housekeep() { if (!S) return; upgradeSave(); if (!S.introDone) return; resetPeriodic(); guildFill(); packCheck(); deals(); }
 
-// 圖鑑收集獎勵（暫定數字，之後跟「寶石怎麼拿」一起調）
-const DEXREW = [[10, { gem: 100 }], [20, { gem: 200 }], [30, { gem: 300 }], [40, { gem: 500 }], [50, { gem: 1000 }]];
+// 圖鑑收集獎勵
+const DEXREW = [[10, { gem: 150 }], [20, { gem: 300 }], [30, { gem: 500 }], [40, { gem: 800 }], [50, { gem: 1500 }]];
 const dexHave = () => COMP.filter(c => S.comps[c.id]).length;
 const dexCanClaim = () => DEXREW.filter(([n]) => dexHave() >= n && !(S.dexGot || []).includes(n));
 function dexClaim(n) {
@@ -3238,7 +3238,7 @@ function questBody() {
   if (QTAB === 'daily' || QTAB === 'weekly') {
     const W = QTAB === 'weekly', Q = W ? S.q.weekly : S.q.daily, L = W ? WEEKLY : DAILY;
     L.forEach(q => { const p = Math.min(q.v, Q.p[q.k] || 0), got = Q.got[q.k]; b += `<div class="row"><span>${q.n}</span>${got ? '<span class="sub">已領</span>' : p >= q.v ? `<button class="sm pri" ${on(() => { toast('獲得 ' + claimDaily(q.k, W)); save(); render(); })}>領取</button>` : `<span class="sub">${p}/${q.v}</span>`}</div>`; });
-    b += `<p class="sub" style="font-size:12px">每項獎勵：${bundleText(W ? WEEKGIVE : DAILYGIVE)}；全部完成另外送${W ? '寶石 150、通用碎片 3' : '寶石 30'}。</p>`;
+    b += `<p class="sub" style="font-size:12px">每項獎勵：${bundleText(W ? WEEKGIVE : DAILYGIVE)}；全部完成另外送${W ? '寶石 300、通用碎片 3' : '寶石 60'}。</p>`;
   }
   if (QTAB === 'req') {
     const ids = Object.keys(REQ).filter(id => S.comps[id]);
