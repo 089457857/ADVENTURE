@@ -62,7 +62,7 @@ h3{font-size:13px;color:var(--sub);font-weight:500;margin:14px 0 5px}
 .gsk button.cd{opacity:.45}
 .stars{letter-spacing:1px}
 .pill{display:inline-block;font-size:11px;color:var(--sub)}
-input[type=text]{font:inherit;border:1.5px solid var(--line);border-radius:4px;padding:9px;width:100%;background:var(--card);color:var(--fg)}
+input[type=text],input[type=password],input[type=number],input:not([type]){font:inherit;border:1.5px solid var(--line);border-radius:4px;padding:9px;width:100%;background:var(--card);color:var(--fg)}
 
 :root[data-theme=dark]{--bg:#111;--card:#1a1a1a;--fg:#eee;--sub:#9a9a9a;--line:#e6e6e6;--soft:#3a3a3a;--red:#ff6b5e;--green:#4cc985;--inv:#111}
 #dlg{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:80;display:none;align-items:center;justify-content:center;padding:20px}#dlg.on{display:flex}#dlg .in{background:var(--bg);border:1.5px solid var(--line);border-radius:6px;padding:16px;max-width:360px;width:100%;line-height:1.6}
@@ -149,7 +149,7 @@ button,div,span{touch-action:manipulation}
 .tdmg{text-align:center;font-size:13px;color:var(--sub);margin:6px 0 2px}.tdmg b{color:var(--red);font-size:17px}
 #bat{gap:0}
 /* 全畫面戰鬥 */
-#bat{padding:0!important;background:#6fae4f}
+#bat{padding:0!important;background:#1b1b1b}
 #bat .scene{position:absolute;inset:0;border-radius:0}
 #bat .scene canvas{width:100%;height:100%;aspect-ratio:auto}
 .btop{position:absolute;left:0;right:0;top:0;padding:calc(6px + env(safe-area-inset-top)) 8px 0;pointer-events:none}
@@ -269,8 +269,14 @@ button,div,span{touch-action:manipulation}
 #busy{position:fixed;inset:0;z-index:95;display:none;align-items:center;justify-content:center;background:#0004}
 #busy.on{display:flex}#busy .bx{background:var(--card);border:1.5px solid var(--line);border-radius:8px;padding:14px 22px;font-weight:600}
 .avbox{flex:none;width:48px;height:48px;border:1.5px solid var(--line);border-radius:8px;display:flex;align-items:center;justify-content:center;overflow:hidden;cursor:pointer;background:var(--card)}
+/* 鍵盤彈出：視窗停在鍵盤上方 */
+#sheet{bottom:var(--kb,0px)}#sheet .in{max-height:min(80vh,calc(100vh - var(--kb,0px) - 24px))}
+#dlg{bottom:var(--kb,0px)}
+/* 出發：右下角的小圓按鈕（不擋村莊圖） */
+.gofab{position:fixed;right:max(14px,calc((100vw - 456px)/2));bottom:calc(var(--tabh,52px) + env(safe-area-inset-bottom) + 14px);z-index:6;width:66px;height:66px;border-radius:50%;padding:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;box-shadow:0 4px 12px #0006;border:2px solid #e8c37a}
+.gofab b{font-size:16px;color:var(--inv)}.gofab small{font-size:10.5px;color:var(--inv);opacity:.85}
 </style></head><body><div id="vnew"></div><div id="net"></div><div id="busy"><div class="bx">處理中…</div></div><div id="app"></div><div class="tabs"></div><div id="bat"></div><div id="sheet"><div class="in"></div></div><div id="toast"></div><div id="dlg"></div><div id="tut"></div><script>
-const BUILD = '1797922829';
+const BUILD = '1797923728';
 // 冒險這件小事 — 遊戲資料
 const JOBS = {
   adv:  { n: '冒險家', row: 'front', atk: 'p', base: { hp: 120, pa: 14, ma: 10, pd: 8, md: 8, spd: 100, agi: 10, hit: 95 } },
@@ -2350,8 +2356,8 @@ function loginSheet(mode, acc) {
   let h = `<div class="big">${T}</div>`;
   if (!API) { sheet(h + `<p class="sub">帳號系統準備中，很快就會開放。</p>`); return; }
   h += `<div class="seg mt">${[['login', '登入'], ['reg', ACC && ACC.guest ? '綁定' : '註冊'], ['rec', '忘記密碼']].map(([k, n]) => `<div class="${mode === k ? 'on' : ''}" ${on(() => loginSheet(k, $('#la') && $('#la').value))}>${n}</div>`).join('')}</div>
-  <div class="fl"><label>帳號</label><input id="la" autocomplete="username" autocapitalize="off" maxlength="16" value="${esc(acc || '')}" placeholder="${ACCRULE}"></div>`;
-  if (mode === 'rec') h += `<div class="fl"><label>復原碼</label><input id="lc" autocapitalize="characters" maxlength="20" placeholder="註冊時拿到的 12 碼"></div>`;
+  <div class="fl"><label>帳號</label><input id="la" type="text" inputmode="email" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="16" value="${esc(acc || '')}" placeholder="${ACCRULE}"></div>`;
+  if (mode === 'rec') h += `<div class="fl"><label>復原碼</label><input id="lc" inputmode="email" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="20" placeholder="註冊時拿到的 12 碼"></div>`;
   h += `<div class="fl"><label>${mode === 'rec' ? '新密碼' : '密碼'}</label><input id="lp" type="password" autocomplete="${mode === 'login' ? 'current-password' : 'new-password'}" maxlength="16" placeholder="${ACCRULE}"></div>`;
   if (mode !== 'login') h += `<div class="fl"><label>再輸入一次</label><input id="lp2" type="password" autocomplete="new-password" maxlength="16"></div>`;
   h += `<div id="lerr" class="red" style="font-size:12.5px;min-height:18px;margin-top:6px"></div><button class="pri" id="lgo" style="width:100%">${T}</button>`;
@@ -2371,7 +2377,7 @@ function loginSheet(mode, acc) {
       else { const r = await api(mode === 'reg' ? '/register' : '/recover', mode === 'reg' ? { acc: a, pw: p } : { acc: a, code: $('#lc').value, pw: p }); recSheet(r.rec, () => switchTo({ acc: r.acc, token: r.token })); }
     } catch (e) { err(e.message); $('#lgo').disabled = false; }
   };
-  if (mode === 'login' && ACC && ACC.guest && S && S.introDone) $('#lerr').innerHTML = '<span class="sub">注意：你現在是訪客，登入別的帳號後，這個訪客進度就找不回來了（可以先在「註冊」綁定）。</span>';
+  if (mode === 'login' && ACC && ACC.guest && S && S.introDone) $('#lerr').innerHTML = '<span class="sub">注意：你現在是訪客，登入別的帳號後，這個訪客進度就找不回來了（可以先按上面的「綁定」保存進度）。</span>';
 }
 function recSheet(rec, then) {
   sheet(`<div class="big">你的復原碼</div><div class="rec">${esc(rec)}</div><p>忘記密碼、或懷疑帳號被別人登入時，用它重設密碼。<b>請抄下來或截圖存好</b>，這組號碼只會顯示這一次。</p><button class="pri" id="recok" style="width:100%">我已經存好了</button>`);
@@ -2565,7 +2571,7 @@ function introTut() {
   tutRun(null, INTRO_T[k], () => { if (B) { B.pause = 0; if (k === 'intro5') B.phase = 4; } });
 }
 function introEnd() {
-  $('#bat').classList.remove('on'); document.body.style.overflow = '';
+  $('#bat').classList.remove('on'); document.body.style.overflow = ''; setTheme('#1b1b1b');
   $('.tabs').style.display = '';
   $('#app').innerHTML = '';
   sheet(`<div class="big">米拉</div><p>謝、謝謝您救了我！請問勇者大人怎麼稱呼？</p><input type="text" id="nm" maxlength="6" placeholder="輸入你的名字"><button class="pri mt" style="width:100%" id="nmok">就叫這個名字</button>`);
@@ -3146,8 +3152,8 @@ function vVillage() {
   </div>
   ${vMap()}
   ${tip ? `<div class="sub mt2" style="font-size:12.5px;text-align:center" ${on(() => goBld('guild'))}>${tip} ›</div>` : ''}
-  <div style="height:76px"></div>
-  <div class="gatefix"><button class="pri gate" id="b_gate" ${on(() => stageSheet(nx[0], nx[1]))}><span class="b" style="font-size:15px">出發冒險</span><span style="font-size:12.5px;opacity:.85">・${REGIONS[nx[0]].n} 第 ${nx[1]} 關</span></button></div>`;
+  <div style="height:16px"></div>
+  <button class="pri gofab" id="b_gate" ${on(() => stageSheet(nx[0], nx[1]))}><b>出發</b><small>${REGIONS[nx[0]].n.slice(0, 2)} ${nx[1]}</small></button>`;
 }
 function vMap() {
   const has = typeof ART !== 'undefined' && ART.village;
@@ -3509,7 +3515,16 @@ function battleStart(r, s) {
   buildBat(); LT = performance.now(); cancelAnimationFrame(RAF); RAF = requestAnimationFrame(loop);
   const vb = $('#vnew'); if (vb) vb.classList.remove('on');
 }
+// 戰鬥畫面最上面（時間、電量那一列）塗成背景圖最上面的顏色，不會露出一條綠色
+const BGTOP = {};
+function bgTop(r) {
+  if (BGTOP[r]) return BGTOP[r];
+  const im = SPR['bg_' + r]; if (!im || !im.complete || !im.naturalWidth) return '#1b1b1b';
+  try { const c = document.createElement('canvas'); c.width = 24; c.height = 4; const g = c.getContext('2d'); g.drawImage(im, 0, 0, im.naturalWidth, 8, 0, 0, 24, 4); const d = g.getImageData(0, 0, 24, 4).data; let R = 0, G = 0, Bc = 0; for (let i = 0; i < d.length; i += 4) { R += d[i]; G += d[i + 1]; Bc += d[i + 2]; } const n = d.length / 4; return BGTOP[r] = `rgb(${Math.round(R / n)},${Math.round(G / n)},${Math.round(Bc / n)})`; } catch (e) { return '#1b1b1b'; }
+}
+function setTheme(c) { let m = document.querySelector('meta[name=theme-color]'); if (m) m.setAttribute('content', c); }
 function buildBat() {
+  { const c = bgTop(B.r || 0); $('#bat').style.background = c; setTheme(c); }
   const gs = S.gsk.eq.slice(0, gskSlots());
   $('#bat').innerHTML = `<div class="scene" id="scene"><canvas id="pcv"></canvas><div id="bgrid"></div></div>
   <div class="btop"><div class="vs"><div class="vsl" id="vsl"></div><div class="vsm"><b>VS</b><span id="bwave"></span></div><div class="vsr" id="vsr"></div></div>
@@ -3558,7 +3573,7 @@ function battleEnd() {
   const mvp = B.win ? mvpOf() : null, inp = B.inp, res = finishBattle(), r = B.r, s = B.s; res.mvp = mvp;
   if (srvOn()) enq('battleDone', [r, s, inp]);   // 伺服器重播驗證後發獎勵（結果以伺服器為準）
   setTimeout(afterBattle, 50);
-  $('#bat').classList.remove('on'); document.body.style.overflow = '';
+  $('#bat').classList.remove('on'); document.body.style.overflow = ''; setTheme('#1b1b1b');
   render();
   if (res.win && storyOnce(`${r}-${s}-post`, () => resultSheet(res, r, s))) return;
   resultSheet(res, r, s);
@@ -3699,6 +3714,9 @@ document.addEventListener('selectstart', e => { if (!e.target.closest || !e.targ
 document.addEventListener('contextmenu', e => { if (!e.target.closest || !e.target.closest('input,textarea,select')) e.preventDefault(); });
 // ---------- 自動檢查新版本（只在 GitHub 網頁版） ----------
 // 每次打開、或從背景切回來（至少隔 3 分鐘）就看一下 version.json；有新版就在上面顯示「點一下更新」，戰鬥中不打擾
+// iPhone 鍵盤彈出時，從下面升上來的視窗要跟著往上移（不然會被鍵盤蓋住，看不到在打什麼）
+if (window.visualViewport) { const kb = () => { const v = visualViewport, h = Math.max(0, innerHeight - v.height - v.offsetTop); document.documentElement.style.setProperty('--kb', h + 'px'); }; visualViewport.addEventListener('resize', kb); visualViewport.addEventListener('scroll', kb); }
+document.addEventListener('focusin', e => { const t = e.target; if (t && t.matches && t.matches('#sheet input, #dlg input')) setTimeout(() => t.scrollIntoView({ block: 'center' }), 300); });
 let VNEW = null, VCHK = 0, VERHOST = /github\.io$/;
 function verCheck() {
   if (!VERHOST.test(location.hostname) || Date.now() - VCHK < 180000) return; VCHK = Date.now();
