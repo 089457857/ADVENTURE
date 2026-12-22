@@ -309,7 +309,7 @@ html:has(#sheet.on),html:has(#dlg.on){overflow:hidden}html:has(#sheet.on) body,h
 .ftag{display:inline-block;color:#fff;font-size:11px;line-height:1;padding:3px 6px;border-radius:8px;vertical-align:2px;margin-left:4px}
 .fdot{display:inline-block;width:8px;height:8px;border-radius:50%;vertical-align:0}
 </style></head><body><div id="vnew"></div><div id="net"></div><div id="busy"><div class="bx">處理中…</div></div><div id="app"></div><div class="tabs"></div><div id="bat"></div><div id="sheet"><div class="in"></div></div><div id="toast"></div><div id="dlg"></div><div id="tut"></div><script>
-const BUILD = '1797964605';
+const BUILD = '1797966293';
 // 冒險這件小事 — 遊戲資料
 const JOBS = {
   adv:  { n: '冒險家', row: 'front', atk: 'p', base: { hp: 120, pa: 14, ma: 10, pd: 8, md: 8, spd: 100, agi: 10, hit: 95 } },
@@ -4089,7 +4089,7 @@ function pxEvent(e) {
   if (e.k === 'hit') {
     u._hurt = now; popAdd(u, now, e.c ? 'crit' : 'hit', e.v); if (u.side === 1) PX.total += e.v;
     const by = u._by, p = curPos(u), hy = p.y - hOf(u) * 0.5, j = by ? by.job : 'war';
-    if (e.s) { const col = fxCol(e.s.u, e.s.n), big = e.s.lv === 2; PX.impacts.push({ x: p.x, y: hy, t0: now, col, r: big ? 26 : 15, dur: big ? 0.5 : 0.35 }); burst(p.x, hy, big ? 18 : 9, [col, '#ffffff'], big ? 70 : 45, big ? 0.6 : 0.4, big ? 2.6 : 2); if (big) { shake(2.5); sfx('boom', 0.06); } }
+    if (e.s) { const col = fxCol(e.s.u, e.s.n), own = typeof VFX !== 'undefined' && VFX[e.s.n] && SPR[VFX[e.s.n].fx], big = e.s.lv === 2 && !own; PX.impacts.push({ x: p.x, y: hy, t0: now, col, r: big ? 26 : own && e.s.lv === 2 ? 11 : 15, dur: big ? 0.5 : 0.35 }); /* 有自己特效圖的大招：命中圈縮小 */ burst(p.x, hy, big ? 18 : 9, [col, '#ffffff'], big ? 70 : 45, big ? 0.6 : 0.4, big ? 2.6 : 2); if (big) { shake(2.5); sfx('boom', 0.06); } }
     u._kb = now; u._kbd = u.side === 0 ? -1 : 1;   // 被打到往後退一點
     if (by && isMelee(by)) { PX.slashes.push({ x: p.x, y: hy, dir: by.side === 0 ? 1 : -1, t0: now, c: e.c, col: e.s ? fxCol(e.s.u, e.s.n) : null }); burst(p.x, hy, e.c ? 16 : 8, ['#ffffff', '#fff3b0'], 55, 0.3, 2); }
     else if (j === 'mag') { burst(p.x, hy, e.c ? 18 : 11, ['#7ad8ff', '#c8a0ff', '#ffffff'], 45, 0.4, 2.2); PX.impacts.push({ x: p.x, y: hy, t0: now, col: '#9ad8ff', r: 9, dur: 0.25 }); }
@@ -4118,7 +4118,7 @@ function pxEvent(e) {
         PX.vq.push({ at: now + cd, fn: () => { if (u.alive) u._mv = { k: 'charge', t0: PX.now, dur: chg }; } });
         vfxPlay(u, u.ultN, cd + chg, sc);
         const md = (MVDUR[d.mv] || 0.4) * sc, hitAt = cd + chg + (d.hitT != null ? d.hitT * sc : md * (d.hit || 0.2)), end = Math.max(hitAt + d.dur * sc * 0.95, cd + chg + md) + 0.1 * sc;
-        PX.cineUntil = now + hitAt; hitStop(end); PX.focus = { u, until: now + end, gap: ULT_GAP * sc, cutEnd: now + cd, chgEnd: now + cd + chg, hitAt: now + hitAt, sc, ug: e.ug, cam: 1 };
+        PX.cineUntil = now + hitAt; hitStop(end); PX.focus = { u, until: now + end, gap: ULT_GAP * sc, cutEnd: now + cd, chgEnd: now + cd + chg, hitAt: now + hitAt, sc, ug: e.ug, cam: 1, ...camZoom(d) };
         PX.vq.push({ at: now + 0.02, fn: () => shake(2) }); PX.vq.push({ at: now + 0.22 * sc, fn: () => shake(3) });
       } else { PX.cineUntil = now + cd; hitStop(cd + 0.05 * sc); PX.focus = { u, until: now + cd + 0.05 * sc, gap: ULT_GAP * sc, sc, ug: e.ug }; PX.vq.push({ at: now + 0.02, fn: () => shake(2) }); PX.vq.push({ at: now + 0.22 * sc, fn: () => shake(3) }); }
       sfx('ult', 0.15); shake(u.big ? 4 : 2); if (u.big) flashBat('#ff3a2a');
@@ -4142,15 +4142,18 @@ function pxResize() {
 }
 const vAlive = u => u.alive || !u._deadT;   // 畫面上的生死：致命一擊的畫面還沒播到就先當作活著
 // 鏡頭：大招時拉近放招的人 → 跟著出招 → 打中時切到特效中心、再慢慢拉遠
+// 鏡頭拉多近看大招範圍：單體最近、一排/後排中等、全體最收斂（被打到的人都要在畫面裡）
+function camZoom(d) { const a = d && d.at; return a === 'target' ? { zc: 1.9, zh: 1.5 } : a === 'line' || a === 'backfoes' ? { zc: 1.6, zh: 1.3 } : { zc: 1.4, zh: 1.1 }; }
 function camTarget(now) {
   const f = PX.focus, def = { x: PX.LW / 2, y: PX.LH / 2, z: 1 };
   if (!f || !f.cam || now >= f.until) return def;
   const cp = curPos(f.u), cy = cp.y - hOf(f.u) * 0.6;
   if (now < f.cutEnd - 0.25 * f.sc) return def;
-  if (now < f.chgEnd) return { x: cp.x, y: cy, z: 1.9 };
-  if (now < f.hitAt) { const mp = posOf(f.u) || cp; return { x: mp.x, y: mp.y - hOf(f.u) * 0.6, z: 1.7 }; }
+  const zc = f.zc || 1.9, zh = f.zh || 1.5;
+  if (now < f.chgEnd) return { x: cp.x, y: cy, z: zc };
+  if (now < f.hitAt) { const mp = posOf(f.u) || cp; return { x: mp.x, y: mp.y - hOf(f.u) * 0.6, z: 1 + (zc - 1) * 0.85 }; }
   const fx = f.fxp || { x: cp.x, y: cy }, since = now - f.hitAt;
-  return since < 0.35 * f.sc ? { x: fx.x, y: fx.y, z: 1.5 } : { x: (fx.x + PX.LW / 2) / 2, y: (fx.y + PX.LH / 2) / 2, z: 1.18 };
+  return since < 0.35 * f.sc ? { x: fx.x, y: fx.y, z: zh } : { x: (fx.x + PX.LW / 2) / 2, y: (fx.y + PX.LH / 2) / 2, z: 1 + (zh - 1) * 0.45 };
 }
 function camStep(now, dt) {
   const T = camTarget(now), C = PX.cam || (PX.cam = { x: PX.LW / 2, y: PX.LH / 2, z: 1 }), r = 1 - Math.exp(-dt * 9);
@@ -4402,7 +4405,7 @@ const VFX = {
   '標記射擊': { mv: 'hop', fx: 'vfx_mark', at: 'target', n: 6, dur: 0.45, sz: 40, hit: 0.12 },
   '連射': { mv: 'hop', fx: 'vfx_mark', at: 'target', n: 6, dur: 0.45, sz: 34, hit: 0.12 },
   // 巴德
-  '英雄讚歌': { mv: 'raise', fx: 'vfx_u_anthem', at: 'team', n: 6, dur: 2.0, sz: 130, foot: 1, hit: 0.15, ult: '#ffe27a', also: { fx: 'vfx_anthem', at: 'allies', n: 6, dur: 0.9, sz: 36, foot: 1 } },   // 大招
+  '英雄讚歌': { mv: 'raise', fx: 'vfx_u_anthem', at: 'team', n: 6, dur: 2.0, sz: 130, foot: 1, op: 0.7, hit: 0.15, ult: '#ffe27a', also: { fx: 'vfx_anthem', at: 'allies', n: 6, dur: 0.9, sz: 36, foot: 1 } },   // 大招
   '安可': { mv: 'raise', fx: 'vfx_encore', at: 'caster', n: 6, dur: 0.6, sz: 60, hit: 0.1 },
   // 艾蕾娜
   '千刃斬': { mv: 'multi', fx: 'vfx_u_blades', at: 'target', n: 6, dur: 2.0, sz: 110, hit: 0.1, ult: '#ff5a3a' },   // 大招
@@ -4411,10 +4414,10 @@ const VFX = {
   '影縫': { mv: 'blink', fx: 'vfx_u_shadow', at: 'backfoes', n: 6, dur: 2.0, sz: 84, foot: 1, hit: 0.2, ult: '#a05aff' },   // 大招
   '影步': { mv: 'blink', fx: 'vfx_shadowstep', at: 'target', n: 6, dur: 0.45, sz: 46, hit: 0.2 },
   // 雷歐納德
-  '不動要塞': { mv: 'raise', fx: 'vfx_u_fortress', at: 'team', n: 6, dur: 2.0, sz: 130, foot: 1, hit: 0.15, ult: '#ffd86a' },   // 大招
+  '不動要塞': { mv: 'raise', fx: 'vfx_u_fortress', at: 'team', n: 6, dur: 2.0, sz: 120, foot: 1, op: 0.7, hit: 0.15, ult: '#ffd86a' },   // 大招
   '迷途突擊': { mv: 'dash', fx: 'vfx_charge', at: 'target', n: 6, dur: 0.45, sz: 54, hit: 0.2, far: 1 },
   // 卡蓮
-  '絕對零度': { mv: 'raise', fx: 'vfx_u_zero', at: 'foeteam', n: 19, dur: 2.1, sz: 175, foot: 1, hitT: 0.75, vid: 1, ult: '#8ad8ff' },   // Grok 影片逐格   // 大招
+  '絕對零度': { mv: 'raise', fx: 'vfx_u_zero', at: 'foeteam', n: 19, dur: 2.1, sz: 135, foot: 1, hitT: 0.75, vid: 1, ult: '#8ad8ff' },   // Grok 影片逐格   // 大招
   '冰槍': { mv: 'hop', fx: 'vfx_icelance', at: 'target', n: 7, dur: 0.45, sz: 46, hit: 0.12 },
 };
 // 每種動作的長度（秒）
@@ -4464,7 +4467,7 @@ function vfxSpawn(u, d, t, sc) {
   if (d.also) vfxSpawn(u, d.also, t, sc);
   const im = SPR[d.fx]; if (!im || !im.complete || !im.naturalWidth) return;   // 特效圖還沒有
   if (d.ult) { shake(3.5); if (typeof flashBat === 'function') flashBat(d.ult); }
-  const now = PX.now, mk = (x, y, sz, extra) => { if (d.ult && PX.focus && PX.focus.u === u && !PX.focus.fxp) PX.focus.fxp = { x, y }; PX.vfx.push(Object.assign({ im, n: d.n, x, y, sz, t0: now, dur: d.dur * sc, flip: u.side === 1, ult: !!d.ult, vid: !!d.vid }, extra || {})); };
+  const now = PX.now, mk = (x, y, sz, extra) => { if (d.ult && PX.focus && PX.focus.u === u && !PX.focus.fxp) PX.focus.fxp = { x, y }; PX.vfx.push(Object.assign({ im, n: d.n, x, y, sz, t0: now, dur: d.dur * sc, flip: u.side === 1, ult: !!d.ult, vid: !!d.vid, op: d.op }, extra || {})); };
   const hh = d.sz * im.naturalHeight / (im.naturalWidth / d.n);   // 特效的高度
   const mid = x => d.foot ? { x: curPos(x).x, y: curPos(x).y - hh * 0.42 } : { x: curPos(x).x, y: curPos(x).y - hOf(x) * 0.5 };
   switch (d.at) {
@@ -4475,7 +4478,7 @@ function vfxSpawn(u, d, t, sc) {
     case 'allies': alive(myTeam(u)).forEach(x => { const p = mid(x); mk(p.x, p.y, d.sz); }); break;
     case 'foes': alive(opTeam(u)).forEach(x => { const p = mid(x); mk(p.x, p.y + (d.foot ? 0 : 4), d.sz); }); break;
     case 'backfoes': { const b = backOf(opTeam(u)); (b.length ? b : alive(opTeam(u))).forEach(x => { const p = mid(x); mk(p.x, p.y, d.sz); }); break; }
-    case 'line': { const p = mid(u), q = t ? mid(t) : { x: p.x + 100, y: p.y }; mk((p.x + q.x) / 2 + (u.side === 0 ? 20 : -20), q.y, d.sz, { sx: 2.2, ang: 0 }); break; }
+    case 'line': { const p = mid(u), q = t ? mid(t) : { x: p.x + (u.side === 0 ? 100 : -100), y: p.y }, dx = q.x - p.x, dy = q.y - p.y, L = Math.hypot(dx, dy) || 1; mk(p.x + dx * 0.6, p.y + dy * 0.6, d.sz, { sx: Math.max(1.4, L * 1.35 / d.sz), ang: Math.atan2(dy, dx), flip: false }); break; }   // 從施放者射向目標（斜的也對準）
   }
 }
 // 黑底特效圖 → 透明底（越亮越不透明，顏色還原），亮色背景上才不會整塊爆白
@@ -4499,9 +4502,9 @@ function vfxDraw(g, k, now) {
     const last = e.n - 1, peak = Math.min(2, last), fp = e.ult && !e.vid ? (t < 0.22 ? t / 0.22 * peak : t < 0.5 ? peak : peak + (t - 0.5) / 0.5 * (last - peak)) : t * last;
     const f0 = Math.min(last, Math.floor(fp)), fr = Math.min(1, fp - f0), f1 = Math.min(last, f0 + 1);
     const pul = e.ult && !e.vid && t >= 0.22 && t < 0.5 ? 1 + 0.06 * Math.sin((t - 0.22) / 0.28 * Math.PI) : 1;
-    const w = e.sz * (e.sx || 1) * k * pul, h = e.sz * k * fh / fw * pul, A = t > 0.85 ? (1 - t) / 0.15 : 1;
-    g.save(); g.translate(e.x * k, e.y * k); if (e.flip) g.scale(-1, 1);
-    const src = e.ia || (e.ia = vfxAlpha(e.im)); g.globalAlpha = A * (1 - fr); g.drawImage(src, f0 * fw, 0, fw, fh, -w / 2, -h / 2, w, h);
+    const w = e.sz * (e.sx || 1) * k * pul, h = e.sz * k * fh / fw * pul; let A = t > 0.85 ? (1 - t) / 0.15 : 1;
+    g.save(); g.translate(e.x * k, e.y * k); if (e.ang != null) { if (Math.cos(e.ang) < 0) { g.scale(-1, 1); g.rotate(Math.PI - e.ang); } else g.rotate(e.ang); } else if (e.flip) g.scale(-1, 1);
+    const src = e.ia || (e.ia = vfxAlpha(e.im)); A *= e.op || 1; g.globalAlpha = A * (1 - fr); g.drawImage(src, f0 * fw, 0, fw, fh, -w / 2, -h / 2, w, h);
     if (fr > 0.01 && f1 !== f0) { g.globalAlpha = A * fr; g.drawImage(src, f1 * fw, 0, fw, fh, -w / 2, -h / 2, w, h); }
     g.restore();
   }
