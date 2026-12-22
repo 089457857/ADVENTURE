@@ -291,7 +291,7 @@ html:has(#sheet.on),html:has(#dlg.on){overflow:hidden}html:has(#sheet.on) body,h
 @keyframes ubin{0%{transform:translateX(60%);opacity:0}20%{transform:translateX(0);opacity:1}75%{transform:translateX(0);opacity:1}100%{transform:translateX(-40%);opacity:0}}
 #bat .batflash{position:absolute;inset:0;z-index:4;pointer-events:none;opacity:.35;animation:bfl .35s ease-out forwards}@keyframes bfl{to{opacity:0}}
 </style></head><body><div id="vnew"></div><div id="net"></div><div id="busy"><div class="bx">處理中…</div></div><div id="app"></div><div class="tabs"></div><div id="bat"></div><div id="sheet"><div class="in"></div></div><div id="toast"></div><div id="dlg"></div><div id="tut"></div><script>
-const BUILD = '1797949778';
+const BUILD = '1797950797';
 // 冒險這件小事 — 遊戲資料
 const JOBS = {
   adv:  { n: '冒險家', row: 'front', atk: 'p', base: { hp: 120, pa: 14, ma: 10, pd: 8, md: 8, spd: 100, agi: 10, hit: 95 } },
@@ -3915,17 +3915,24 @@ function fxCol(u, n) {
   return u.side === 1 ? '#ff5a3a' : FXJOB[u.job] || '#ffe680';
 }
 // ---------- 事件 ----------
-// 傷害數字：同一個人 0.15 秒內的同一種數字合併成一個；同時有好幾個數字時左右上下錯開，不會疊在一起
+// 傷害數字：同一個人短時間內的傷害合併成一個「滾數字」（數字一路往上加），同時有好幾個數字時錯開位置
 const fmtK = v => v >= 1e5 ? (Math.round(v / 1e3) / 10) + '萬' : fmt(v);
-const POPST = { hit: ['#ffffff', 7], crit: ['#ffcc33', 11], dot: ['#d8a8ff', 5.5], heal: ['#6aff8a', 7], miss: ['#d8d8d8', 5.5], sk: ['#9ad8ff', 5.5] };
+const POPST = { hit: ['#ffffff', 6], crit: ['#ffa21f', 9.5], dot: ['#c9a0f0', 4.2], heal: ['#6aff8a', 6], miss: ['#a8a8a8', 4], sk: ['#9ad8ff', 5] };
+const POPLIFE = 0.75;
 function popAdd(u, now, kind, v) {
-  const live = PX.pops.filter(q => q.u === u && now - q.t0 < 0.6);
-  const same = kind !== 'crit' && kind !== 'miss' && kind !== 'sk' && live.find(q => q.kind === kind && now - q.t0 < 0.15);
-  const txt = n => kind === 'sk' ? n : kind === 'miss' ? '落空' : kind === 'heal' ? '+' + fmtK(n) : kind === 'crit' ? '爆擊 ' + fmtK(n) : fmtK(n);
-  if (same) { same.v += v; same.t = txt(same.v); return; }
-  const p = curPos(u), n = live.length % 4, [col, sz] = POPST[kind];
-  PX.pops.push({ u, kind, v, x: p.x + [0, -6, 6, 0][n], y: p.y - hOf(u) - 6 - [0, 3, 3, 7][n], t: txt(v), col, sz, t0: now });
+  const grp = kind === 'crit' ? 'hit' : kind, win = kind === 'dot' ? 0.6 : 0.3;
+  const live = PX.pops.filter(q => q.u === u && now - q.tl < POPLIFE);
+  const same = kind !== 'miss' && kind !== 'sk' && live.find(q => q.grp === grp && now - q.tl < win);
+  if (same) {   // 合併：數字往上加，有爆擊就變成爆擊樣式，再彈一下
+    same.v += v; same.tl = now;
+    if (kind === 'crit' && same.kind !== 'crit') { same.kind = 'crit'; [same.col, same.sz] = POPST.crit; }
+    same.bump = now; return;
+  }
+  const p = curPos(u), n = live.length % 5, [col, sz] = POPST[kind];
+  const ox = [0, -9, 9, -5, 5][n] + (Math.random() - 0.5) * 3, oy = [0, 4, 4, 9, 9][n];
+  PX.pops.push({ u, kind, grp, v, dv: kind === 'sk' || kind === 'miss' ? v : v * 0.5, x: p.x + ox, y: p.y - hOf(u) - 6 - oy, col, sz, t0: now, tl: now, bump: now });
 }
+const popText = q => q.kind === 'sk' ? q.v : q.kind === 'miss' ? '落空' : q.kind === 'heal' ? '+' + fmtK(Math.round(q.dv)) : fmtK(Math.round(q.dv));
 function pxEvent(e) {
   const u = e.u, now = PX.now;
   if (e.k === 'strike') {
@@ -3947,7 +3954,7 @@ function pxEvent(e) {
   }
   if (e.k === 'dot') { popAdd(u, now, 'dot', e.v); if (u.side === 1) PX.total += e.v; }
   if (e.k === 'heal') { popAdd(u, now, 'heal', e.v); const p = curPos(u); burst(p.x, p.y - hOf(u) * 0.5, 7, ['#7aff9a', '#d8ffd8'], 14, 0.7, 1.8, 22); if (e.s) PX.pillars.push({ x: p.x, y: p.y, h: hOf(u) + 14, t0: now, col: e.s.lv === 2 ? '#a8ffb8' : '#d8ffe0' }); sfx('heal', 0.12); }
-  if (e.k === 'skill') { if (typeof vfxPlay === 'function' && vfxPlay(u, e.v)) { const d = VFX[e.v]; PX.cineUntil = Math.max(PX.cineUntil || 0, now + (MVDUR[d.mv] || 0.4) * (d.hit || 0.2)); } popAdd(u, now, 'sk', e.v); const p = curPos(u), col = fxCol(u, e.v); PX.rings.push({ u, t0: now, col }); burst(p.x, p.y - hOf(u) * 0.5, 10, [col, '#ffffff'], 30, 0.45, 1.8, 10); sfx('magic', 0.1); }
+  if (e.k === 'skill') { const own = typeof vfxPlay === 'function' && vfxPlay(u, e.v); if (own) { const d = VFX[e.v]; PX.cineUntil = Math.max(PX.cineUntil || 0, now + (MVDUR[d.mv] || 0.4) * (d.hit || 0.2)); } else popAdd(u, now, 'sk', e.v); const p = curPos(u), col = fxCol(u, e.v); PX.rings.push({ u, t0: now, col }); burst(p.x, p.y - hOf(u) * 0.5, 10, [col, '#ffffff'], 30, 0.45, 1.8, 10); sfx('magic', 0.1); }
   if (e.k === 'miss') { popAdd(u, now, 'miss', 0); sfx('miss', 0.08); }
   // 法師大招：被打的那一排一起炸開；弓手穿透：整路一道光
   if (e.k === 'col' && e.v) { e.v.forEach(t => { const p = curPos(t); PX.booms.push({ x: p.x, y: p.y - 8, t0: now, col: e.s ? fxCol(e.s.u, e.s.n) : '#ffb04a' }); burst(p.x, p.y - 10, 16, ['#ffb347', '#ff5a3a', '#ffe680'], 60, 0.55, 2.4); }); sfx('boom', 0.1); shake(3); }
@@ -3961,7 +3968,7 @@ function pxEvent(e) {
       if (typeof vfxPlay === 'function' && vfxPlay(u, u.ultN, cd)) { const d = VFX[u.ultN]; PX.cineUntil = now + cd + (MVDUR[d.mv] || 0.4) * (d.hit || 0.2); } else PX.cineUntil = now + cd;
       sfx('ult', 0.15); shake(u.big ? 4 : 2); if (u.big) flashBat('#ff3a2a');
       burst(p.x, p.y - hOf(u) * 0.5, 22, [PX.cine.col, '#ffffff'], 55, 0.7, 2.2, 15);
-    } else { sfx('ult', 0.15); shake(1.5); hitStop(0.1); burst(p.x, p.y - hOf(u) * 0.5, 14, ['#ff5a3a', '#ffb347'], 40, 0.5, 1.6); } if (u.side === 0 && u.line && (!PX.bubble || now - PX.bubble.t0 > 1.6)) PX.bubble = { u, text: u.line.replace(/^「|」$/g, ''), t0: now }; }
+    } else { sfx('ult', 0.15); shake(1.5); hitStop(0.1); burst(p.x, p.y - hOf(u) * 0.5, 14, ['#ff5a3a', '#ffb347'], 40, 0.5, 1.6); } if (u.side === 0 && u.line && (PX.nBub || 0) < 2 && (!PX.bubble || now - PX.bubble.t0 > 4) && PX.pops.filter(q => now - q.tl < 0.4).length < 3 && Math.random() < 0.5) { PX.bubble = { u, text: u.line.replace(/^「|」$/g, ''), t0: now }; PX.nBub = (PX.nBub || 0) + 1; } }
 }
 const scaleOf = u => u.side === 0 ? 1 : u.big === 2 ? 1 : u.big === 1 ? 1.5 : u.elite ? 1.2 : 1;
 const hOf = u => u.side === 0 ? (sprOf(u) ? Math.round(28 * sprScale(u) + (artDim(sprKey(u))[1] - 56) * 0.5 * sprScale(u)) : 26) : sprOf(u) ? Math.round(((typeof ARTH !== 'undefined' && ARTH[sprKey(u)]) || 56) * 0.5 * sprScale(u)) : Math.round(monHeight(u.n) * scaleOf(u));
@@ -3971,7 +3978,7 @@ function pxInit(wrap) {
   PX.cv = wrap.querySelector('canvas'); PX.g = PX.cv.getContext('2d');
   const vw = wrap.clientWidth || innerWidth, vh = wrap.clientHeight || innerHeight; PX.LH = Math.max(300, Math.min(520, Math.round(PX.LW * vh / vw))); PX.GY = Math.round(PX.LH * 0.34); const spread = clamp(Math.round(PX.LH * 0.3), 80, 130), bot = PX.LH - 62; ROWY = [bot - spread, bot - spread / 2, bot];
   PX.low = document.createElement('canvas'); PX.low.width = PX.LW; PX.low.height = PX.LH; PX.lg = PX.low.getContext('2d');
-  PX.pops = []; PX.shots = []; PX.rings = []; PX.booms = []; PX.beams = []; PX.parts = []; PX.slashes = []; PX.impacts = []; PX.pillars = []; PX.cine = null; PX.cineUntil = 0; PX.fxq = []; PX.vfx = []; PX.vq = []; PX.shk = 0; PX.stopUntil = 0; PX.bubble = null; PX.total = 0;
+  PX.pops = []; PX.shots = []; PX.rings = []; PX.booms = []; PX.beams = []; PX.parts = []; PX.slashes = []; PX.impacts = []; PX.pillars = []; PX.cine = null; PX.cineUntil = 0; PX.fxq = []; PX.vfx = []; PX.vq = []; PX.shk = 0; PX.stopUntil = 0; PX.bubble = null; PX.nBub = 0; PX.total = 0;
   pxResize();
 }
 function pxResize() {
@@ -4095,13 +4102,18 @@ function pxDraw(now) {
       g.fillStyle = full ? (Math.floor(now * 8) % 2 ? '#ffe94a' : '#ffffff') : u.side === 0 ? '#4ab4ff' : '#b07aff'; g.fillRect(bx, ey, bw * er, eh); }
     g.lineWidth = Math.max(2, k * 0.9); g.strokeStyle = 'rgba(0,0,0,.7)';
     if (u.elite) { const tx = '★' + (u.affN || ''); g.font = `700 ${Math.round(4.2 * k)}px system-ui,sans-serif`; g.strokeText(tx, p.x * k, by - 1.2 * k); g.fillStyle = '#ffd23f'; g.fillText(tx, p.x * k, by - 1.2 * k); }   // 等級改到 VS 列看，頭上只留血條
-    // 狀態小圖示
-    const ic = []; if (u.dot.some(d => d.k === 'burn')) ic.push('🔥'); if (u.dot.some(d => d.k === 'poison')) ic.push('☠'); if (u.slow > 0) ic.push('🐌'); if (bval(u, 'defDown') > 0) ic.push('💔'); if (u.energy >= 100) ic.push('⚡');
-    if (ic.length) { g.font = `${Math.round(4 * k)}px system-ui`; g.fillText(ic.join(''), p.x * k, by - (u.elite ? 5.5 : 1.5) * k); }
   }
   // 傷害數字
-  PX.pops = PX.pops.filter(q => now - q.t0 < 0.9);
-  for (const q of PX.pops) { const t = (now - q.t0) / 0.9; g.globalAlpha = t < 0.7 ? 1 : 1 - (t - 0.7) / 0.3; const bz = t < 0.12 ? 1 + (1 - t / 0.12) * (q.kind === 'crit' ? 0.9 : 0.45) : 1; g.font = `900 ${Math.round((q.sz || 5) * k * bz)}px system-ui,sans-serif`; g.lineWidth = Math.max(3, k * 1.5); g.lineJoin = 'round'; g.strokeStyle = 'rgba(0,0,0,.85)'; const y = (q.y - t * 12) * k; g.strokeText(q.t, q.x * k, y); g.fillStyle = q.col; g.fillText(q.t, q.x * k, y); }
+  PX.pops = PX.pops.filter(q => now - q.tl < POPLIFE);
+  for (const q of PX.pops) {
+    if (q.dv < q.v) q.dv = Math.min(q.v, q.dv + Math.max(1, (q.v - q.dv) * 0.35));   // 滾數字
+    const t = (now - q.tl) / POPLIFE, age = now - q.t0, bt = now - q.bump, cr = q.kind === 'crit';
+    g.globalAlpha = t < 0.65 ? 1 : 1 - (t - 0.65) / 0.35;
+    const bz = bt < 0.12 ? 1 + (1 - bt / 0.12) * (cr ? 0.7 : 0.3) : 1;
+    g.font = `900 ${Math.round((q.sz || 5) * k * bz)}px system-ui,sans-serif`; g.lineWidth = Math.max(3, k * (cr ? 1.8 : 1.3)); g.lineJoin = 'round';
+    g.strokeStyle = cr ? 'rgba(90,20,0,.95)' : 'rgba(0,0,0,.85)'; const y = (q.y - Math.min(age, 1.2) * 10) * k, tx = popText(q);
+    g.strokeText(tx, q.x * k, y); g.fillStyle = q.col; g.fillText(tx, q.x * k, y);
+  }
   g.globalAlpha = 1;
   if (cn) {
     const cD = cn.dur || 0.95, t = now - cn.t0, a = t < cD - 0.35 ? 1 : Math.max(0, 1 - (t - (cD - 0.35)) / 0.35), sc = t < 0.12 ? 1.6 - t / 0.12 * 0.6 : 1, W = PX.cv.width, cy = PX.cv.height * 0.4;
