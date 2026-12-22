@@ -282,8 +282,15 @@ button,div,span{touch-action:manipulation}
 .vtip{font-size:12.5px;text-align:center;color:var(--sub);margin-top:8px;cursor:pointer}
 html:has(#sheet.on),html:has(#dlg.on){overflow:hidden}html:has(#sheet.on) body,html:has(#dlg.on) body{overflow:hidden}#dlg .in{overscroll-behavior:contain;overflow:auto;max-height:85vh}
 .vp{position:relative}.vp .vlv{position:absolute;right:1px;bottom:0;font-style:normal;font-size:8px;font-weight:800;line-height:1;color:#fff;text-shadow:0 0 2px #000,0 0 2px #000}
+#bat .ultbn{position:absolute;inset:0;z-index:4;pointer-events:none;background:rgba(0,0,0,.18);animation:ubg .8s ease-out forwards;display:flex;align-items:flex-start;padding-top:26vh}
+#bat .ultbn .ub{width:100%;padding:10px 0;background:linear-gradient(90deg,transparent,rgba(20,16,8,.92) 15%,rgba(20,16,8,.92) 85%,transparent);text-align:center;color:#fff;animation:ubin .8s cubic-bezier(.2,.8,.2,1) forwards;border-top:2px solid #e8c37a;border-bottom:2px solid #e8c37a}
+#bat .ultbn b{display:block;font-size:13px;color:#e8c37a;letter-spacing:2px}#bat .ultbn span{display:block;font-size:24px;font-weight:900;letter-spacing:4px;text-shadow:0 2px 0 #000}
+#bat .ultbn.foe .ub{border-color:#ff5a3a}#bat .ultbn.foe b{color:#ff8a6a}
+@keyframes ubg{0%{opacity:0}15%{opacity:1}75%{opacity:1}100%{opacity:0}}
+@keyframes ubin{0%{transform:translateX(60%);opacity:0}20%{transform:translateX(0);opacity:1}75%{transform:translateX(0);opacity:1}100%{transform:translateX(-40%);opacity:0}}
+#bat .batflash{position:absolute;inset:0;z-index:4;pointer-events:none;opacity:.35;animation:bfl .35s ease-out forwards}@keyframes bfl{to{opacity:0}}
 </style></head><body><div id="vnew"></div><div id="net"></div><div id="busy"><div class="bx">處理中…</div></div><div id="app"></div><div class="tabs"></div><div id="bat"></div><div id="sheet"><div class="in"></div></div><div id="toast"></div><div id="dlg"></div><div id="tut"></div><script>
-const BUILD = '1797937868';
+const BUILD = '1797938713';
 // 冒險這件小事 — 遊戲資料
 const JOBS = {
   adv:  { n: '冒險家', row: 'front', atk: 'p', base: { hp: 120, pa: 14, ma: 10, pd: 8, md: 8, spd: 100, agi: 10, hit: 95 } },
@@ -3065,10 +3072,49 @@ function homeOf(u) { const h = homeE(u); return scrPos(h.x, h.y); }
 function curPos(u) { if (u.x == null) return homeOf(u); return scrPos(u.x, u.y); }
 function posOf(u) {
   const c = curPos(u); let x = c.x, y = c.y, atk = 0;
+  if (u._kb != null) { const t = (PX.now - u._kb) / 0.16; if (t >= 1) u._kb = null; else x += (u._kbd || 0) * 2.2 * (1 - t); }
   if (u._lunge != null) { const t = (PX.now - u._lunge) / 0.25; if (t >= 1) u._lunge = null; else { atk = 1; x += (u.side === 0 ? 1 : -1) * (isMelee(u) ? 4 : 1.5) * Math.sin(t * Math.PI); } }
   return { x, y, walk: u.walk, atk };
 }
 
+
+// ---------- 打擊感：音效（程式直接合成，不用音檔）、頓幀、畫面震動、粒子、擊退 ----------
+let AC = null, SFXOUT = null; const SFXLAST = {};
+function acGet() {
+  if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); const c = AC.createDynamicsCompressor(), g = AC.createGain(); g.gain.value = 0.55; g.connect(c); c.connect(AC.destination); SFXOUT = g; } catch (e) { AC = null; } }
+  if (AC && AC.state === 'suspended') AC.resume(); return AC;
+}
+['touchstart', 'mousedown'].forEach(ev => document.addEventListener(ev, () => acGet(), { passive: true }));   // iPhone 要先摸過螢幕才能出聲
+const sfxOn = () => !(typeof S !== 'undefined' && S && S.set && S.set.sfx === 0);
+const shakeOn = () => !(typeof S !== 'undefined' && S && S.set && S.set.vib === 0);
+function tone(ac, t0, type, f0, f1, dur, vol) { const o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t0); if (f1) o.frequency.exponentialRampToValueAtTime(f1, t0 + dur); g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur); o.connect(g); g.connect(SFXOUT); o.start(t0); o.stop(t0 + dur + 0.03); }
+const NOISE = {};
+function noise(ac, t0, dur, vol, f, type) {
+  const key = Math.round(dur * 100); if (!NOISE[key]) { const n = Math.floor(ac.sampleRate * dur), b = ac.createBuffer(1, n, ac.sampleRate), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 2); NOISE[key] = b; }
+  const s = ac.createBufferSource(); s.buffer = NOISE[key]; const fl = ac.createBiquadFilter(); fl.type = type || 'bandpass'; fl.frequency.value = f; fl.Q.value = 0.9; const g = ac.createGain(); g.gain.value = vol; s.connect(fl); fl.connect(g); g.connect(SFXOUT); s.start(t0);
+}
+const SFX = {
+  hit: (a, t) => { noise(a, t, 0.08, 0.5, 1300); tone(a, t, 'triangle', 150, 55, 0.09, 0.25); },
+  crit: (a, t) => { noise(a, t, 0.14, 0.7, 2600); tone(a, t, 'square', 520, 110, 0.13, 0.12); tone(a, t, 'sine', 95, 40, 0.18, 0.4); },
+  arrow: (a, t) => noise(a, t, 0.12, 0.18, 4200, 'highpass'),
+  magic: (a, t) => { tone(a, t, 'sine', 520, 1250, 0.16, 0.1); tone(a, t + 0.02, 'triangle', 780, 1600, 0.12, 0.05); },
+  heal: (a, t) => { tone(a, t, 'sine', 660, 990, 0.18, 0.09); tone(a, t + 0.07, 'sine', 990, 1320, 0.2, 0.07); },
+  miss: (a, t) => noise(a, t, 0.07, 0.12, 5200, 'highpass'),
+  ult: (a, t) => { noise(a, t, 0.4, 0.35, 700, 'lowpass'); tone(a, t, 'sawtooth', 180, 900, 0.35, 0.08); tone(a, t + 0.3, 'sine', 120, 45, 0.3, 0.45); },
+  boom: (a, t) => { noise(a, t, 0.45, 0.8, 380, 'lowpass'); tone(a, t, 'sine', 85, 30, 0.45, 0.55); },
+  die: (a, t) => tone(a, t, 'square', 320, 70, 0.22, 0.07),
+};
+function sfx(k, gap) {
+  if (!sfxOn() || (B && B.replay)) return; const a = acGet(); if (!a || a.state !== 'running' || !SFXOUT) return;
+  const now = a.currentTime; if (SFXLAST[k] && now - SFXLAST[k] < (gap || 0.06)) return; SFXLAST[k] = now;
+  try { SFX[k](a, now); } catch (e) { }
+}
+function shake(a) { if (shakeOn()) PX.shk = Math.max(PX.shk || 0, a); }
+function hitStop(sec) { PX.stopUntil = Math.max(PX.stopUntil || 0, PX.now + sec); }
+function burst(x, y, n, cols, spd, life, sz, up) {
+  for (let i = 0; i < n; i++) { const a = Math.random() * Math.PI * 2, v = spd * (0.4 + Math.random() * 0.8); PX.parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.7 - (up || 0), t0: PX.now, life: life * (0.7 + Math.random() * 0.6), col: cols[i % cols.length], sz }); }
+  if (PX.parts.length > 320) PX.parts.splice(0, PX.parts.length - 320);
+}
 // ---------- 事件 ----------
 // 傷害數字：同一個人 0.15 秒內的同一種數字合併成一個；同時有好幾個數字時左右上下錯開，不會疊在一起
 const fmtK = v => v >= 1e5 ? (Math.round(v / 1e3) / 10) + '萬' : fmt(v);
@@ -3084,17 +3130,31 @@ function popAdd(u, now, kind, v) {
 function pxEvent(e) {
   const u = e.u, now = PX.now;
   if (e.k === 'strike') {
-    const t = e.v; if (!t) return; u._tgt = t; u._lunge = now; const tp = curPos(t), up = curPos(u);
+    const t = e.v; if (!t) return; u._tgt = t; u._lunge = now; t._by = u; const tp = curPos(t), up = curPos(u);
+    if (!isMelee(u) && !u.big) sfx(u.job === 'arc' ? 'arrow' : 'magic', 0.08);
     if (!isMelee(u)) { const col = u.job === 'arc' ? '#e8e0c8' : u.job === 'sag' ? '#fff6a0' : u.job === 'mag' ? '#7ad8ff' : '#ff8a5a'; PX.shots.push({ x0: up.x + (u.side === 0 ? 6 : -6), y0: up.y - 12, x1: tp.x, y1: tp.y - 10, t0: now, dur: 0.22, col, arrow: u.job === 'arc' }); }
   }
-  if (e.k === 'hit') { u._hurt = now; popAdd(u, now, e.c ? 'crit' : 'hit', e.v); if (u.side === 1) PX.total += e.v; }
+  if (e.k === 'hit') {
+    u._hurt = now; popAdd(u, now, e.c ? 'crit' : 'hit', e.v); if (u.side === 1) PX.total += e.v;
+    const by = u._by, p = curPos(u), hy = p.y - hOf(u) * 0.5, j = by ? by.job : 'war';
+    u._kb = now; u._kbd = u.side === 0 ? -1 : 1;   // 被打到往後退一點
+    if (by && isMelee(by)) { PX.slashes.push({ x: p.x, y: hy, dir: by.side === 0 ? 1 : -1, t0: now, c: e.c }); burst(p.x, hy, e.c ? 9 : 4, ['#ffffff', '#fff3b0'], 38, 0.25, 1.4); }
+    else if (j === 'mag') burst(p.x, hy, e.c ? 12 : 7, ['#7ad8ff', '#c8a0ff', '#ffffff'], 30, 0.35, 1.6);
+    else if (j === 'arc') burst(p.x, hy, e.c ? 8 : 4, ['#fff6c8', '#ffd23f'], 45, 0.2, 1.2);
+    else burst(p.x, hy, e.c ? 8 : 4, ['#ff8a5a', '#ffd23f'], 35, 0.3, 1.4);
+    if (e.c) { sfx('crit', 0.05); shake(2.2); hitStop(0.05); } else sfx('hit', 0.05);
+    if (!u.alive && !u._deadT) { u._deadT = now; burst(p.x, hy, u.big ? 30 : 16, u.side === 1 ? ['#ffffff', '#d8d8d8', '#ffd23f'] : ['#ff5a3a', '#ffffff'], 50, 0.6, 1.8, 10); sfx('die', 0.05); if (u.big) { shake(5); hitStop(0.15); sfx('boom', 0.1); } }
+  }
   if (e.k === 'dot') { popAdd(u, now, 'dot', e.v); if (u.side === 1) PX.total += e.v; }
-  if (e.k === 'heal') popAdd(u, now, 'heal', e.v);
-  if (e.k === 'miss') popAdd(u, now, 'miss', 0);
+  if (e.k === 'heal') { popAdd(u, now, 'heal', e.v); const p = curPos(u); burst(p.x, p.y - hOf(u) * 0.5, 4, ['#7aff9a', '#d8ffd8'], 10, 0.6, 1.3, 18); sfx('heal', 0.12); }
+  if (e.k === 'miss') { popAdd(u, now, 'miss', 0); sfx('miss', 0.08); }
   // 法師大招：被打的那一排一起炸開；弓手穿透：整路一道光
-  if (e.k === 'col' && e.v) e.v.forEach(t => { const p = curPos(t); PX.booms.push({ x: p.x, y: p.y - 8, t0: now }); });
-  if (e.k === 'lane') { const t = e.v, up = curPos(u), tp = curPos(t); PX.beams.push({ x0: up.x, y: (t.big ? up.y : tp.y) - 10, dir: u.side === 0 ? 1 : -1, t0: now }); }
-  if (e.k === 'ult') { PX.rings.push({ u, t0: now }); if (u.side === 0 && u.line && (!PX.bubble || now - PX.bubble.t0 > 1.6)) PX.bubble = { u, text: u.line.replace(/^「|」$/g, ''), t0: now }; }
+  if (e.k === 'col' && e.v) { e.v.forEach(t => { const p = curPos(t); PX.booms.push({ x: p.x, y: p.y - 8, t0: now }); burst(p.x, p.y - 10, 10, ['#ffb347', '#ff5a3a', '#ffe680'], 45, 0.5, 1.8); }); sfx('boom', 0.1); shake(3); }
+  if (e.k === 'lane') { const t = e.v, up = curPos(u), tp = curPos(t); PX.beams.push({ x0: up.x, y: (t.big ? up.y : tp.y) - 10, dir: u.side === 0 ? 1 : -1, t0: now }); sfx('arrow', 0.05); shake(1.5); }
+  if (e.k === 'ult') {
+    PX.rings.push({ u, t0: now });
+    if (u.big) { sfx('boom', 0.1); shake(5); hitStop(0.12); flashBat('#ff3a2a'); }
+    else { sfx('ult', 0.15); shake(1.5); hitStop(0.1); if (u.side === 0) ultBanner(u); const p = curPos(u); burst(p.x, p.y - hOf(u) * 0.5, 14, u.side === 0 ? ['#ffe680', '#ffffff'] : ['#ff5a3a', '#ffb347'], 40, 0.5, 1.6); } if (u.side === 0 && u.line && (!PX.bubble || now - PX.bubble.t0 > 1.6)) PX.bubble = { u, text: u.line.replace(/^「|」$/g, ''), t0: now }; }
 }
 const scaleOf = u => u.side === 0 ? 1 : u.big === 2 ? 1 : u.big === 1 ? 1.5 : u.elite ? 1.2 : 1;
 const hOf = u => u.side === 0 ? (sprOf(u) ? Math.round(28 * sprScale(u) + (artDim(sprKey(u))[1] - 56) * 0.5 * sprScale(u)) : 26) : sprOf(u) ? Math.round(((typeof ARTH !== 'undefined' && ARTH[sprKey(u)]) || 56) * 0.5 * sprScale(u)) : Math.round(monHeight(u.n) * scaleOf(u));
@@ -3104,7 +3164,7 @@ function pxInit(wrap) {
   PX.cv = wrap.querySelector('canvas'); PX.g = PX.cv.getContext('2d');
   const vw = wrap.clientWidth || innerWidth, vh = wrap.clientHeight || innerHeight; PX.LH = Math.max(300, Math.min(520, Math.round(PX.LW * vh / vw))); PX.GY = Math.round(PX.LH * 0.34); const spread = clamp(Math.round(PX.LH * 0.3), 80, 130), bot = PX.LH - 62; ROWY = [bot - spread, bot - spread / 2, bot];
   PX.low = document.createElement('canvas'); PX.low.width = PX.LW; PX.low.height = PX.LH; PX.lg = PX.low.getContext('2d');
-  PX.pops = []; PX.shots = []; PX.rings = []; PX.booms = []; PX.beams = []; PX.bubble = null; PX.total = 0;
+  PX.pops = []; PX.shots = []; PX.rings = []; PX.booms = []; PX.beams = []; PX.parts = []; PX.slashes = []; PX.shk = 0; PX.stopUntil = 0; PX.bubble = null; PX.total = 0;
   pxResize();
 }
 function pxResize() {
@@ -3118,6 +3178,7 @@ function pxDraw(now) {
   const all = B.heroes.concat(B.foes).map(u => ({ u, p: posOf(u) })).sort((a, b) => a.p.y - b.p.y);
   for (const { u, p } of all) {
     const f = u.side === 0 ? 1 : -1, W = u._hurt && now - u._hurt < 0.12 ? '#ffffff' : null, sc = scaleOf(u);
+    if (!u.alive && u.side === 1 && u._deadT && now - u._deadT > 0.5) continue;
     PG.save(); PG.globalAlpha = u.alive ? 1 : 0.35;
     // 影子
     PG.globalAlpha *= 0.3; PG.fillStyle = '#000'; PG.beginPath(); PG.ellipse(p.x, p.y, 8 * sc, 2 * sc, 0, 0, Math.PI * 2); PG.fill(); PG.globalAlpha = u.alive ? 1 : 0.35;
@@ -3154,7 +3215,8 @@ function pxDraw(now) {
   for (const { u, p } of all) {
     const im = sprOf(u); if (!im) continue;
     const fr = !u.alive ? 2 : u._hurt && now - u._hurt < 0.25 ? 2 : p.atk ? 1 : 0, sc = 0.5 * k * sprScale(u), [FW, FH] = artDim(sprKey(u)), w = FW * sc, h = FH * sc;
-    g.save(); g.imageSmoothingEnabled = false; g.globalAlpha = u.alive ? 1 : 0.4;
+    const fade = !u.alive && u.side === 1 && u._deadT ? Math.max(0, 1 - (now - u._deadT) / 0.5) : 1; if (!fade) continue;
+    g.save(); g.imageSmoothingEnabled = false; g.globalAlpha = u.alive ? 1 : 0.4 * fade;
     const bob = p.walk ? (Math.floor(PX.frame / 5) % 2) * k : 0;
     g.translate(p.x * k, p.y * k - bob); if (!u.alive) g.rotate(-Math.PI / 2);
     if (u.side === 1 && u.alive && (u.elite || (u.charge > 0 && Math.floor(PX.frame / 4) % 2))) { g.shadowColor = u.charge > 0 ? '#ff3a2a' : '#ffd23f'; g.shadowBlur = 3 * k; }
@@ -3162,6 +3224,12 @@ function pxDraw(now) {
     if (u._hurt && now - u._hurt < 0.1) { g.globalCompositeOperation = 'source-atop'; }
     g.restore();
   }
+  // 刀光、粒子
+  PX.slashes = PX.slashes.filter(q => now - q.t0 < 0.18);
+  for (const q of PX.slashes) { const t = (now - q.t0) / 0.18, r = (q.c ? 11 : 8) * k; g.save(); g.globalAlpha = 1 - t; g.strokeStyle = q.c ? '#ffe680' : '#ffffff'; g.lineWidth = (q.c ? 2.2 : 1.6) * k * (1 - t * 0.5); g.beginPath(); const a0 = q.dir > 0 ? -2.3 : -0.85, sweep = 1.6 * Math.min(1, t * 2.5); g.arc(q.x * k - q.dir * 3 * k, q.y * k, r, q.dir > 0 ? a0 : a0 - sweep + 1.6, q.dir > 0 ? a0 + sweep : a0 + 1.6, false); g.stroke(); g.restore(); }
+  PX.parts = PX.parts.filter(q => now - q.t0 < q.life);
+  for (const q of PX.parts) { const t = (now - q.t0), a = 1 - t / q.life; q.x += q.vx * dt; q.y += q.vy * dt; q.vy += 40 * dt; g.globalAlpha = Math.max(0, a); g.fillStyle = q.col; const z = q.sz * k * (0.6 + a * 0.4); g.fillRect(q.x * k - z / 2, q.y * k - z / 2, z, z); }
+  g.globalAlpha = 1;
   // 血條、等級
   g.textAlign = 'center'; g.textBaseline = 'alphabetic';
   for (const { u, p } of all) {
@@ -3178,7 +3246,7 @@ function pxDraw(now) {
   }
   // 傷害數字
   PX.pops = PX.pops.filter(q => now - q.t0 < 0.9);
-  for (const q of PX.pops) { const t = (now - q.t0) / 0.9; g.globalAlpha = t < 0.7 ? 1 : 1 - (t - 0.7) / 0.3; g.font = `900 ${Math.round((q.sz || 5) * k)}px system-ui,sans-serif`; g.lineWidth = Math.max(2, k); g.strokeStyle = 'rgba(0,0,0,.8)'; const y = (q.y - t * 10) * k; g.strokeText(q.t, q.x * k, y); g.fillStyle = q.col; g.fillText(q.t, q.x * k, y); }
+  for (const q of PX.pops) { const t = (now - q.t0) / 0.9; g.globalAlpha = t < 0.7 ? 1 : 1 - (t - 0.7) / 0.3; const bz = t < 0.12 ? 1 + (1 - t / 0.12) * (q.kind === 'crit' ? 0.9 : 0.45) : 1; g.font = `900 ${Math.round((q.sz || 5) * k * bz)}px system-ui,sans-serif`; g.lineWidth = Math.max(2, k); g.strokeStyle = 'rgba(0,0,0,.8)'; const y = (q.y - t * 10) * k; g.strokeText(q.t, q.x * k, y); g.fillStyle = q.col; g.fillText(q.t, q.x * k, y); }
   g.globalAlpha = 1;
   // 台詞泡泡
   if (PX.bubble && now - PX.bubble.t0 < 1.6 && PX.bubble.u.alive) {
@@ -3190,6 +3258,8 @@ function pxDraw(now) {
     g.beginPath(); g.moveTo(p.x * k - 2 * k, by + ph); g.lineTo(p.x * k, by + ph + 3 * k); g.lineTo(p.x * k + 2 * k, by + ph); g.fill();
     g.fillStyle = '#1a1a1a'; g.textAlign = 'left'; g.fillText(b.text, bx + 2.5 * k, by + 5.4 * k, 90 * k); g.textAlign = 'center';
   }
+  // 畫面震動（用 CSS 移動畫布，不影響畫的內容）
+  if (PX.shk > 0.05) { const a = PX.shk * PX.cv.clientWidth / PX.LW; PX.cv.style.transform = `translate(${((Math.random() - 0.5) * 2 * a).toFixed(1)}px,${((Math.random() - 0.5) * 2 * a).toFixed(1)}px)`; PX.shk *= Math.pow(0.0005, dt); } else if (PX.shk) { PX.shk = 0; PX.cv.style.transform = ''; }
   // 教學用的熱區（跟著角色）
   const hb = document.getElementById('bgrid');
   if (hb) for (const { u, p } of all) { if (u.side !== 0) continue; let el = hb.querySelector(`[data-id="${u.id}"]`); if (!el) { el = document.createElement('div'); el.className = 'hot'; el.dataset.id = u.id; hb.appendChild(el); } const css = PX.cv.clientWidth / PX.LW; el.style.cssText = `left:${(p.x - 10) * css}px;top:${(p.y - 30) * css}px;width:${20 * css}px;height:${32 * css}px`; }
@@ -3226,6 +3296,17 @@ function avHTML(id, s, full) {
   const [fw, fh] = artDim(id === 'hero' ? heroArtKey() || id : id);
   return full ? `<span class="avf av-${id}" style="width:${s}px;height:${Math.round(s * fh / fw)}px"></span>` : `<span class="av av-${id}" style="--s:${s}px"></span>`;
 }
+
+// 大招橫幅：畫面暗一下，中間閃過「角色名・招式名」
+function ultBanner(u) {
+  const bat = document.getElementById('bat'); if (!bat) return;
+  // 一次只放一條；前一條還在就排隊（最多排 1 個），不會疊在一起
+  const t = performance.now(); if (PX.ubUntil && t < PX.ubUntil) { if (!PX.ubQ) { PX.ubQ = u; setTimeout(() => { const q = PX.ubQ; PX.ubQ = null; if (q && B && !B.over) ultBanner(q); }, PX.ubUntil - t + 30); } return; }
+  PX.ubUntil = t + 750;
+  const el = document.createElement('div'); el.className = 'ultbn' + (u.side === 1 ? ' foe' : ''); el.innerHTML = `<div class="ub"><b>${esc(u.n)}</b><span>${esc(ULTN[u.ult] || '大招')}</span></div>`;
+  bat.appendChild(el); setTimeout(() => el.remove(), 800);
+}
+function flashBat(col) { const bat = document.getElementById('bat'); if (!bat) return; const el = document.createElement('div'); el.className = 'batflash'; el.style.background = col; bat.appendChild(el); setTimeout(() => el.remove(), 350); }
 // 冒險這件小事 — 畫面
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -3385,6 +3466,7 @@ function doNewbie() {
 }
 function settingsSheet() {
   sheet(`<div class="big">設定</div>${gmOn() ? `<button class="pri mt" style="width:100%" ${on(gmSheet)}>GM 工具</button>` : ''}${accBlock()}${renameBlock()}
+  <h3>戰鬥</h3><div class="btns"><button class="sm${S.set.sfx === 0 ? '' : ' pri'}" ${on(() => { S.set.sfx = S.set.sfx === 0 ? 1 : 0; save(); settingsSheet(); if (S.set.sfx) { acGet(); sfx('hit'); } })}>音效：${S.set.sfx === 0 ? '關' : '開'}</button><button class="sm${S.set.vib === 0 ? '' : ' pri'}" ${on(() => { S.set.vib = S.set.vib === 0 ? 1 : 0; save(); settingsSheet(); })}>畫面震動：${S.set.vib === 0 ? '關' : '開'}</button></div>
   <h3>備份</h3><p class="sub" style="font-size:12px">把下面的文字複製起來存好，換手機時貼回來就能還原。</p>
   <textarea id="bk" style="width:100%;height:70px;font-size:10px" readonly>${btoa(unescape(encodeURIComponent(JSON.stringify(S))))}</textarea>
   <div class="btns mt"><button ${on(() => { const t = $('#bk'); t.select(); try { navigator.clipboard.writeText(t.value); toast('已複製'); } catch (e) { document.execCommand('copy'); toast('已複製'); } })}>複製備份</button>
@@ -3820,7 +3902,7 @@ function drawBat() {
 }
 function loop(now) {
   const dt = Math.min(0.1, (now - LT) / 1000); LT = now;
-  if (B && !B.over && !B.pause) { B.acc = (B.acc || 0) + dt * (B.spd || 1); while (B.acc >= TICK && !B.over) { step(TICK); B.tick++; B.acc -= TICK; } }
+  if (B && !B.over && !B.pause && !(PX.stopUntil > now / 1000)) { B.acc = (B.acc || 0) + dt * (B.spd || 1); while (B.acc >= TICK && !B.over) { step(TICK); B.tick++; B.acc -= TICK; } }
   drawBat();
   if (B && B.tutStep && !TUT.a) introTut();
   if (B && B.over) { setTimeout(() => battleEnd(), 900); return; }
