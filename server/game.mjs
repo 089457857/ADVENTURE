@@ -124,19 +124,19 @@ const isBeast = n => /狼|兔|狐|犬|蛇|鰻|蜥|蠍|蟾蜍|鱷|猛瑪|鷹|鳥|
 const GSK = {
   heal:    { n: '全體回血', cd: 25, d: '全體回復 20% 血量', how: '一開始就有' },
   emerg:   { n: '緊急治療', cd: 15, d: '血量最低的隊友回復 50% 血量', how: '打倒巨菇王' },
-  guard:   { n: '全體防禦', cd: 30, d: '全體受到的傷害減少 40%，持續 5 秒', how: '冰雪第 5 關' },
+  guard:   { n: '全體防禦', cd: 30, d: '全體受到的傷害減少 40%，持續 5 秒', how: '冰雪第 10 關' },
   warcry:  { n: '戰吼', cd: 35, d: '全體攻擊提升 30%，持續 8 秒', how: '打倒冰霜巨人' },
-  cleanse: { n: '淨化', cd: 20, d: '解除全體的異常狀態', how: '熔岩第 5 關' },
+  cleanse: { n: '淨化', cd: 20, d: '解除全體的異常狀態', how: '熔岩第 10 關' },
   flash:   { n: '閃光彈', cd: 40, d: '敵方全體暈眩 2 秒，可以打斷蓄力', how: '打倒炎魔王' },
-  barrier: { n: '守護結界', cd: 35, d: '全體獲得護盾（主角最大血量的 30%）', how: '海洋第 5 關' },
+  barrier: { n: '守護結界', cd: 35, d: '全體獲得護盾（主角最大血量的 30%）', how: '海洋第 10 關' },
   gale:    { n: '疾風', cd: 35, d: '全體速度提升 50%，持續 6 秒', how: '打倒熔岩海龍' },
-  armbrk:  { n: '破甲詛咒', cd: 35, d: '敵方全體防禦降低 30%，持續 8 秒', how: '天空第 5 關' },
+  armbrk:  { n: '破甲詛咒', cd: 35, d: '敵方全體防禦降低 30%，持續 8 秒', how: '天空第 10 關' },
   revive:  { n: '復活', cd: 60, d: '復活 1 名隊友（優先主角），回復 30% 血量', how: '打倒天穹泰坦' },
-  energy:  { n: '能量灌注', cd: 45, d: '全體大招能量 +50', how: '暗黑神殿第 5 關' },
+  energy:  { n: '能量灌注', cd: 45, d: '全體大招能量 +50', how: '暗黑神殿第 10 關' },
   invul:   { n: '無敵瞬間', cd: 60, d: '全體無敵 2 秒', how: '打倒黑龍王' },
   timestop:{ n: '時間停止', cd: 90, d: '敵方全體停止行動 4 秒', how: '主角覺醒（90 等）' },
 };
-const GSK_UNLOCK = { '0-10': 'emerg', '1-5': 'guard', '1-10': 'warcry', '2-5': 'cleanse', '2-10': 'flash', '3-5': 'barrier', '3-10': 'gale', '4-5': 'armbrk', '4-10': 'revive', '5-5': 'energy', '5-10': 'invul' };
+const GSK_UNLOCK = { '0-20': 'emerg', '1-10': 'guard', '1-20': 'warcry', '2-10': 'cleanse', '2-20': 'flash', '3-10': 'barrier', '3-20': 'gale', '4-10': 'armbrk', '4-20': 'revive', '5-10': 'energy', '5-20': 'invul' };
 
 // 裝備
 const SLOTS = ['wpn', 'head', 'body', 'feet', 'acc'];
@@ -163,7 +163,7 @@ const JOBW = {
 
 // 星星條件
 const STARC = {
-  noDeath: '沒有隊友倒下', heroAlive: '主角沒有倒下', fast45: '每一波都在 45 秒內打完', fast60: '每一波都在 60 秒內打完',
+  noDeath: '沒有隊友倒下', heroAlive: '主角沒有倒下', fast45: '30 秒內過關', fast60: '45 秒內過關',
   noGsk: '不使用守護技能', gsk1: '守護技能最多使用 1 次', max4: '最多 4 人出戰', max5: '最多 5 人出戰',
   needWar: '隊伍裡至少 1 名戰士', needArc: '隊伍裡至少 1 名弓手', needMag: '隊伍裡至少 1 名法師', needKni: '隊伍裡至少 1 名騎士', needRog: '隊伍裡至少 1 名盜賊',
   noSag: '不得攜帶賢者', onlyR: '夥伴只能用 R', elite: '擊倒菁英怪', half: '全隊血量保持在一半以上', noPot: '不使用藥水',
@@ -263,20 +263,20 @@ const STORYD = {
     ['米拉', '蘑菇……會跑？'],
     ['{name}', '冒險就是從小事開始的。走吧！'],
   ],
-  '0-5-pre': [
+  '0-10-pre': [
     ['米拉', '{name}大人，你看那邊！那個樹墩……在冒紫色的煙？'],
     ['樹墩老大', '吼——！這片森林……是我的地盤！'],
     ['米拉', '它身上一直噴出紫色的孢子……平常的樹墩不會這樣吧？'],
     ['{name}', '先打倒它再說！'],
   ],
-  '0-10-pre': [
+  '0-20-pre': [
     ['米拉', '越往森林深處，紫色的孢子就越多……'],
     ['米拉', '剛剛在路上撿到這個奇怪的徽章，上面畫著一隻眼睛。'],
     ['巨菇王', '渺小的人類……「那個人」給了我力量，這片森林將被孢子覆蓋！'],
     ['{name}', '「那個人」是誰？'],
     ['巨菇王', '打贏我，再來問吧！'],
   ],
-  '0-10-post': [
+  '0-20-post': [
     ['巨菇王', '呃啊……「那個人」……不會放過你們的……'],
     ['米拉', '紫色的孢子消失了！森林恢復正常了！'],
     ['村長', '做得好！不過……這個徽章，我好像在哪裡看過。'],
@@ -632,8 +632,10 @@ function dismantle(uids) {
 
 // ---------- 關卡 ----------
 const stageKey = (r, s) => r + '-' + s;
-const stageLv = (r, s) => r * 15 + 1 + Math.round((s - 1) * 14 / 9);
-function isOpen(r, s) { if (r === 0 && s === 1) return true; if (s > 1) return !!S.prog.clear[stageKey(r, s - 1)]; return !!S.prog.clear[stageKey(r - 1, 10)]; }
+// 每區 20 關、每關一波：第 10 關中頭目、第 20 關區域頭目
+const NSTG = 20, MIDS = 10;
+const stageLv = (r, s) => r * 15 + 1 + Math.round((s - 1) * 14 / (NSTG - 1));
+function isOpen(r, s) { if (r === 0 && s === 1) return true; if (s > 1) return !!S.prog.clear[stageKey(r, s - 1)]; return !!S.prog.clear[stageKey(r - 1, NSTG)]; }
 function hashN(str) { let h = 7; for (const ch of str) h = (h * 31 + ch.charCodeAt(0)) % 100003; return h; }
 const STARPOOL = Object.keys(STARC).filter(k => k !== 'noPot');
 function starConds(r, s) {
@@ -646,28 +648,25 @@ function starConds(r, s) {
 function stageWaves(r, s) { return seeded('w' + r + '-' + s + '-' + ((S && S.rs) >>> 0), () => stageWaves0(r, s)); }
 function stageWaves0(r, s) {
   const L = REGIONS[r].L, lv = stageLv(r, s), waves = [];
-  const nW = s === 5 || s === 10 ? 4 : s >= 6 ? 4 : 3;
-  const lay = Math.min(4, Math.floor((s - 1) / 2));
+  const lay = Math.min(4, Math.floor((s - 1) / 4));
   const mobs = L[lay];
-  for (let w = 0; w < nW; w++) {
-    const last = w === nW - 1;
-    if (last && (s === 5 || s === 10)) {
-      const boss = s === 10 ? REGIONS[r].boss : REGIONS[r].mid;
-      const nm = r === 0 && s === 5 ? 1 : ri(1, 3) + (s === 10 ? 0 : -1);
-      const minions = []; for (let i = 0; i < Math.max(0, Math.min(3, nm)); i++) minions.push({ n: pick(mobs), lv });
-      waves.push({ boss: { n: boss, lv: lv + 1, big: s === 10 ? 2 : 1 }, mobs: minions });
-    } else {
-      const cnt = Math.min(6, (r === 0 ? [1, 1, 2, 2, 3, 3, 3, 4, 4, 4][s - 1] : 3 + Math.floor(s / 3)) + Math.floor(w / 2));
-      const ms = []; for (let i = 0; i < cnt; i++) ms.push({ n: pick(mobs), lv: lv - (w === 0 ? 1 : 0) });
-      waves.push({ mobs: ms });
-    }
+  if (s === MIDS || s === NSTG) {   // 頭目關：頭目加幾隻小怪
+    const big = s === NSTG ? 2 : 1, boss = big === 2 ? REGIONS[r].boss : REGIONS[r].mid;
+    const nm = r === 0 && s === MIDS ? 1 : ri(1, 3) + (big === 2 ? 0 : -1);
+    const minions = []; for (let i = 0; i < Math.max(0, Math.min(3, nm)); i++) minions.push({ n: pick(mobs), lv });
+    waves.push({ boss: { n: boss, lv: lv + 1, big }, mobs: minions });
+  } else {
+    // 一關一波：新手區少一點，之後 4～6 隻
+    const cnt = r === 0 ? (s <= 2 ? 2 : s <= 5 ? 3 : s <= 13 ? 4 : 5) : Math.min(6, 4 + Math.floor(s / 7));
+    const ms = []; for (let i = 0; i < cnt; i++) ms.push({ n: pick(mobs), lv });
+    waves.push({ mobs: ms });
+    if (rand01() < 0.45) ms[0].elite = 1;   // 菁英怪：有機會出現 1 隻
   }
-  // 菁英怪：每關有機會在某一波出現 1 隻
-  const ew = ri(0, nW - 1);
-  if (rand01() < 0.45 && !waves[ew].boss) waves[ew].mobs[0].elite = 1;
   return waves;
 }
 const SCALE = { a: 0.009, d: 0.006 }, MRK = 0.075;
+const MONMUL = { hp: 1.8, at: 1.1 };   // 怪物整體強度（平衡用）
+const STGMUL = 2;   // 一關一波後，每隻怪給的經驗、金幣加倍（關卡數也加倍，總量差不多）
 function monStats(m, boss) {
   const job = monJob(m.n);
   const o = baseStats(job, m.lv, 'R', 0, 0, 1);
@@ -677,7 +676,7 @@ function monStats(m, boss) {
   if (boss === 2) mul = { hp: 12, at: 1.55, df: 1.35 };
   const rk = (1 + Math.floor((m.lv - 1) / 5) * MRK) * (1 + SCALE.a * (m.lv - 1)) * (m.lv <= 3 ? 0.55 : m.lv <= 6 ? 0.8 : 1);
   const rd = (1 + Math.floor((m.lv - 1) / 5) * MRK) * (1 + SCALE.d * (m.lv - 1));
-  o.hp *= mul.hp * rk; o.pa *= mul.at * rk; o.ma *= mul.at * rk; o.pd *= mul.df * rd; o.md *= mul.df * rd;
+  o.hp *= mul.hp * rk * MONMUL.hp; o.pa *= mul.at * rk * MONMUL.at; o.ma *= mul.at * rk * MONMUL.at; o.pd *= mul.df * rd; o.md *= mul.df * rd;
   for (const k of STATK) o[k] = Math.round(o[k]);
   o.fx = { crit: 0, lifesteal: 0, counter: 0, shield: 0, jobfx: {} };
   return { o, job };
@@ -688,27 +687,27 @@ function stageReward(r, s, info) {
   const lv = stageLv(r, s), g = { exp: 0, gold: 0, stone: 0, shard: {}, gshard: 0, gem: 0, gear: [], qitem: 0, pot: 0, medal: 0 };
   const waves = info.waves; let kills = 0;
   for (const w of waves) {
-    for (const m of w.mobs) { kills++; const mul = m.elite ? 3 : 1; g.exp += (6 + m.lv * 2.2) * mul; g.gold += (5 + m.lv * 3) * mul; }
+    for (const m of w.mobs) { kills++; const mul = (m.elite ? 3 : 1) * STGMUL; g.exp += (6 + m.lv * 2.2) * mul; g.gold += (5 + m.lv * 3) * mul; }
     if (w.boss) { const mul = w.boss.big === 2 ? 25 : 15; g.exp += (6 + w.boss.lv * 2.2) * mul; g.gold += (5 + w.boss.lv * 3) * mul; }
   }
   const bonusGold = teamIds().some(id => id !== 'hero' && CMAP[id].trait === 'goldBonus') ? 1.15 : 1;
   const bonusDrop = teamIds().some(id => id !== 'hero' && CMAP[id].trait === 'dropBonus') ? 1.25 : 1;
   g.exp = Math.round(g.exp); g.gold = Math.round(g.gold * bonusGold);
-  g.stone = Math.round(waves.length * rnd(0.5, 1.5) * (1 + r * 0.3));
-  if (r > 0) { const n = ri(2, 4) + 2 * r; for (let i = 0; i < n; i++) { const j = shardJob(); g.shard[j] = (g.shard[j] || 0) + 1; } if (rand01() < 0.05) g.gshard++; }
+  g.stone = Math.round(2 * rnd(0.5, 1.5) * (1 + r * 0.3));
+  if (r > 0) { const n = ri(1, 2) + r; for (let i = 0; i < n; i++) { const j = shardJob(); g.shard[j] = (g.shard[j] || 0) + 1; } if (rand01() < 0.05) g.gshard++; }
   const eliteN = waves.reduce((a, w) => a + w.mobs.filter(m => m.elite).length, 0);
   if (r > 0) for (let i = 0; i < eliteN * 2; i++) { const j = shardJob(); g.shard[j] = (g.shard[j] || 0) + 1; }
-  if (rand01() < 0.55 * bonusDrop) g.gear.push(makeGear(r));
+  if (rand01() < 0.35 * bonusDrop) g.gear.push(makeGear(r));
   if (eliteN && rand01() < 0.5) g.gear.push(makeGear(r));
   const boss = waves.find(w => w.boss);
   if (boss) {
     g.gear.push(makeGear(r, { boss: 1 }));
     const key = stageKey(r, s);
     if (!S.prog.boss1[key] && !info.sweep) {
-      g.first = 1; g.gem += s === 10 ? 100 : 50;
-      const n = (s === 10 ? 20 : 10) * Math.max(1, r);
+      g.first = 1; g.gem += s === NSTG ? 100 : 50;
+      const n = (s === NSTG ? 20 : 10) * Math.max(1, r);
       if (r > 0) for (let i = 0; i < n; i++) { const j = shardJob(); g.shard[j] = (g.shard[j] || 0) + 1; }
-      g.gshard += s === 10 ? 2 : 1; g.pot += 2;
+      g.gshard += s === NSTG ? 2 : 1; g.pot += 2;
     } else if (r > 0) { for (let i = 0; i < 3 + r; i++) { const j = shardJob(); g.shard[j] = (g.shard[j] || 0) + 1; } }
   }
   if (rand01() < 0.5) g.qitem = ri(1, 2);
@@ -747,8 +746,8 @@ function sweep(r, s) {
   return { g, lv };
 }
 const countBeasts = waves => waves.reduce((a, w) => a + w.mobs.filter(m => isBeast(m.n)).length + (w.boss && isBeast(w.boss.n) ? 1 : 0), 0);
-function starTotal(r) { let n = 0; for (let s = 1; s <= 10; s++) (S.prog.stars[stageKey(r, s)] || []).forEach(x => x && n++); return n; }
-const STARREW = [{ need: 10, give: { gem: 50, pot: 2 } }, { need: 20, give: { gem: 100, gshard: 2 } }, { need: 30, give: { gem: 200, hcrys: 1 } }];
+function starTotal(r) { let n = 0; for (let s = 1; s <= NSTG; s++) (S.prog.stars[stageKey(r, s)] || []).forEach(x => x && n++); return n; }
+const STARREW = [{ need: 20, give: { gem: 50, pot: 2 } }, { need: 40, give: { gem: 100, gshard: 2 } }, { need: 60, give: { gem: 200, hcrys: 1 } }];
 function claimStarRew(r, i) {
   const k = r + '-' + i; if (S.prog.starRew[k] || starTotal(r) < STARREW[i].need) return '';
   S.prog.starRew[k] = 1; giveBundle(STARREW[i].give); return bundleText(STARREW[i].give);
@@ -771,9 +770,9 @@ function mainQuests() {
   for (let r = 0; r < 7; r++) {
     const R = REGIONS[r].n;
     out.push({ id: 'm' + r + 'a', n: `踏入${R}`, d: `過${R}第 1 關`, chk: () => S.prog.clear[stageKey(r, 1)], give: { gem: 20, gold: 500 * (r + 1) } });
-    out.push({ id: 'm' + r + 'b', n: `${R}的守門人`, d: `擊倒第 5 關的${REGIONS[r].mid}`, chk: () => S.prog.clear[stageKey(r, 5)], give: { gem: 40, pot: 2 } });
-    out.push({ id: 'm' + r + 'c', n: `${R}之王`, d: `擊倒第 10 關的${REGIONS[r].boss}`, chk: () => S.prog.clear[stageKey(r, 10)], give: { gem: 80, hcrys: 1 } });
-    out.push({ id: 'm' + r + 'd', n: `征服${R}`, d: `${R}收集 20 顆星`, chk: () => starTotal(r) >= 20, give: { gem: 100, gshard: 2 } });
+    out.push({ id: 'm' + r + 'b', n: `${R}的守門人`, d: `擊倒第 ${MIDS} 關的${REGIONS[r].mid}`, chk: () => S.prog.clear[stageKey(r, MIDS)], give: { gem: 40, pot: 2 } });
+    out.push({ id: 'm' + r + 'c', n: `${R}之王`, d: `擊倒第 ${NSTG} 關的${REGIONS[r].boss}`, chk: () => S.prog.clear[stageKey(r, NSTG)], give: { gem: 80, hcrys: 1 } });
+    out.push({ id: 'm' + r + 'd', n: `征服${R}`, d: `${R}收集 40 顆星`, chk: () => starTotal(r) >= 40, give: { gem: 100, gshard: 2 } });
   }
   return out;
 }
@@ -782,7 +781,7 @@ function curMain() { return MAINQ.filter(q => !S.q.main[q.id]).slice(0, 2); }
 // 轉職任務
 function jobQuest() {
   const h = S.hero;
-  if (h.job === 'adv') return S.q.jobq.adv ? null : { key: 'adv', n: '冒險家的覺悟', d: '不使用守護技能，打倒蘑菇森林第 5 關的樹墩老大', v: 1, p: 0 };
+  if (h.job === 'adv') return S.q.jobq.adv ? null : { key: 'adv', n: '冒險家的覺悟', d: '不使用守護技能，打倒蘑菇森林第 10 關的樹墩老大', v: 1, p: 0 };
   const tier = h.jt - 1; if (tier > 3) return null;
   const key = h.job + tier; if (S.q.jobq[key]) return null;
   const Q = JOBQ[h.job], v = Q.v[tier];
@@ -847,7 +846,7 @@ function battleQuests(b) {
   }
   if (b.r != null && b.qitem) { const g = S.q.guild.find(q => q.k === 'collect' && q.r === b.r); if (g) g.p = Math.min(g.v, g.p + b.qitem); }
   reqEvent('kill', b.kills, { r: b.r }); reqEvent('beast', b.beasts || 0); reqEvent('battle', 1); reqEvent('clearR', 1, { r: b.r });
-  if (b.boss) { reqEvent('boss', 1); if (b.s === 10) qWeekly('boss', 1); }
+  if (b.boss) { reqEvent('boss', 1); if (b.s === NSTG) qWeekly('boss', 1); }
   qDaily('battle', 1);
   S.st.wins++; S.st.elites += b.elites || 0;
   achCheck();
@@ -871,7 +870,7 @@ function achProg(a) {
     case 'rank': return S.hero.rank;
     case 'apt5': return Object.values(S.comps).some(c => c.apt >= 5) ? 1 : 0;
     case 'enh15': return Object.values(S.items).some(i => i.enh >= 15) ? 1 : 0;
-    case 'fullRegion': return [0, 1, 2, 3, 4, 5, 6].some(r => starTotal(r) >= 30) ? 1 : 0;
+    case 'fullRegion': return [0, 1, 2, 3, 4, 5, 6].some(r => starTotal(r) >= NSTG * 3) ? 1 : 0;
     default: return S.st[a.k] || 0;
   }
 }
@@ -1238,7 +1237,7 @@ function mkUnit(side, id, pos) {
   }
   const u = {
     side, id: side === 0 ? id : null, lv: side === 0 ? charOf(id).lv : id.lv, n, job, pos, rar, trait, ult, line, beast, big, elite,
-    hp: st.hp, mhp: st.hp, st, energy: big ? 0 : brange(0, 30), next: brange(0.3, 1.6), alive: true,
+    hp: st.hp, mhp: st.hp, st, energy: big ? 0 : brange(0, 20), next: brange(0.3, 1.6), alive: true,
     buffs: [], shield: 0, dot: [], stun: 0, slow: 0, freeze: 0, confuse: 0, charge: 0, flash: 0, atkStack: 0, shots: 0,
     rank: side === 0 ? RANKN[charOf(id).rank] : RANKN[clamp(Math.floor((st && id.lv - 1) / 5), 0, 20)],
   };
@@ -1247,7 +1246,8 @@ function mkUnit(side, id, pos) {
   if (side === 0) skInit(u); else monInit(u, id);
   return u;
 }
-const TICK = 0.05;   // 戰鬥固定每步 0.05 秒（手機卡頓也不會跳步，伺服器重播才會一樣）
+const TICK = 0.05;
+const ENERGY_SEC = 5, ENERGY_SEC_BOSS = 4, ENERGY_HIT = 2;   // 大招能量：每秒、每次出手   // 戰鬥固定每步 0.05 秒（手機卡頓也不會跳步，伺服器重播才會一樣）
 function startBattle(r, s, seed, tr) {
   const waves = tr ? trialWaves(tr.k, tr.lv) : stageWaves(r, s);
   B = {
@@ -1514,6 +1514,7 @@ function step(dt) {
     if (u.regen && u.alive) { u.regen.t -= dt; heal(u, u.mhp * 0.01 * dt, null, 2); if (u.regen.t <= 0) u.regen = null; }
   }
   for (const u of all) if (u.alive && u.ska && !B.over) skTick(u, dt);
+  for (const u of all) if (u.alive && !u.stun && !u.freeze && !u.charge && !(u.side === 1 && B.timeStop > 0)) u.energy = Math.min(100, u.energy + (u.big ? ENERGY_SEC_BOSS : ENERGY_SEC) * dt * (u.skh ? skMul(u, 'energy') : 1));
   if (B.timeStop > 0) B.timeStop -= dt;
   for (const u of all) if (u.x == null) { const h = homeE(u); u.x = h.x; u.y = h.y; }
   for (const u of all) moveU(u, dt);
@@ -1553,7 +1554,8 @@ function pickTarget(u) {
 function act(u) {
   fx('atk', u);
   if (u.energy >= 100) { u.energy = 0; return ultimate(u); }
-  u.energy = Math.min(100, u.energy + (u.big ? 20 : 25) * (u.skh ? skMul(u, 'energy') : 1));
+  // 大招能量：大部分照時間集（每秒 +5，見 step），出手再 +2，攻速快一點點有幫助
+  u.energy = Math.min(100, u.energy + ENERGY_HIT * (u.skh ? skMul(u, 'energy') : 1));
   if (u.job === 'sag') {
     const al = alive(u.side === 0 ? B.heroes : B.foes).filter(x => x === u || u.big || dist(u, x) <= rangeOf(u) * 1.1); const low = al.reduce((a, x) => x.hp / x.mhp < a.hp / a.mhp ? x : a, al[0]);   // 只補得到射程內的隊友
     if (low && low.hp / low.mhp < 0.85) { fx('strike', u, low);
@@ -1607,7 +1609,7 @@ function attack(u, t, mul, o) {
     if (o.burn) stA(t, 'burn', 4, u);
     if (t.skh) skRun(t, 'hurt', u, dealt, o);
     if (t.st.fx.counter && brnd() < 0.2) attack(t, u, 0.6);
-    if (!t.big) t.energy = Math.min(100, t.energy + 8);
+    if (!t.big) t.energy = Math.min(100, t.energy + 1);
   }
   return dealt;
 }
@@ -1754,7 +1756,7 @@ function finishBattle() {
   // 轉職任務
   const jq = jobQuest();
   if (jq) {
-    if (jq.key === 'adv') { if (r === 0 && s === 5 && B.gUsed === 0) { S.q.jobq.adv = 1; res.jobDone = jq.n; } }
+    if (jq.key === 'adv') { if (r === 0 && s === MIDS && B.gUsed === 0) { S.q.jobq.adv = 1; res.jobDone = jq.n; } }
     else {
       const k = JOBQ[S.hero.job].k; let v = 0;
       if (k === 'taken' || k === 'dealt' || k === 'healed') v = B.hero[k];
@@ -1765,7 +1767,7 @@ function finishBattle() {
   }
   const fast = B.waveTimes.filter(t => t <= 45).length;
   battleQuests({ r, s, win: 1, waves: B.waves, kills: B.kills, beasts: B.beasts, elites: B.eliteKilled, boss: B.bossKilled, gskUsed: B.gUsed, fastWaves: fast, qitem: g.qitem });
-  if (B.bossKilled && s === 10 && B.onlyR) S.st.rOnlyBoss = 1;
+  if (B.bossKilled && s === NSTG && B.onlyR) S.st.rOnlyBoss = 1;
   save();
   return res;
 }
@@ -1775,8 +1777,8 @@ function starMet(c) {
     case 'clear': return B.win;
     case 'noDeath': return B.deaths === 0;
     case 'heroAlive': return !B.heroDied;
-    case 'fast45': return B.waveTimes.every(t => t <= 45);
-    case 'fast60': return B.waveTimes.every(t => t <= 60);
+    case 'fast45': return B.t <= 30;
+    case 'fast60': return B.t <= 45;
     case 'noGsk': return B.gUsed === 0;
     case 'gsk1': return B.gUsed <= 1;
     case 'noPot': return !B.potUsed;
@@ -1852,7 +1854,7 @@ const TRIALREW = {
 };
 const TRIAL_FREE = 3, TRIAL_BUY = [50, 100], TRIAL_MAX = 10, TRIAL_GOLD_T = 60, TRIAL_GOLD_MIN = 0.3;
 const DAYN = ['日', '一', '二', '三', '四', '五', '六'];
-const trialUnlocked = () => !!(S.prog && S.prog.clear[stageKey(0, 10)]);
+const trialUnlocked = () => !!(S.prog && S.prog.clear[stageKey(0, NSTG)]);
 const trialOpen = k => TRIALDAY[wday()].includes(k);
 const trialDays = k => [1, 2, 3, 4, 5, 6, 0].filter(d => TRIALDAY[d].includes(k));
 function trialSt() { if (!S.trial) S.trial = { d: '', n: {}, b: {}, best: {}, gr: {}, job: 'kni' }; return S.trial; }
@@ -1865,7 +1867,7 @@ const trialFreeLeft = k => Math.max(0, TRIAL_FREE - (trialNow().n[k] || 0));
 const trialBought = k => trialNow().b[k] || 0;
 const trialBest = k => trialSt().best[k] || 0;
 // 第 L 級的強度對應主線第 7L 關附近
-function trialStage(lv) { const n = lv * 7; return [Math.floor((n - 1) / 10), (n - 1) % 10 + 1]; }
+function trialStage(lv) { const n = lv * 14; return [Math.floor((n - 1) / NSTG), (n - 1) % NSTG + 1]; }
 const DMGMODE = { gold: 1, gboss: 1 };   // 打傷害的戰鬥：時間到或全倒都算打完，看造成多少傷害
 function trialWaves(k, lv) {
   if (k === 'gboss') return [{ boss: { n: gbossName(), lv: gbossLv(lv), big: 2, hpMul: 400, atMul: 0.8 }, mobs: [] }];
@@ -1887,7 +1889,7 @@ function trialWaves(k, lv) {
 // 能不能打這一級（伺服器也用同一套檢查）
 function trialCheck(k, lv, sweep) {
   if (!TRIALS[k]) return '沒有這個試煉';
-  if (!trialUnlocked()) return '打完蘑菇森林第 10 關才開放';
+  if (!trialUnlocked()) return '打完蘑菇森林第 20 關才開放';
   trialReset();
   if (!trialOpen(k)) return `${TRIALS[k].n}今天沒開`;
   if (!(lv >= 1 && lv <= TRIAL_MAX && lv === Math.floor(lv))) return '級數不對';
@@ -1939,7 +1941,7 @@ function trialBestSweepLv(k) {
   return best;
 }
 function trialSweepAll(job) {
-  if (!trialUnlocked()) return { err: '打完蘑菇森林第 10 關才開放' };
+  if (!trialUnlocked()) return { err: '打完蘑菇森林第 20 關才開放' };
   trialReset(); const out = [];
   for (const k of TRIALK) {
     if (!trialOpen(k)) continue;
@@ -1952,7 +1954,7 @@ function trialSweepAll(job) {
 }
 function trialBuy(k) {
   if (!TRIALS[k]) return '沒有這個試煉';
-  if (!trialUnlocked()) return '打完蘑菇森林第 10 關才開放';
+  if (!trialUnlocked()) return '打完蘑菇森林第 20 關才開放';
   trialReset(); if (!trialOpen(k)) return `${TRIALS[k].n}今天沒開`;
   const T = trialSt(), b = T.b[k] || 0; if (b >= TRIAL_BUY.length) return '今天已經買滿了';
   if (S.cur.gem < TRIAL_BUY[b]) return '寶石不足';
@@ -2782,6 +2784,20 @@ function socialUpgrade() {
   }
   for (const k of ['gc', 'ptix', 'ttix']) if (S.cur[k] == null) S.cur[k] = 0;
   if (!S.mail) S.mail = [];
+  stageUpgrade();
+}
+// 每區 10 關 → 20 關：第 s 關打過 = 新的第 1～2s 關都打過；星星複製到 2s-1、2s；頭目首殺、劇情跟著搬
+function stageUpgrade() {
+  if (S.stg20 || !S.prog) return; S.stg20 = 1;
+  const P = S.prog, oc = P.clear || {}, os = P.stars || {}, ob = P.boss1 || {}, nc = {}, ns = {}, nb = {};
+  for (let r = 0; r < 7; r++) {
+    let top = 0; for (let s = 1; s <= 10; s++) if (oc[r + '-' + s]) top = s;
+    for (let s = 1; s <= top * 2; s++) nc[r + '-' + s] = 1;
+    for (let s = 1; s <= 10; s++) { const st = os[r + '-' + s]; if (st) { ns[r + '-' + (2 * s - 1)] = st.slice(); ns[r + '-' + (2 * s)] = st.slice(); } }
+    if (ob[r + '-5']) nb[r + '-10'] = 1; if (ob[r + '-10']) nb[r + '-20'] = 1;
+  }
+  P.clear = nc; P.stars = ns; P.boss1 = nb;
+  if (S.seen) { const sn = S.seen; if (sn['0-10-pre']) sn['0-20-pre'] = 1; if (sn['0-10-post']) sn['0-20-post'] = 1; if (sn['0-5-pre']) sn['0-10-pre'] = 1; }
 }
 const gmFlag = k => !!(GMX && S && S.gm && S.gm[k]);
 const FN = {}; for (const n of [...ACTS, ...SECRET]) FN[n] = eval(n);
