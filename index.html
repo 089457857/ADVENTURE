@@ -280,8 +280,9 @@ button,div,span{touch-action:manipulation}
 .tcard.off{opacity:.5}
 .row.dim{opacity:.45}
 .vtip{font-size:12.5px;text-align:center;color:var(--sub);margin-top:8px;cursor:pointer}
+html:has(#sheet.on),html:has(#dlg.on){overflow:hidden}html:has(#sheet.on) body,html:has(#dlg.on) body{overflow:hidden}#dlg .in{overscroll-behavior:contain;overflow:auto;max-height:85vh}
 </style></head><body><div id="vnew"></div><div id="net"></div><div id="busy"><div class="bx">處理中…</div></div><div id="app"></div><div class="tabs"></div><div id="bat"></div><div id="sheet"><div class="in"></div></div><div id="toast"></div><div id="dlg"></div><div id="tut"></div><script>
-const BUILD = '1797935133';
+const BUILD = '1797935265';
 // 冒險這件小事 — 遊戲資料
 const JOBS = {
   adv:  { n: '冒險家', row: 'front', atk: 'p', base: { hp: 120, pa: 14, ma: 10, pd: 8, md: 8, spd: 100, agi: 10, hit: 95 } },
@@ -3961,6 +3962,15 @@ function migrate() { fixSave(); }
 // iPhone：擋掉雙指縮放和雙擊放大；長按不跳出拷貝選單（輸入框除外）
 ['gesturestart', 'gesturechange'].forEach(ev => document.addEventListener(ev, e => e.preventDefault(), { passive: false }));
 document.addEventListener('selectstart', e => { if (!e.target.closest || !e.target.closest('input,textarea,select')) e.preventDefault(); });
+// 開著視窗時，後面的頁面不能跟著滑：灰色背景上滑動直接擋掉；視窗內容本身捲不動時也擋掉（不然 iPhone 會把捲動傳到後面）
+document.addEventListener('touchmove', e => {
+  const t = e.target; if (!t.closest) return;
+  const ov = t.closest('#sheet.on, #dlg.on'); if (!ov) return;
+  const box = t.closest('#sheet .in, #dlg .in');
+  if (!box || box.scrollHeight <= box.clientHeight + 1) e.preventDefault();
+}, { passive: false });
+// 戰鬥畫面（畫布那一塊）長按不要跳出 iPhone 的放大鏡：畫面本身不用點，直接擋掉觸控的預設動作
+document.addEventListener('touchstart', e => { if (e.target.closest && e.target.closest('#bat .scene')) e.preventDefault(); }, { passive: false });
 document.addEventListener('contextmenu', e => { if (!e.target.closest || !e.target.closest('input,textarea,select')) e.preventDefault(); });
 // ---------- 自動檢查新版本（只在 GitHub 網頁版） ----------
 // 每次打開、或從背景切回來（至少隔 3 分鐘）就看一下 version.json；有新版就在上面顯示「點一下更新」，戰鬥中不打擾
