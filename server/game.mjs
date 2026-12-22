@@ -1312,7 +1312,8 @@ function lineMates(list, t, u) {
 }
 // 法師範圍：目標附近一圈
 const nearMates = (list, t, r) => alive(list).filter(x => x === t || dist(x, t) <= r + (x.big ? 12 : 0));
-function fx(k, u, v, c) { if (B && B.fx && u) { B.fx.push({ k, u, v, c }); if (B.fx.length > 200) B.fx.splice(0, 100); } }
+// s：這個效果是哪個大招／技能打出來的（只給畫面用，決定特效大小和顏色）
+function fx(k, u, v, c) { if (B && B.fx && u) { B.fx.push({ k, u, v, c, s: B._fxs || null }); if (B.fx.length > 200) B.fx.splice(0, 100); } }
 function logp(t, imp) { B.log.push(t); if (B.log.length > 40) B.log.shift(); if (imp) B.last = t; }
 function bval(u, k) { let v = 0; for (const b of u.buffs) if (b.k === k) v += b.v; return v; }
 function eff(u, k) {
@@ -1658,13 +1659,13 @@ function cleanseU(u) { u.dot = []; u.stun = u.slow = u.freeze = u.confuse = 0; u
 function randomBuff(u) { const al = alive(u.side === 0 ? B.heroes : B.foes); const t = bpick(al); const k = bpick(['atk', 'def', 'spd']); t.buffs.push({ k, v: 0.25, t: 5 }); }
 function bossBlast(u) {
   if (!u.alive) return;
-  if (u.bossK) { logp(`${u.n}放出了「${u.ultN}」！`, 1); fx('ult', u); BOSSU[u.bossK][1](u); return; }
+  if (u.bossK) { logp(`${u.n}放出了「${u.ultN}」！`, 1); fx('ult', u); B._fxs = { u, lv: 2, n: u.ultN }; BOSSU[u.bossK][1](u); B._fxs = null; return; }
   const ts = alive(B.heroes); logp(`${u.n}放出了「毀滅一擊」！`, 1); fx('ult', u);
   ts.forEach(t => attack(u, t, 1.5, { sure: 1 }));
 }
 function ultimate(u) {
   const my = u.side === 0 ? B.heroes : B.foes, op = u.side === 0 ? B.foes : B.heroes;
-  if (u.skU) { logp(`${u.n}施放了「${u.ultN}」！` + (u.line && brnd() < 0.6 ? ' ' + u.line : ''), 1); fx('ult', u); skUlt(u); return; }
+  if (u.skU) { logp(`${u.n}施放了「${u.ultN}」！` + (u.line && brnd() < 0.6 ? ' ' + u.line : ''), 1); fx('ult', u); B._fxs = { u, lv: 2, n: u.ultN }; skUlt(u); B._fxs = null; return; }
   const name = ULTN[u.ult] || '大招';
   if (u.ult === 'bossBlast') { u.charge = 2.5; logp(`${u.n}正在蓄力${u.ultN ? '「' + u.ultN + '」' : ''}……（快用閃光彈或無敵瞬間！）`, 1); return; }
   logp(`${u.n}施放了「${name}」！` + (u.line && brnd() < 0.6 ? ' ' + u.line : ''), 1); fx('ult', u);
@@ -2417,7 +2418,7 @@ function skTick(u, dt) {
     if (!s.d.self && !t) continue;
     s.cd = s.d.cd;
     fx('atk', u); fx('skill', u, s.d.n);
-    s.d.f(u, s.V, t);
+    B._fxs = { u, lv: 1, n: s.d.n }; s.d.f(u, s.V, t); B._fxs = null;
     break;   // 同一步只放一招
   }
 }
