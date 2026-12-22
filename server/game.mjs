@@ -2077,7 +2077,7 @@ SK.sophia = [
 ];
 SK.can = [
   SKU('空殼衝撞', '衝進敵陣，周圍 #0 倍並破甲', [[1.5, 1.8, 2.1]], (u, V, t) => { const ts = skNear(u, t, 30); ts.forEach(x => { uh(u, x, V[0]); stA(x, 'brk', 5, u); }); countMulti(u, ts.length); }),
-  SKP('沒有身體', '免疫中毒和燃燒', [], { start: u => { u.immDot = 1; } }),
+  SKP('無我', '免疫中毒和燃燒', [], { start: u => { u.immDot = 1; } }),
   SKP('吸收', '場上每有一個中毒或燃燒的敵人，物防 +#0%', [[5, 8]], { stat: (u, V, k) => k === 'pd' ? 1 + pct(V[0]) * skE(u).filter(x => x.dot.length).length : 1 }),
   SKA('鐵罐反彈', 10, '#0 倍並破甲 5 秒', [[1, 1.3]], (u, V, t) => { ah(u, t, V[0]); stA(t, 'brk', 5, u); }),
 ];
@@ -2095,8 +2095,8 @@ SK.david = [
 ];
 SK.dull = [
   SKU('大盾壓頂', '前排敵人 #0 倍並暈 1 秒', [[1.4, 1.7, 2.0]], (u, V) => { const ts = skFront(u); ts.forEach(x => { uh(u, x, V[0]); stA(x, 'stun', 1, u); }); countMulti(u, ts.length); }),
-  SKP('盾很重', '受到物理傷害 -#0%', [[10, 15]], { inc: (u, V, src, o) => o && !o.m ? 1 - pct(V[0]) : 1 }),
-  SKA('被盾壓住', 14, '自己倒地 2 秒不能動，但受傷 -#0%', [[60, 70]], (u, V) => { u.stun = Math.max(u.stun, 2); bf(u, 'guard', pct(V[0]), 2); }, 1),
+  SKP('巨盾', '受到物理傷害 -#0%', [[10, 15]], { inc: (u, V, src, o) => o && !o.m ? 1 - pct(V[0]) : 1 }),
+  SKA('盾倒', 14, '自己倒地 2 秒不能動，但受傷 -#0%', [[60, 70]], (u, V) => { u.stun = Math.max(u.stun, 2); bf(u, 'guard', pct(V[0]), 2); }, 1),
   SKP('穩如山', '不會被暈、冰凍；Lv2 也不會被減速', [[1, 2]], { start: (u, V) => { u.immCC = 1; if (V[0] >= 2) u.immSlow = 1; } }),
 ];
 
@@ -2109,7 +2109,7 @@ SK.redmane = [
 ];
 SK.elena = [
   SKU('千刃斬', '對單一敵人連砍 6 次，每次 #0 倍', [[0.6, 0.7, 0.8]], (u, V, t) => { for (let i = 0; i < 6; i++) { const x = t && t.alive ? t : chooseTarget(u); uh(u, x, V[0]); } }),
-  SKP('砍錯人', '普攻 #0% 機率順手砍到旁邊另一個敵人 0.8 倍', [[20, 30]], { normal: (u, V, t) => { if (brnd() < pct(V[0])) { const o = skNear(u, t, 30).filter(x => x !== t); if (o.length) attack(u, bpick(o), 0.8, { ex: 1 }); } } }),
+  SKP('漣漪', '普攻 #0% 機率順手砍到旁邊另一個敵人 0.8 倍', [[20, 30]], { normal: (u, V, t) => { if (brnd() < pct(V[0])) { const o = skNear(u, t, 30).filter(x => x !== t); if (o.length) attack(u, bpick(o), 0.8, { ex: 1 }); } } }),
   SKA('雙劍交錯', 8, '砍 2 下各 #0 倍，第二下必爆擊', [[0.8, 1.0]], (u, V, t) => { ah(u, t, V[0]); ah(u, t, V[0], { crit: 1 }); }),
   SKP('劍舞', '每次爆擊速度 +#0%，最多 5 層', [[5, 8]], { hit: (u, V, t, d, o, c) => { if (c) u._dance = Math.min(5, (u._dance || 0) + 1); }, stat: (u, V, k) => k === 'spd' ? 1 + (u._dance || 0) * pct(V[0]) : 1 }),
 ];
@@ -2139,7 +2139,7 @@ SK.strong = [
 ];
 SK.mike = [
   SKU('伏地挺身', '全隊攻擊 +#0% 6 秒', [[15, 20, 25]], (u, V) => skAl(u).forEach(x => bf(x, 'atk', pct(V[0]), 6))),
-  SKP('再一下', '每次攻擊物攻 +#0%，最多 +20%', [[2, 3]], { normal: (u, V) => { u.atkStack += pct(V[0]); } }),
+  SKP('狂戰士', '每次攻擊物攻 +#0%，最多 +20%', [[2, 3]], { normal: (u, V) => { u.atkStack += pct(V[0]); } }),
   SKA('深蹲', 10, '自己護盾 #0%', [[12, 18]], (u, V) => { u.shield += u.mhp * pct(V[0]); }, 1),
   SKP('教練', '前排隊友攻擊 +#0%', [[5, 8]], { start: (u, V) => skAl(u).filter(x => colOf(x) === 0).forEach(x => bf(x, 'atk', pct(V[0]), 9999, 1)) }),
 ];
@@ -2165,7 +2165,7 @@ SK.night = [
 ];
 SK.lilith = [
   SKU('斷罪', '血量比例最低的敵人 #0 倍', [[4, 4.8, 5.6]], (u, V) => { const x = lowR(skE(u)); uh(u, x, V[0]); if (x && !x.alive) skRun(u, 'exec'); }),
-  SKP('不准叫小妹妹', '斷罪殺死目標時，返還 #0 能量', [[50, 80]], { exec: (u, V) => { u.energy = Math.min(100, u.energy + V[0]); } }),
+  SKP('噤聲', '斷罪殺死目標時，返還 #0 能量', [[50, 80]], { exec: (u, V) => { u.energy = Math.min(100, u.energy + V[0]); } }),
   SKA('暗刃', 7, '#0 倍並中毒', [[1.3, 1.6]], (u, V, t) => { ah(u, t, V[0]); stA(t, 'poison', 5, u); }),
   SKP('處決者', '對血量低於 30% 的敵人 +#0%', [[25, 40]], { out: (u, V, t) => t.hp < t.mhp * 0.3 ? 1 + pct(V[0]) : 1 }),
 ];
@@ -2189,7 +2189,7 @@ SK.twins = [
 ];
 SK.rat = [
   SKU('順手牽羊', '#0 倍，偷走增益、能量 -30', [[1.8, 2.1, 2.4]], (u, V, t) => { if (!t) return; uh(u, t, V[0]); dispelU(t); if (!t.big) t.energy = Math.max(0, t.energy - 30); }),
-  SKP('亮亮的', '戰鬥後掉寶 +25%', [], {}),
+  SKP('閃亮亮', '戰鬥後掉寶 +25%', [], {}),
   SKA('咬', 8, '#0 倍並中毒', [[1.1, 1.4]], (u, V, t) => { ah(u, t, V[0]); stA(t, 'poison', 5, u); }),
   SKP('識貨', '打精英怪 +#0%', [[15, 25]], { out: (u, V, t) => t.elite ? 1 + pct(V[0]) : 1 }),
 ];
