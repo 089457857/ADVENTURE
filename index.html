@@ -263,8 +263,14 @@ button,div,span{touch-action:manipulation}
 .dexr{border:1.5px solid var(--line);border-radius:5px;padding:4px 2px;text-align:center;font-size:10.5px;display:flex;flex-direction:column;gap:1px;color:var(--sub)}
 .dexr b{font-size:11.5px;color:var(--fg)}
 .dexr.ok{border-color:var(--red);color:var(--red);cursor:pointer;font-weight:700}.dexr.done{opacity:.45}
-</style></head><body><div id="vnew"></div><div id="app"></div><div class="tabs"></div><div id="bat"></div><div id="sheet"><div class="in"></div></div><div id="toast"></div><div id="dlg"></div><div id="tut"></div><script>
-const BUILD = '1797915288';
+/* 連線狀態、處理中 */
+#net{position:fixed;left:0;right:0;top:0;z-index:90;display:none;pointer-events:none;opacity:.92;text-align:center;font-size:12.5px;padding:calc(6px + env(safe-area-inset-top)) 8px 6px;background:#c8892a;color:#fff}
+#net.on{display:block}#net.off{background:#b33}
+#busy{position:fixed;inset:0;z-index:95;display:none;align-items:center;justify-content:center;background:#0004}
+#busy.on{display:flex}#busy .bx{background:var(--card);border:1.5px solid var(--line);border-radius:8px;padding:14px 22px;font-weight:600}
+.avbox{flex:none;width:48px;height:48px;border:1.5px solid var(--line);border-radius:8px;display:flex;align-items:center;justify-content:center;overflow:hidden;cursor:pointer;background:var(--card)}
+</style></head><body><div id="vnew"></div><div id="net"></div><div id="busy"><div class="bx">處理中…</div></div><div id="app"></div><div class="tabs"></div><div id="bat"></div><div id="sheet"><div class="in"></div></div><div id="toast"></div><div id="dlg"></div><div id="tut"></div><script>
+const BUILD = '1797921673';
 // 冒險這件小事 — 遊戲資料
 const JOBS = {
   adv:  { n: '冒險家', row: 'front', atk: 'p', base: { hp: 120, pa: 14, ma: 10, pd: 8, md: 8, spd: 100, agi: 10, hit: 95 } },
@@ -558,9 +564,16 @@ const SAVEKEY = 'adv-small-v2';
 let S = null;
 let ACC = null; try { ACC = JSON.parse(localStorage.getItem('adv-acc')); } catch (e) { }   // 登入中的帳號（沒登入是 null）
 const saveKeyNow = () => typeof accKey === 'function' ? accKey() : SAVEKEY;
-const rnd = (a, b) => a + Math.random() * (b - a);
+const rnd = (a, b) => a + rand01() * (b - a);
 const ri = (a, b) => Math.floor(rnd(a, b + 1));
-const pick = a => a[Math.floor(Math.random() * a.length)];
+// 可重現的亂數：手機和伺服器用同一個狀態（S.rs），同樣的動作會得到同樣的結果
+function mb32(a) { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return [a, ((t ^ (t >>> 14)) >>> 0) / 4294967296]; }
+let RNGF = null;   // 伺服器抽卡時換成真正保密的亂數
+function rand01() { if (RNGF) return RNGF(); if (typeof S === 'undefined' || !S) return Math.random(); if (S.rs == null) S.rs = (Math.random() * 4294967296) | 0; const [a, v] = mb32(S.rs); S.rs = a; return v; }
+const pick = a => a[Math.floor(rand01() * a.length)];
+// 用固定的種子跑一段亂數（不動 S.rs）：關卡敵人、公會任務、每日特價這種「畫面隨時可能先算」的東西用這個，手機和伺服器才不會算到不同的結果
+function h32(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+function seeded(key, fn) { const old = RNGF; let st = h32(String(key) + '|' + ((S && S.sd) || 0)); RNGF = () => { const [a, v] = mb32(st); st = a; return v; }; try { return fn(); } finally { RNGF = old; } }
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const fmt = n => Math.round(n).toLocaleString('en-US');
 const gday = () => new Date((typeof NOW === 'function' ? NOW() : Date.now()) - 4 * 3600e3);
@@ -569,6 +582,7 @@ const weekId = () => { const d = gday(); const t = new Date(d.getFullYear(), d.g
 
 function newState(name) {
   return {
+    acct: { lv: 1, exp: 0 }, xpool: 0, sd: (Math.random() * 4294967296) >>> 0, rs: (Math.random() * 4294967296) >>> 0,   // 亂數種子（每個帳號不同）
     v: 1, name: name || '冒險家', title: '',
     hero: { lv: 1, exp: 0, rank: 0, apt: 0, job: 'adv', jt: 0, awak: 0, gear: {} },
     comps: {}, team: [null, 'hero', null, null, null, null, null, null, null],
@@ -597,9 +611,24 @@ function jobName(id) {
   return (h.awak ? '覺醒・' : '') + JOBTIER[h.job][Math.min(4, h.jt - 1)];
 }
 const MAXLV = 100;
-const capOf = id => id === 'hero' ? MAXLV : Math.min(MAXLV, S.hero.lv);
+// 帳號等級：打仗自動拿經驗；所有角色（含主角）的等級都不能超過帳號等級
+const acctLv = () => (S.acct && S.acct.lv) || (S.hero && S.hero.lv) || 1;
+const capOf = id => Math.min(MAXLV, acctLv());
+function addAcct(e) { const A = S.acct; let up = 0; if (A.lv >= MAXLV) return 0; A.exp += e; while (A.lv < MAXLV && A.exp >= needExp(A.lv)) { A.exp -= needExp(A.lv); A.lv++; up++; } if (A.lv >= MAXLV) A.exp = 0; return up; }
+// 角色經驗池：打仗拿到的經驗先放進池子，玩家自己分給想升級的角色（升級只花經驗，不花金幣）
+function poolNeed(id, n) { const c = charOf(id), cap = capOf(id); let need = 0, lv = c.lv, ex = c.exp, k = 0; while (lv < cap && k < n) { need += needExp(lv) - ex; ex = 0; lv++; k++; } return { need, lv, k }; }
+function poolLevel(id, n) {
+  if (id !== 'hero' && !S.comps[id]) return '沒有這個角色';
+  const c = charOf(id), cap = capOf(id); if (c.lv >= cap) return id === 'hero' ? '主角的等級不能超過帳號等級' : '等級不能超過帳號等級';
+  n = n === 'max' ? 999 : Math.max(1, Math.min(999, n | 0));
+  let k = 0; while (k < n && c.lv < cap) { const need = needExp(c.lv) - c.exp; if (S.xpool < need) break; S.xpool -= need; c.exp = 0; c.lv++; k++; }
+  if (!k) return '經驗池不夠升 1 級';
+  if (c.lv >= cap) c.exp = 0;
+  return { up: k };
+}
 const reqLvOf = r => capOfRank(r);   // 升階需要的等級
-const needExp = lv => Math.round(25 * Math.pow(lv, 1.55) + 15);
+const NEEDEXP = [0,40,88,152,229,318,417,525,643,768,902,1043,1192,1347,1509,1678,1853,2034,2221,2414,2612,2816,3026,3241,3461,3686,3916,4151,4391,4635,4884,5138,5397,5660,5927,6199,6475,6755,7039,7328,7621,7917,8218,8523,8831,9144,9460,9780,10104,10432,10763,11098,11437,11779,12125,12475,12827,13184,13544,13907,14274,14644,15017,15394,15774,16157,16543,16933,17326,17722,18122,18524,18930,19339,19751,20165,20583,21004,21428,21855,22285,22718,23154,23593,24035,24480,24927,25378,25831,26287,26746,27208,27672,28140,28610,29083,29558,30037,30518,31002,31488,31977,32469,32964,33461,33961,34463,34968,35476,35986,36499,37014,37532,38052,38575,39101,39629,40160,40693,41228,41766,42307,42850,43395,43943,44494,45046,45601,46159,46719,47281];
+const needExp = lv => NEEDEXP[lv] || Math.round(25 * Math.pow(lv, 1.55) + 15);
 const GROW = { hp: 0.13, pa: 0.11, ma: 0.11, pd: 0.10, md: 0.10, spd: 0.006, agi: 0.012, hit: 0.006 };
 const MAINK = { hp: 1, pa: 1, ma: 1, pd: 1, md: 1 };
 function baseStats(job, lv, rar, rank, apt, extra) {
@@ -660,10 +689,9 @@ function addExp(id, e) {
   if (c.lv >= lim) c.exp = 0;
   return up;
 }
-function usePotion(id) {
-  if (S.cur.pot < 1 || id === 'hero') return '主角不能使用經驗藥水';
-  const c = charOf(id); if (c.lv >= capOf(id)) return '夥伴的等級不能超過主角';
-  S.cur.pot--; addExp(id, Math.round(needExp(S.hero.lv) * 0.8)); return '';
+function usePotion(n) {
+  n = Math.max(1, Math.min(S.cur.pot, n | 0 || 1)); if (S.cur.pot < 1) return '沒有經驗藥水';
+  S.cur.pot -= n; S.xpool += Math.round(needExp(acctLv()) * 0.8) * n; return '';
 }
 
 // 升階
@@ -732,7 +760,7 @@ const POOLP = COMP.filter(c => !c.task);
 function rollOne(premium, guarantee) {
   const rates = pullRates(premium), pool = premium ? POOLP : POOLN;
   const flat = [].concat(...Object.values(rates));
-  let x = Math.random();
+  let x = rand01();
   if (guarantee) { const sr = flat.filter(([id]) => CMAP[id].r !== 'R'), tot = sr.reduce((a, v) => a + v[1], 0); x *= tot; for (const [id, w] of sr) { if ((x -= w) < 0) return id; } return sr[sr.length - 1][0]; }
   for (const [id, w] of flat) { if ((x -= w) < 0) return id; }
   return pick(pool.filter(c => c.r === 'R')).id;
@@ -758,7 +786,7 @@ function pull(kind, n) {
 // 首抽：免費單抽 1 次，必定 SR 以上（SSR 約 12%）
 function firstRoll() {
   const f = S.first; if (!f || f.done) return null;
-  const r = Math.random() < 0.12 ? 'SSR' : 'SR';
+  const r = rand01() < 0.12 ? 'SSR' : 'SR';
   const id = pick(POOLP.filter(c => c.r === r)).id;
   f.done = 1; f.got = id; return grant([id]);
 }
@@ -771,8 +799,8 @@ function makeGear(tier, opt) {
   opt = opt || {};
   const slot = opt.slot || pick(SLOTS);
   let job = null;
-  if (slot === 'wpn') job = opt.job || pick(JOBKEYS); else if (Math.random() < (opt.jobRate || 0.35)) job = opt.job || pick(JOBKEYS);
-  const qr = Math.random(), qt = opt.boss ? [0.3, 0.7, 0.93] : [0.6, 0.88, 0.98];
+  if (slot === 'wpn') job = opt.job || pick(JOBKEYS); else if (rand01() < (opt.jobRate || 0.35)) job = opt.job || pick(JOBKEYS);
+  const qr = rand01(), qt = opt.boss ? [0.3, 0.7, 0.93] : [0.6, 0.88, 0.98];
   const q = opt.q != null ? opt.q : qr < qt[0] ? 0 : qr < qt[1] ? 1 : qr < qt[2] ? 2 : 3;
   const g = gscale(tier), qm = [1, 1.1, 1.2, 1.35][q] * (job ? 1.2 : 1);
   const base = {};
@@ -857,7 +885,7 @@ function enhance(uid) {
   const it = S.items[uid], inf = enhanceInfo(it); if (inf.max) return { err: '已經 +15 了' };
   if (S.cur.stone < inf.stone) return { err: '強化石不足' }; if (S.cur.gold < inf.gold) return { err: '金幣不足' };
   S.cur.stone -= inf.stone; spend(inf.gold); qDaily('enhance', 1); reqEvent('enhance', 1);
-  const ok = Math.random() < inf.rate; if (ok) { it.enh++; it.spent = (it.spent || 0) + inf.stone; if (it.enh >= 15) achCheck(); }
+  const ok = rand01() < inf.rate; if (ok) { it.enh++; it.spent = (it.spent || 0) + inf.stone; if (it.enh >= 15) achCheck(); }
   return { ok };
 }
 function dismantleGain(it) { return { stone: (it.q + 1) * (it.tier + 1) + Math.floor((it.spent || 0) / 2), gold: (it.q + 1) * 50 * (it.tier + 1) }; }
@@ -880,7 +908,8 @@ function starConds(r, s) {
   if (h % 6 === 0) b = 'noPot';   // 新增的條件：不使用藥水（有些關卡會出現）
   return ['clear', a, b];
 }
-function stageWaves(r, s) {
+function stageWaves(r, s) { return seeded('w' + r + '-' + s + '-' + ((S && S.rs) >>> 0), () => stageWaves0(r, s)); }
+function stageWaves0(r, s) {
   const L = REGIONS[r].L, lv = stageLv(r, s), waves = [];
   const nW = s === 5 || s === 10 ? 4 : s >= 6 ? 4 : 3;
   const lay = Math.min(4, Math.floor((s - 1) / 2));
@@ -900,7 +929,7 @@ function stageWaves(r, s) {
   }
   // 菁英怪：每關有機會在某一波出現 1 隻
   const ew = ri(0, nW - 1);
-  if (Math.random() < 0.45 && !waves[ew].boss) waves[ew].mobs[0].elite = 1;
+  if (rand01() < 0.45 && !waves[ew].boss) waves[ew].mobs[0].elite = 1;
   return waves;
 }
 const SCALE = { a: 0.009, d: 0.006 }, MRK = 0.075;
@@ -919,7 +948,7 @@ function monStats(m, boss) {
   return { o, job };
 }
 // 過關獎勵（實際戰鬥或掃蕩）
-function shardJob() { const tj = teamIds().map(jobOf).filter(j => j !== 'adv'); return tj.length && Math.random() < 0.6 ? pick(tj) : pick(JOBKEYS); }
+function shardJob() { const tj = teamIds().map(jobOf).filter(j => j !== 'adv'); return tj.length && rand01() < 0.6 ? pick(tj) : pick(JOBKEYS); }
 function stageReward(r, s, info) {
   const lv = stageLv(r, s), g = { exp: 0, gold: 0, stone: 0, shard: {}, gshard: 0, gem: 0, gear: [], qitem: 0, pot: 0, medal: 0 };
   const waves = info.waves; let kills = 0;
@@ -931,11 +960,11 @@ function stageReward(r, s, info) {
   const bonusDrop = teamIds().some(id => id !== 'hero' && CMAP[id].trait === 'dropBonus') ? 1.25 : 1;
   g.exp = Math.round(g.exp); g.gold = Math.round(g.gold * bonusGold);
   g.stone = Math.round(waves.length * rnd(0.5, 1.5) * (1 + r * 0.3));
-  if (r > 0) { const n = ri(2, 4) + 2 * r; for (let i = 0; i < n; i++) { const j = shardJob(); g.shard[j] = (g.shard[j] || 0) + 1; } if (Math.random() < 0.05) g.gshard++; }
+  if (r > 0) { const n = ri(2, 4) + 2 * r; for (let i = 0; i < n; i++) { const j = shardJob(); g.shard[j] = (g.shard[j] || 0) + 1; } if (rand01() < 0.05) g.gshard++; }
   const eliteN = waves.reduce((a, w) => a + w.mobs.filter(m => m.elite).length, 0);
   if (r > 0) for (let i = 0; i < eliteN * 2; i++) { const j = shardJob(); g.shard[j] = (g.shard[j] || 0) + 1; }
-  if (Math.random() < 0.55 * bonusDrop) g.gear.push(makeGear(r));
-  if (eliteN && Math.random() < 0.5) g.gear.push(makeGear(r));
+  if (rand01() < 0.55 * bonusDrop) g.gear.push(makeGear(r));
+  if (eliteN && rand01() < 0.5) g.gear.push(makeGear(r));
   const boss = waves.find(w => w.boss);
   if (boss) {
     g.gear.push(makeGear(r, { boss: 1 }));
@@ -947,14 +976,15 @@ function stageReward(r, s, info) {
       g.gshard += s === 10 ? 2 : 1; g.pot += 2;
     } else if (r > 0) { for (let i = 0; i < 3 + r; i++) { const j = shardJob(); g.shard[j] = (g.shard[j] || 0) + 1; } }
   }
-  if (Math.random() < 0.5) g.qitem = ri(1, 2);
+  if (rand01() < 0.5) g.qitem = ri(1, 2);
   g.kills = kills;
   return g;
 }
 function applyReward(r, s, g) {
   const ids = teamIds();
   const lvUp = {};
-  for (const id of ids) { const e = id === 'hero' ? g.exp * 1.5 : g.exp; const u = addExp(id, Math.round(e)); if (u) lvUp[id] = u; }
+  g.acct = Math.round(g.exp * 1.5) + (g.first ? Math.round(g.exp * 3) : 0); g.pool = Math.round(g.exp * 6);
+  const au = addAcct(g.acct); if (au) lvUp.acct = au; S.xpool += g.pool;
   S.cur.gold += g.gold; S.cur.stone += g.stone; S.cur.gem += g.gem; S.cur.pot += g.pot;
   for (const j in g.shard) S.shard[j] += g.shard[j]; S.shard.g += g.gshard;
   S.qitem[r] += g.qitem;
@@ -1023,10 +1053,11 @@ function jobQuest() {
   return { key, n: Q.n, d: Q.d(v), v, p: S.q.jobp || 0, k: Q.k };
 }
 // 公會任務
-function newGuildQ() {
+function newGuildQ() { S.q.gn = (S.q.gn || 0) + 1; return seeded('gq' + S.q.gn, newGuildQ0); }
+function newGuildQ0() {
   const maxR = highestRegion();
   const t = pick(GUILDQ), r = ri(Math.max(0, maxR - 1), maxR);
-  return { k: t.k, r, v: t.v, p: 0, d: t.d(t.v, r), n: t.n, gp: 20 + r * 5, medal: Math.random() < 0.25 ? 1 : 0 };
+  return { k: t.k, r, v: t.v, p: 0, d: t.d(t.v, r), n: t.n, gp: 20 + r * 5, medal: rand01() < 0.25 ? 1 : 0 };
 }
 function highestRegion() { let r = 0; for (let i = 0; i < 7; i++) if (isOpen(i, 1)) r = i; return r; }
 function guildFill() { let n = 0; while (S.q.guild.length < 3 && n++ < 50) { const q = newGuildQ(); if (!S.q.guild.some(x => x.k === q.k && x.r === q.r)) S.q.guild.push(q); } }
@@ -1043,7 +1074,8 @@ function claimDaily(k, week) {
   const Q = week ? S.q.weekly : S.q.daily, L = week ? WEEKLY : DAILY, q = L.find(x => x.k === k);
   if (!q || Q.got[k] || (Q.p[k] || 0) < q.v) return '';
   Q.got[k] = 1; const give = week ? WEEKGIVE : DAILYGIVE; giveBundle(give); if (!week) passGain('daily');
-  let t = bundleText(give);
+  const ax = Math.round(needExp(acctLv()) * (week ? 0.3 : 0.06)); addAcct(ax);
+  let t = bundleText(give) + `、帳號經驗 ${ax}`;
   if (!Q.all && L.every(x => Q.got[x.k])) { Q.all = 1; const b = week ? { gem: 150, gshard: 3 } : { gem: 30 }; giveBundle(b); t += '；全部完成獎勵：' + bundleText(b); }
   return t;
 }
@@ -1152,7 +1184,7 @@ function mkUnit(side, id, pos) {
   }
   const u = {
     side, id: side === 0 ? id : null, lv: side === 0 ? charOf(id).lv : id.lv, n, job, pos, rar, trait, ult, line, beast, big, elite,
-    hp: st.hp, mhp: st.hp, st, energy: big ? 0 : rnd(0, 30), next: rnd(0.3, 1.6), alive: true,
+    hp: st.hp, mhp: st.hp, st, energy: big ? 0 : brange(0, 30), next: brange(0.3, 1.6), alive: true,
     buffs: [], shield: 0, dot: [], stun: 0, slow: 0, freeze: 0, confuse: 0, charge: 0, flash: 0, atkStack: 0, shots: 0,
     rank: side === 0 ? RANKN[charOf(id).rank] : RANKN[clamp(Math.floor((st && id.lv - 1) / 5), 0, 20)],
   };
@@ -1161,9 +1193,11 @@ function mkUnit(side, id, pos) {
   if (st.fx && st.fx.shield) u.shield += u.mhp * 0.15 * st.fx.shield;
   return u;
 }
-function startBattle(r, s) {
+const TICK = 0.05;   // 戰鬥固定每步 0.05 秒（手機卡頓也不會跳步，伺服器重播才會一樣）
+function startBattle(r, s, seed) {
   const waves = stageWaves(r, s);
   B = {
+    rs: seed != null ? seed >>> 0 : (rand01() * 4294967296) >>> 0, tick: 0, inp: [], acc: 0,
     r, s, waves, wi: 0, t: 0, wt: 0, over: 0, win: 0, log: [], last: '', hl: {}, gcd: {}, gUsed: 0, spd: S.set.spd || 1,
     heroes: [], foes: [], deaths: 0, heroDied: 0, waveTimes: [], minRatio: 1, eliteKilled: 0, kills: 0, beasts: 0, bossKilled: 0,
     hero: { dealt: 0, taken: 0, healed: 0, crit: 0, backKill: 0, multiHit: 0 }, potUsed: 0, potCd: 0, poisoned: 0, gEffects: [], pause: 0, gap: 0, fx: [],
@@ -1195,7 +1229,7 @@ function spawnWave() {
     B.foes.push(mkUnit(1, w.boss, 4));
     logp(`${w.boss.n}出現了！`, 1);
   } else autoPlace(w.mobs).forEach(([m, p]) => B.foes.push(mkUnit(1, m, p)));
-  for (const h of B.heroes) { h.buffs = h.buffs.filter(b => b.aura); h.next = rnd(0.2, 1.2); h.charge = 0; h.stun = h.freeze = h.confuse = 0; }
+  for (const h of B.heroes) { h.buffs = h.buffs.filter(b => b.aura); h.next = brange(0.2, 1.2); h.charge = 0; h.stun = h.freeze = h.confuse = 0; }
 }
 const alive = a => a.filter(u => u.alive);
 const colOf = u => u.big ? 1 : Math.floor(u.pos / 3);   // 開場的格子（只用在統計）
@@ -1210,12 +1244,19 @@ function frontOf(list) { const al = alive(list); if (!al.length) return []; cons
 function backOf(list) { const al = alive(list); if (!al.length) return []; const L = lineX(al); return al.filter(u => !u.big && Math.abs(posX(u) - L) > 25); }
 const isFront = u => { const side = u.side === 0 ? B.heroes : B.foes; return frontOf(side).includes(u); };
 const laneDist = (a, b) => laneOf(a) < 0 || laneOf(b) < 0 ? 0 : Math.abs(laneOf(a) - laneOf(b));
-const dist = (a, b) => Math.hypot(posX(a) - posX(b), posY(a) - posY(b));
+// 每個瀏覽器、伺服器算出來都一樣的距離（Math.hypot 各家結果可能差一點點）
+const hyp = (x, y) => Math.sqrt(x * x + y * y);
+const R2 = Math.SQRT1_2, DIR8 = [[1, 0], [R2, R2], [0, 1], [-R2, R2], [-1, 0], [-R2, -R2], [0, -1], [R2, -R2]];
+// 戰鬥專用亂數：開打時給種子，同一個種子＋同樣的操作 → 同樣的結果（伺服器重播驗證用）
+function brnd() { if (!B || B.rs == null) return rand01(); const [a, v] = mb32(B.rs); B.rs = a; return v; }
+const bpick = a => a[Math.floor(brnd() * a.length)];
+const brange = (a, b) => a + brnd() * (b - a);
+const dist = (a, b) => hyp(posX(a) - posX(b), posY(a) - posY(b));
 // 優先打同一路；同一路沒有就打最近的那一路，一樣近就選距離最近的
 function pickNear(u, pool) { if (!pool.length) return null; const d = Math.min(...pool.map(x => laneDist(u, x))); const c = pool.filter(x => laneDist(u, x) === d); return c.reduce((a, x) => dist(u, x) < dist(u, a) ? x : a, c[0]); }
 // 弓手貫穿：從弓手到目標這條直線上（左右 12 以內、在弓手前方）的敵人
 function lineMates(list, t, u) {
-  const ax = posX(u), ay = posY(u), dx = posX(t) - ax, dy = posY(t) - ay, L = Math.hypot(dx, dy) || 1, nx = dx / L, ny = dy / L;
+  const ax = posX(u), ay = posY(u), dx = posX(t) - ax, dy = posY(t) - ay, L = hyp(dx, dy) || 1, nx = dx / L, ny = dy / L;
   return alive(list).filter(x => { if (x === t) return true; const px = posX(x) - ax, py = posY(x) - ay, along = px * nx + py * ny, side = Math.abs(px * ny - py * nx); return along > 0 && side <= (x.big ? 24 : 12); });
 }
 // 法師範圍：目標附近一圈
@@ -1262,7 +1303,7 @@ function chooseTarget(u) {
   const forced = al.filter(x => bval(x, 'taunt') > 0);
   if (forced.length) return pickNear(u, forced);                      // 主動嘲諷：一定被拉去，不管有沒有空位
   const passive = al.filter(passiveTaunter);
-  if (passive.length && Math.random() < 0.6) { const k = pickNear(u, passive); if (!isMelee(u) || freeSlot(u, k) >= 0) return k; }
+  if (passive.length && brnd() < 0.6) { const k = pickNear(u, passive); if (!isMelee(u) || freeSlot(u, k) >= 0) return k; }
   const melee = isMelee(u), open = x => !melee || freeSlot(u, x) >= 0;
   if (u.job === 'rog') {                                              // 盜賊：剩下血量最少的（開場就是最脆的後排）
     const c = al.filter(open); const pool = c.length ? c : al;
@@ -1281,7 +1322,7 @@ function chooseTarget(u) {
 }
 // 遠程最多走到我方近戰的後面（沒有近戰就不限制）
 function advLimit(u) { const m = alive(myTeam(u)).filter(isMelee); if (!m.length) return u.side === 0 ? 192 : 8; const L = u.side === 0 ? Math.max(...m.map(posX)) - 12 : Math.min(...m.map(posX)) + 12; return L; }
-function rangedReach(u, t) { const lim = advLimit(u), x = u.side === 0 ? Math.min(Math.max(posX(u), posX(t) - rangeOf(u)), lim) : Math.max(Math.min(posX(u), posX(t) + rangeOf(u)), lim); return Math.hypot(posX(t) - x, posY(t) - posY(u)) <= rangeOf(u) * 1.05 || Math.hypot(posX(t) - lim, posY(t) - posY(u)) <= rangeOf(u); }
+function rangedReach(u, t) { const lim = advLimit(u), x = u.side === 0 ? Math.min(Math.max(posX(u), posX(t) - rangeOf(u)), lim) : Math.max(Math.min(posX(u), posX(t) + rangeOf(u)), lim); return hyp(posX(t) - x, posY(t) - posY(u)) <= rangeOf(u) * 1.05 || hyp(posX(t) - lim, posY(t) - posY(u)) <= rangeOf(u); }
 function needNew(u) {
   if (!u.tgt || !u.tgt.alive) return u._why = 'dead';
   const forced = alive(opTeam(u)).filter(x => bval(x, 'taunt') > 0);
@@ -1292,11 +1333,11 @@ function needNew(u) {
 }
 // 站著的自己人（站定、站著射擊、排隊站好的）
 const standers = u => alive(myTeam(u)).filter(x => x !== u && !x.walk && !x.big);
-const crowdedAt = (u, x, y) => standers(u).some(o => Math.hypot(o.x - x, o.y - y) < 12);
+const crowdedAt = (u, x, y) => standers(u).some(o => hyp(o.x - x, o.y - y) < 12);
 // 要停下來的時候，腳下已經有人：找附近最近的空位走過去（半徑 13～26，8 個方向）
 function freeNear(u, cx, cy) {
   let best = null, bd = 1e9;
-  for (const r of [13, 19, 26]) { for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, x = clamp(cx + Math.cos(a) * r, 8, 192), y = clamp(cy + Math.sin(a) * r, -8, 88); if (crowdedAt(u, x, y)) continue; const d = Math.hypot(x - u.x, y - u.y); if (d < bd) { bd = d; best = { x, y }; } } if (best) break; }
+  for (const r of [13, 19, 26]) { for (let i = 0; i < 8; i++) { const a = DIR8[i], x = clamp(cx + a[0] * r, 8, 192), y = clamp(cy + a[1] * r, -8, 88); if (crowdedAt(u, x, y)) continue; const d = hyp(x - u.x, y - u.y); if (d < bd) { bd = d; best = { x, y }; } } if (best) break; }
   return best;
 }
 // 停下來：腳下沒人就停；有人就先走到旁邊的空位（回傳 true 表示已經站好）
@@ -1308,7 +1349,7 @@ function settle(u, dt) {
   u._to = p; stepToward(u, p.x, p.y, dt); return false;
 }
 function stepToward(u, tx, ty, dt) {
-  const dx = tx - u.x, dy = ty - u.y, d = Math.hypot(dx, dy), sp = MOVESPD * (u.job === 'rog' ? 1.4 : 1) * (u.slow > 0 ? 0.7 : 1) * dt;
+  const dx = tx - u.x, dy = ty - u.y, d = hyp(dx, dy), sp = MOVESPD * (u.job === 'rog' ? 1.4 : 1) * (u.slow > 0 ? 0.7 : 1) * dt;
   if (d < 0.5) { u.walk = 0; return true; }
   u._dx = dx / d; u._dy = dy / d;   // 走路的方向（繞過擋路的人時要用）
   if (d <= sp) { u.x = tx; u.y = ty; u.walk = 1; return true; }
@@ -1336,18 +1377,18 @@ function moveU(u, dt) {
     if (u.slot < 0) {                                               // 圍滿了：在後面排隊，每 2 秒重找
       if (u.mode !== 'wait') { u.mode = 'wait'; u.waitT = 0; }
       const qx = clamp(posX(t) + dir * (reach + 24), 8, 192), qy = clamp(posY(t), -8, 88);
-      if (Math.hypot(qx - u.x, qy - u.y) < 3 || u._queued) { u._queued = 1; settle(u, dt); return; }
+      if (hyp(qx - u.x, qy - u.y) < 3 || u._queued) { u._queued = 1; settle(u, dt); return; }
       stepToward(u, qx, qy, dt); return;
     }
     u.mode = 'walk';
     // 站位被自己人（已經站定的）佔住了：換一個空的站位
     const spotOf = i => ({ x: clamp(posX(t) + dir * (reach + RING[i][0]), 8, 192), y: clamp(posY(t) + RING[i][1], -8, 88) });
-    const blocked = p => alive(myTeam(u)).some(x => x !== u && !x.walk && Math.hypot(x.x - p.x, x.y - p.y) < 12);
+    const blocked = p => alive(myTeam(u)).some(x => x !== u && !x.walk && hyp(x.x - p.x, x.y - p.y) < 12);
     if (blocked(spotOf(u.slot))) { const used = new Set(meleeOn(t, u).map(x => x.slot)); for (let i = 0; i < ringCap(t); i++) if (!used.has(i) && !blocked(spotOf(i))) { u.slot = i; break; } }
     let sp = spotOf(u.slot);
     if (blocked(sp)) sp = freeNear(u, sp.x, sp.y) || sp;   // 每個站位都被佔了：站到旁邊最近的空位
     // 走不過去（被擋住）又已經很靠近目標：就地站定開打
-    const dSpot = Math.hypot(sp.x - u.x, sp.y - u.y);
+    const dSpot = hyp(sp.x - u.x, sp.y - u.y);
     if (u._dSpot != null && dSpot > u._dSpot - 0.2) u._stall = (u._stall || 0) + dt; else u._stall = 0;
     u._dSpot = dSpot;
     // 走到站位了，或走不過去但已經很靠近目標：站定開打
@@ -1361,7 +1402,7 @@ function moveU(u, dt) {
   const R = rangeOf(u), d = dist(u, t);
   if (u.mode === 'stand' && d <= R * 1.1) { u.inR = 1; if (!u.walk) return; settle(u, dt); return; }
   if (d <= R * 0.9) { if (settle(u, dt)) { u.mode = 'stand'; u.inR = 1; } else u.inR = 1; return; }
-  const lim = advLimit(u), dx = posX(t) - u.x, dy = posY(t) - u.y, L = Math.hypot(dx, dy) || 1;
+  const lim = advLimit(u), dx = posX(t) - u.x, dy = posY(t) - u.y, L = hyp(dx, dy) || 1;
   let tx = u.x + dx / L * (d - R * 0.85), ty = u.y + dy / L * (d - R * 0.85);
   tx = u.side === 0 ? Math.min(tx, lim) : Math.max(tx, lim);
   if (u.side === 0 ? u.x >= lim - 0.5 && tx <= u.x + 0.5 : u.x <= lim + 0.5 && tx >= u.x - 0.5) {
@@ -1382,7 +1423,7 @@ function separate(dt) {
     const al = side.filter(u => u.alive);
     for (let i = 0; i < al.length; i++) for (let j = i + 1; j < al.length; j++) {
       const a = al[i], b = al[j], R = a.big || b.big ? 30 : 17;
-      let dx = b.x - a.x, dy = b.y - a.y; const d = Math.hypot(dx, dy) || 0.01; if (d >= R) continue;
+      let dx = b.x - a.x, dy = b.y - a.y; const d = hyp(dx, dy) || 0.01; if (d >= R) continue;
       const ma = !a.big && a.walk, mb = !b.big && b.walk;
       const k = (R - d) * Math.min(1, dt * 8), nx = dx / d, ny = dy / d;
       // 兩個都站著卻疊在一起（同一瞬間站定）：後面那個挪到旁邊的空位
@@ -1458,7 +1499,7 @@ function act(u) {
   if (u.job === 'sag') {
     const al = alive(u.side === 0 ? B.heroes : B.foes).filter(x => x === u || u.big || dist(u, x) <= rangeOf(u) * 1.1); const low = al.reduce((a, x) => x.hp / x.mhp < a.hp / a.mhp ? x : a, al[0]);   // 只補得到射程內的隊友
     if (low && low.hp / low.mhp < 0.85) { fx('strike', u, low);
-      let k = 1.2; if (u.trait === 'randHeal') k *= rnd(0.3, 1.8); if (u.trait === 'cleanseHeal') { k *= 0.6; cleanseU(low); }
+      let k = 1.2; if (u.trait === 'randHeal') k *= brange(0.3, 1.8); if (u.trait === 'cleanseHeal') { k *= 0.6; cleanseU(low); }
       heal(low, eff(u, 'ma') * k * (u.st.fx.jobfx.sag ? 1.15 : 1), u);
       if (u.trait === 'regenAll') alive(u.side === 0 ? B.heroes : B.foes).forEach(x => x.regen = { t: 4 });
       if (u.trait === 'randomBuff') randomBuff(u);
@@ -1470,7 +1511,7 @@ function act(u) {
   const t = pickTarget(u); if (!t) return;
   if (u.trait === 'frontAoe') { const fr = frontOf(u.side === 0 ? B.foes : B.heroes); const ts = fr.length ? fr : [t]; ts.forEach(x => attack(u, x, 0.6)); countMulti(u, ts.length); return; }
   if (u.trait === 'randomSpell') {
-    const r = Math.random();
+    const r = brnd();
     if (r < 0.33) { const ts = alive(u.side === 0 ? B.foes : B.heroes); ts.forEach(x => attack(u, x, 0.6)); countMulti(u, ts.length); logp(`${u.n}唸了一個咒語……竟然是群體法術！`); }
     else if (r < 0.66) { attack(u, t, 1.7); }
     else { attack(u, t, 0.9, { burn: 1 }); }
@@ -1478,7 +1519,7 @@ function act(u) {
   }
   if (u.trait === 'twin') { attack(u, t, 0.6); if (t.alive) attack(u, t, 0.6); return; }
   attack(u, t, u.trait === 'heavyShot' ? 3 : 1);
-  if (u.trait === 'doubleHit' && Math.random() < 0.25 && t.alive) attack(u, t, 1);
+  if (u.trait === 'doubleHit' && brnd() < 0.25 && t.alive) attack(u, t, 1);
   if (u.trait === 'selfAtkUp') u.atkStack += 0.02;
 }
 function countMulti(u, n) { if (u.id === 'hero' && n >= 3) B.hero.multiHit++; }
@@ -1488,21 +1529,21 @@ function attack(u, t, mul, o) {
   const magic = JOBS[u.job].atk === 'm';
   fx('strike', u, t);
   const hitC = clamp(0.85 + (eff(u, 'hit') - eff(t, 'agi')) / 200, 0.3, 0.95);
-  if (!o.sure && Math.random() > hitC) {
+  if (!o.sure && brnd() > hitC) {
     if (u.side === 0) S.st.misses++;
-    if (Math.random() < 0.25) logp(pick([`${u.n}自信滿滿地一擊……打到了空氣。`, `${t.n}輕鬆閃過了${u.n}的攻擊。`, `${u.n}的攻擊落空了。`]));
+    if (brnd() < 0.25) logp(bpick([`${u.n}自信滿滿地一擊……打到了空氣。`, `${t.n}輕鬆閃過了${u.n}的攻擊。`, `${u.n}的攻擊落空了。`]));
     fx('miss', t); return 0;
   }
   const atk = eff(u, magic ? 'ma' : 'pa');
   let def = eff(t, magic ? 'md' : 'pd'); if (o.pierce) def *= 1 - o.pierce;
-  let d = atk * atk / (atk + def) * mul * rnd(0.92, 1.08);
+  let d = atk * atk / (atk + def) * mul * brange(0.92, 1.08);
   if (u.trait === 'beastBonus' && t.beast) d *= 1.3;
   if (u.trait === 'dotBonus' && t.dot.length) d *= 1.4;
   if (u.trait === 'drunk') d *= 1;
   // 戰士・狂怒：每損失 10% 血量，傷害 +4%（最多 +36%）
   if (u.side === 0 && u.job === 'war') d *= 1 + 0.04 * Math.min(9, Math.floor((1 - u.hp / u.mhp) * 10));
   let critC = 0.05 + (u.job === 'arc' ? 0.1 : 0) + 0.15 * (u.st.fx.crit || 0) + (u.st.fx.jobfx.arc && u.job === 'arc' ? 0.1 : 0);
-  const crit = o.crit || Math.random() < critC;
+  const crit = o.crit || brnd() < critC;
   if (crit) { d *= 1.6; if (u.id === 'hero') { B.hero.crit++; S.st.crit++; } }
   const dealt = hurt(t, d, u);
   fx('hit', t, dealt, crit);
@@ -1513,12 +1554,12 @@ function attack(u, t, mul, o) {
   if (t.alive) {
     if (u.trait === 'poison' || o.poison) { addDot(t, atk * 0.15, 5, 'poison'); B.poisoned++; if (u.side === 0) reqEvent('poisoned', 1); }
     if (u.trait === 'burn' || o.burn) addDot(t, atk * 0.2, 4, 'burn');
-    if (u.trait === 'stunChance' && Math.random() < 0.12) { t.stun = 1; logp(`${t.n}被${u.n}打暈了！`); }
-    if (u.trait === 'slowChance' && Math.random() < 0.25) t.slow = 3;
-    if (u.trait === 'confuse' && Math.random() < 0.12) { t.confuse = 1; }
+    if (u.trait === 'stunChance' && brnd() < 0.12) { t.stun = 1; logp(`${t.n}被${u.n}打暈了！`); }
+    if (u.trait === 'slowChance' && brnd() < 0.25) t.slow = 3;
+    if (u.trait === 'confuse' && brnd() < 0.12) { t.confuse = 1; }
     if (u.trait === 'dispel') t.buffs = t.buffs.filter(b => b.aura || b.k === 'defDown');
-    if (t.trait === 'stunOnHit' && Math.random() < 0.15) { u.stun = 1; logp(`${t.n}：「要不要考慮一下保險？」${u.n}聽得發呆了。`); }
-    if (t.st.fx.counter && Math.random() < 0.2) attack(t, u, 0.6);
+    if (t.trait === 'stunOnHit' && brnd() < 0.15) { u.stun = 1; logp(`${t.n}：「要不要考慮一下保險？」${u.n}聽得發呆了。`); }
+    if (t.st.fx.counter && brnd() < 0.2) attack(t, u, 0.6);
     if (!t.big) t.energy = Math.min(100, t.energy + 8);
   }
   return dealt;
@@ -1564,7 +1605,7 @@ function heal(t, v, src, quiet) {
   return real;
 }
 function cleanseU(u) { u.dot = []; u.stun = u.slow = u.freeze = u.confuse = 0; u.buffs = u.buffs.filter(b => b.k !== 'defDown'); }
-function randomBuff(u) { const al = alive(u.side === 0 ? B.heroes : B.foes); const t = pick(al); const k = pick(['atk', 'def', 'spd']); t.buffs.push({ k, v: 0.25, t: 5 }); }
+function randomBuff(u) { const al = alive(u.side === 0 ? B.heroes : B.foes); const t = bpick(al); const k = bpick(['atk', 'def', 'spd']); t.buffs.push({ k, v: 0.25, t: 5 }); }
 function bossBlast(u) {
   if (!u.alive) return;
   const ts = alive(B.heroes); logp(`${u.n}放出了「毀滅一擊」！`, 1); fx('ult', u);
@@ -1574,7 +1615,7 @@ function ultimate(u) {
   const my = u.side === 0 ? B.heroes : B.foes, op = u.side === 0 ? B.foes : B.heroes;
   const name = ULTN[u.ult] || '大招';
   if (u.ult === 'bossBlast') { u.charge = 2.5; logp(`${u.n}正在蓄力……（快用閃光彈或無敵瞬間！）`, 1); return; }
-  logp(`${u.n}施放了「${name}」！` + (u.line && Math.random() < 0.6 ? ' ' + u.line : ''), 1); fx('ult', u);
+  logp(`${u.n}施放了「${name}」！` + (u.line && brnd() < 0.6 ? ' ' + u.line : ''), 1); fx('ult', u);
   const t = pickTarget(u); if (!t && u.ult !== 'healAll' && u.ult !== 'holyLight' && u.ult !== 'anthem' && u.ult !== 'guard' && u.ult !== 'fortress' && u.ult !== 'reflect') return;
   switch (u.ult) {
     case 'advStrike': if (t) attack(u, t, 1.8); heal(u, u.mhp * 0.1, null, 1); break;
@@ -1610,6 +1651,7 @@ const potLeft = () => (S.cur.hpL || 0) + (S.cur.hpS || 0);
 const potReady = () => B && !B.over && !B.intro && B.gap <= 0 && B.potCd <= 0 && B.potUsed < POT_MAX && potLeft() > 0;
 function usePot() {
   if (!potReady()) return '';
+  if (B.inp && !B.replay) B.inp.push([B.tick, 'p']);
   const big = (S.cur.hpL || 0) > 0, k = big ? 'hpL' : 'hpS', r = big ? 0.35 : 0.15;
   S.cur[k]--; B.potUsed++; B.potCd = POT_CD;
   alive(B.heroes).forEach(x => heal(x, x.mhp * r, null, 1));
@@ -1618,6 +1660,7 @@ function usePot() {
 }
 function useGsk(k) {
   if (!B || B.over || !gskReady(k)) return;
+  if (B.inp && !B.replay) B.inp.push([B.tick, 'g', k]);
   const my = alive(B.heroes), op = alive(B.foes), hero = B.heroes.find(x => x.id === 'hero');
   const heroDown = hero && !hero.alive;
   switch (k) {
@@ -1704,7 +1747,7 @@ function startIntro() {
   };
   const m = mkUnit(0, 'mira', 1); m.next = 99; B.heroes.push(m);
   spawnWave();
-  B.foes.forEach(f => { f.st.pa = Math.round(f.st.pa * 0.6); f.st.ma = Math.round(f.st.ma * 0.6); f.hp = f.mhp = f.mhp * 2; f.next = rnd(0.3, 0.9); });
+  B.foes.forEach(f => { f.st.pa = Math.round(f.st.pa * 0.6); f.st.ma = Math.round(f.st.ma * 0.6); f.hp = f.mhp = f.mhp * 2; f.next = brange(0.3, 0.9); });
   logp('米拉：「不、不要過來！我只是來採藥草的！」', 1);
   return B;
 }
@@ -1722,6 +1765,17 @@ function introScript() {
     logp('史萊姆們一起撲了過來！', 1); B.pause = 1; B.tutStep = 'intro5'; return true;
   }
   return false;
+}
+
+// 不用畫面、直接把一場戰鬥跑完（伺服器重播驗證用；手機也可以拿來測試）
+function simBattle(r, s, seed, inputs, maxTick) {
+  startBattle(r, s, seed); B.replay = 1; B.spd = 1;
+  const inp = inputs || []; let i = 0; const lim = maxTick || 40000;
+  while (!B.over && B.tick < lim) {
+    while (i < inp.length && inp[i][0] <= B.tick) { const x = inp[i++]; if (x[1] === 'g') useGsk(x[2]); else if (x[1] === 'p') usePot(); }
+    step(TICK); B.tick++;
+  }
+  return B;
 }
 // 冒險這件小事 — 商店、裝備抽獎、職業週、每日特價、限時禮包、通行證、儲值
 // 時間：有連上伺服器就用伺服器時間（CLOUD.off 是手機和伺服器的時差），改手機時間沒有用
@@ -1868,10 +1922,10 @@ function gachaPrice(pool, n, job) {
 function rollGear(pool, job, forceQ) {
   const tier = curRegion();
   let j = job;
-  if (!j) { const w = JOBKEYS.map(k => isWeekJob(k) ? 2 : 1), tot = w.reduce((a, b) => a + b, 0); let x = Math.random() * tot; j = JOBKEYS.find((k, i) => (x -= w[i]) < 0) || JOBKEYS[0]; }
+  if (!j) { const w = JOBKEYS.map(k => isWeekJob(k) ? 2 : 1), tot = w.reduce((a, b) => a + b, 0); let x = rand01() * tot; j = JOBKEYS.find((k, i) => (x -= w[i]) < 0) || JOBKEYS[0]; }
   const qs = GPOOL[pool].q.slice();
   if (pool === 'gem' && isWeekJob(j)) { qs[3] *= 2; qs[2] = 1 - qs[3]; }   // 職業週：該職業傳說機率加倍
-  let q = forceQ; if (q == null) { let x = Math.random(); q = 0; for (let i = 0; i < 4; i++) { if (x < qs[i]) { q = i; break; } x -= qs[i]; q = i; } }
+  let q = forceQ; if (q == null) { let x = rand01(); q = 0; for (let i = 0; i < 4; i++) { if (x < qs[i]) { q = i; break; } x -= qs[i]; q = i; } }
   return makeGear(tier, { job: j, jobRate: job ? 1 : 0.35, q });
 }
 function gearPull(pool, n, job) {
@@ -1893,19 +1947,20 @@ function gearPull(pool, n, job) {
 // 6 格：第 1 格免費三選一、2～4 格金幣、5～6 格寶石，都打 5～7 折，每格買 1 次
 const DEALFREE = () => { const g = battleGold(curRegion()); return [{ gold: g * 2 }, { pot: 2 }, { stone: 10 }, { hpS: 3 }, { hpL: 1 }, { gshard: 1 }]; };
 const REFRESH = [0, 20, 40, 80, 160];
-function dealGen(keepFree) {
+function dealGen(keepFree) { S.dealN = (S.dealN || 0) + 1; return seeded('dl' + S.dealN, () => dealGen0(keepFree)); }
+function dealGen0(keepFree) {
   const off = () => pick([0.5, 0.6, 0.7]);
   const goldItems = NSHOP.filter(x => !x.pick).map(x => ({ give: x.give, c: nPrice(x) * 3, n: x.n + ' ×3' }));
   const slots = [];
-  slots.push(keepFree || { free: 1, opts: DEALFREE().sort(() => Math.random() - 0.5).slice(0, 3), got: 0 });
+  slots.push(keepFree || { free: 1, opts: DEALFREE().sort(() => rand01() - 0.5).slice(0, 3), got: 0 });
   for (let i = 0; i < 3; i++) { const b = pick(goldItems), o = off(); slots.push({ n: b.n, give: Object.fromEntries(Object.entries(b.give).map(([k, v]) => [k, v * 3])), cur: 'gold', c0: b.c, c: Math.round(b.c * o / 10) * 10, off: o, got: 0 }); }
   for (let i = 0; i < 2; i++) {
     const o = off(); let s;
-    const x = Math.random();
+    const x = rand01();
     if (x < 0.4) {
       // 結晶：職業週的職業比較容易出現
-      const r = Math.random() < 0.2 ? 'SSR' : 'SR', wj = weekJobs();
-      let list = POOLP.filter(c => c.r === r); const fav = list.filter(c => wj.includes(c.job)); if (fav.length && Math.random() < 0.5) list = fav;
+      const r = rand01() < 0.2 ? 'SSR' : 'SR', wj = weekJobs();
+      let list = POOLP.filter(c => c.r === r); const fav = list.filter(c => wj.includes(c.job)); if (fav.length && rand01() < 0.5) list = fav;
       const c = pick(list), k = r === 'SSR' ? 2 : 5;
       s = { n: `${c.n}的結晶 ×${k}`, give: { ['crys_' + c.id]: k }, c0: CRYSP[r] * k };
     } else { const g = pick(GEMSHOP.filter(x => !x.pick && x.id !== 'rcard')); s = { n: g.n, give: g.give || { gold: goldBag() }, c0: g.c }; }
@@ -1953,7 +2008,7 @@ function packCheck() {
   S.packs = S.packs || {}; const P = S.packs, now = NOW();
   const add = k => { if (!P[k]) P[k] = { until: now + PACKDEF[k].h * 3600e3, got: 0 }; };
   if (!S.born) S.born = now; if (!P.newbie) P.newbie = { until: S.born + PACKDEF.newbie.h * 3600e3, got: 0 };
-  for (const lv of [20, 40, 60]) if (S.hero.lv >= lv) add('g' + lv);
+  for (const lv of [20, 40, 60]) if (acctLv() >= lv) add('g' + lv);
   if (S.hero.job !== 'adv') add('gjob');
   for (let r = 1; r < 7; r++) if (isOpen(r, 1)) add('r' + r);
 }
@@ -2036,25 +2091,117 @@ function passBuyLv() {
 // 造型：只改外觀；過季不復刻（暫定）
 const skinName = k => { const m = /^skin(\d+)_(\w+)$/.exec(k); return m ? `第 ${+m[1] + 1} 季・${JOBS[m[2]].n}限定造型` : k; };
 const skinJob = k => (/^skin\d+_(\w+)$/.exec(k) || [])[1];
+// ---------- 動作清單：手機和伺服器共用 ----------
+// 會改存檔的事情都叫「動作」。手機按下去先自己算（畫面立刻有反應），同時把動作送伺服器；
+// 伺服器用同一份規則再算一次，結果以伺服器為準。伺服器只接受這裡列出來的動作。
+const ACTS = ['poolLevel', 'aptUp', 'autoEquip', 'autoTeam', 'buyCrys', 'buyGem', 'buyN', 'buyPack', 'buyShop', 'buySweep', 'claimAch', 'claimDaily', 'claimGuild', 'claimMain', 'claimNewbie', 'claimReq', 'claimStarRew', 'crysToG', 'dealBuy', 'dealFree', 'dealRefresh', 'dismantle', 'equip', 'gDown', 'gUp', 'monthCardClaim', 'passBuyLv', 'passClaim', 'rankUp', 'rename', 'rerollGuild', 'shardToG', 'ssrToMedal', 'sweep', 'synth', 'transferGear', 'unequipAll', 'unequipSlot', 'usePotion', 'dexClaim', 'setPrefs', 'introFinish', 'battleDone'];
+// 靠運氣、結果要保密的：只由伺服器決定（手機等伺服器回應才知道結果）
+const SECRET = ['pull', 'firstRoll', 'gearPull', 'enhance'];
+
+// 每次動作前的例行公事（跨日重置、補公會任務、檢查禮包、每日特價）。兩邊都在動作前跑，結果才一樣
+function housekeep() { if (!S) return; upgradeSave(); if (!S.introDone) return; resetPeriodic(); guildFill(); packCheck(); deals(); }
+
+// 圖鑑收集獎勵（暫定數字，之後跟「寶石怎麼拿」一起調）
+const DEXREW = [[10, { gem: 100 }], [20, { gem: 200 }], [30, { gem: 300 }], [40, { gem: 500 }], [50, { gem: 1000 }]];
+const dexHave = () => COMP.filter(c => S.comps[c.id]).length;
+const dexCanClaim = () => DEXREW.filter(([n]) => dexHave() >= n && !(S.dexGot || []).includes(n));
+function dexClaim(n) {
+  const r = DEXREW.find(x => x[0] === n); if (!r) return '沒有這個獎勵'; if (dexHave() < n) return '還沒收集到'; if ((S.dexGot || []).includes(n)) return '已經領過了';
+  S.dexGot = [...(S.dexGot || []), n]; giveBundle(r[1]); return '';
+}
+
+// 新手劇情結束：米拉加入、拿到新手木劍、取名字
+function introFinish(name) {
+  name = String(name || '').trim().slice(0, 6); if (!name) return '請輸入名字';
+  if (S.introDone) return '';
+  if (!S.comps.mira) S.comps.mira = { lv: 1, exp: 0, rank: 0, apt: 0, gear: {} };
+  if (!Object.keys(S.items || {}).length) { const w = makeGear(0, { slot: 'wpn', job: 'war', q: 0 }); w.n = '新手木劍'; equip('hero', w.uid); }
+  S.name = name; S.introDone = 1; resetPeriodic(); guildFill(); return '';
+}
+
+// 一般關卡打完：伺服器用同一個種子、同樣的操作重播一次，確認輸贏再發獎勵
+function battleDone(r, s, inp) {
+  if (!isOpen(r, s)) return { err: '這關還沒開放' };
+  if (!teamIds().includes('hero')) return { err: '主角要在隊伍裡' };
+  simBattle(r, s, undefined, Array.isArray(inp) ? inp.slice(0, 600) : []);
+  return finishBattle();
+}
+
+// 介面偏好：只接受白名單欄位，而且檢查合不合理（例如隊伍只能放自己有的角色）
+const PREFK = ['avatar', 'hsub', 'tut', 'seen', 'set', 'title', 'skinOn', 'team', 'gskEq'];
+function setPrefs(p) {
+  if (!p || typeof p !== 'object') return '格式錯誤';
+  if (typeof p.avatar === 'string' && (p.avatar === 'hero' || S.comps[p.avatar])) S.avatar = p.avatar;
+  if (typeof p.hsub === 'string' && ['char', 'dex', 'team'].includes(p.hsub)) S.hsub = p.hsub;
+  if (p.tut && typeof p.tut === 'object') { S.tut = S.tut || {}; for (const k in p.tut) if (k.length < 30) S.tut[k] = p.tut[k] ? 1 : 0; }
+  if (p.seen && typeof p.seen === 'object') { S.seen = S.seen || {}; for (const k in p.seen) if (k.length < 30) S.seen[k] = p.seen[k] ? 1 : 0; }
+  if (p.set && typeof p.set === 'object') { S.set = S.set || {}; if ([1, 2, 4].includes(p.set.spd)) S.set.spd = p.set.spd; for (const k of ['sfx', 'bgm', 'vib']) if (k in p.set) S.set[k] = p.set[k] ? 1 : 0; }
+  if (typeof p.title === 'string' && (p.title === '' || ACH.some(a => S.q.ach && S.q.ach[a.id] && a.t === p.title))) S.title = p.title;
+  if ('skinOn' in p && (p.skinOn === null || (S.skins || []).includes(p.skinOn))) S.skinOn = p.skinOn;
+  if (Array.isArray(p.team) && p.team.length === 9) {
+    const ids = p.team.filter(Boolean), uniq = new Set(ids);
+    if (ids.includes('hero') && uniq.size === ids.length && ids.length <= TEAM_MAX && ids.every(id => id === 'hero' || S.comps[id])) S.team = p.team.map(x => x || null);
+  }
+  if (Array.isArray(p.gskEq)) { const n = gskSlots(), eq = p.gskEq.filter(k => S.gsk.own.includes(k)); if (eq.length <= n && new Set(eq).size === eq.length) S.gsk.eq = eq; }
+  return '';
+}
+
+// GM 發的東西（儲值、月卡、通行證、新手禮包）：伺服器在動作前直接套用到存檔
+function applyGrant(kind, d) {
+  d = d || {};
+  if (kind === 'gem') { S.cur.gem += d.n || 0; return ''; }
+  if (kind === 'topup') return topupGrant(d.id) ? '（首次購買雙倍）' : '';
+  if (kind === 'mcard') { monthCardGrant(); return ''; }
+  if (kind === 'passprem') { pass().prem = 1; return ''; }
+  if (kind === 'newbie') { S.packs = S.packs || {}; S.packs.newbie = Object.assign(S.packs.newbie || {}, { got: 1 }); S.cur.gem += 600; S.cur.gold += 20000; S.pendSR = (S.pendSR || 0) + 1; return ''; }
+  if (kind === 'bind') { S.cur.gem += d.n || 0; S.bound = 1; return ''; }
+  return '';
+}
+// 新手禮包的自選 SR（有 S.pendSR 才能選）
+function pickSRGrant(id) {
+  if (!(S.pendSR > 0)) return '沒有可以選的 SR';
+  if (!CMAP[id] || CMAP[id].r !== 'SR' || CMAP[id].task) return '只能選 SR 夥伴';
+  S.pendSR--;
+  if (S.comps[id]) { S.crys[id] = (S.crys[id] || 0) + SYNTH.SR; return 'dup'; }
+  S.comps[id] = { lv: 1, exp: 0, rank: 0, apt: 0, gear: {} }; return '';
+}
+ACTS.push('pickSRGrant');
+
+// 帳號等級／經驗池上線前的存檔：帳號等級 = 現在主角的等級，經驗池從 0 開始
+function upgradeSave() { if (!S.acct) S.acct = { lv: (S.hero && S.hero.lv) || 1, exp: 0 }; if (S.xpool == null) S.xpool = 0; }
+// 存檔補齊欄位（舊存檔第一次交給伺服器、或手機讀到舊格式時）
+function fixSave() {
+  if (S.team && S.team.length === 6) { const t = Array(9).fill(null); S.team.forEach((id, i) => { if (id) t[i < 3 ? i : i + 3] = id; }); S.team = t; }
+  if (S.sd == null) S.sd = (Math.random() * 4294967296) >>> 0;
+  if (S.rs == null) S.rs = (Math.random() * 4294967296) >>> 0;
+  S.tut = S.tut || {}; if (S.introDone == null) S.introDone = 1; S.q.jobq = S.q.jobq || {}; S.set = S.set || { spd: 1 }; S.qitem = S.qitem || [0, 0, 0, 0, 0, 0, 0];
+  upgradeSave(); S.srv = 1;
+}
+
+// GM 工具：GM 帳號可以直接改自己的存檔（伺服器確認真的是 GM 才收）
+const gmOK = () => (typeof GMX !== 'undefined' ? GMX != null : (typeof gmOn === 'function' && gmOn()));
+function gmPut(d) {
+  if (!gmOK()) return 'GM 才能用';
+  if (!d || typeof d !== 'object' || !d.hero || !d.cur) return '格式錯誤';
+  const keep = { sd: S.sd }; S = d; S.sd = keep.sd; S.srv = 1; S.gmUsed = 1; return '';
+}
+ACTS.push('gmPut');
 // 冒險這件小事 — 帳號與雲端存檔（伺服器在 Neon Functions）
-// 沒登入 = 遊客，進度只存在這台裝置；登入後每個帳號有自己的本機存檔，並自動同步到雲端
-// 同步用版本號：上傳時帶「上次跟雲端一致的版本」，雲端被別的裝置改過就會擋下來，讓玩家選要用哪一份
-const API = 'https://br-little-sunset-bimr5mki-api.compute.c-5.ap-southeast-1.aws.neon.tech';
-const CLOUD = { pending: 0, timer: null, busy: 0, off: 0, last: null, st: '' };
+// 一定要有帳號：沒有就自動建訪客帳號；進度以伺服器為準（手機只是先算給你看）
+const API = (() => { try { const a = new URLSearchParams(location.search).get('api'); if (a && /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(a)) return a; } catch (e) { } return 'https://br-little-sunset-bimr5mki-api.compute.c-5.ap-southeast-1.aws.neon.tech'; })();   // 本機測試可以用 ?api=http://localhost:8787
+const CLOUD = { off: 0, st: '', fails: 0, ready: 0 };
 const accKey = () => ACC ? SAVEKEY + ':' + ACC.acc.toLowerCase() : SAVEKEY;
-const cvKey = () => 'adv-cv:' + ACC.acc.toLowerCase();
-const dirtyKey = () => 'adv-dirty:' + ACC.acc.toLowerCase();
 const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
 const lsSet = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) { } };
 function setAcc(a) { ACC = a; lsSet('adv-acc', a ? JSON.stringify(a) : null); }
-const cv = () => +(lsGet(cvKey()) || 0);
 
-async function api(path, body, method) {
+async function api(path, body, method, ms) {
   if (!API) throw Object.assign(new Error('帳號系統準備中'), { st: 0 });
   let r;
-  try { r = await fetch(API + path, { method: method || 'POST', headers: { 'content-type': 'application/json' }, body: method === 'GET' ? undefined : JSON.stringify(body || {}), keepalive: !!(body && body._ka) }); }
-  catch (e) { throw Object.assign(new Error('連不上伺服器，請檢查網路'), { st: 0 }); }
-  let j = {}; try { j = await r.json(); } catch (e) { }
+  const ac = typeof AbortController !== 'undefined' ? new AbortController() : null, tm = ac && setTimeout(() => ac.abort(), ms || 15000);
+  try { r = await fetch(API + path, { method: method || 'POST', headers: { 'content-type': 'application/json' }, body: method === 'GET' ? undefined : JSON.stringify(body || {}), signal: ac ? ac.signal : undefined }); }
+  catch (e) { clearTimeout(tm); throw Object.assign(new Error('連不上伺服器，請檢查網路'), { st: 0 }); }
+  clearTimeout(tm); let j = {}; try { j = await r.json(); } catch (e) { }
   if (!r.ok) throw Object.assign(new Error(j.error || '伺服器出錯了'), { st: r.status, j });
   return j;
 }
@@ -2063,132 +2210,193 @@ const withTok = b => Object.assign({ token: ACC && ACC.token }, b || {});
 // 伺服器時間：每日特價、職業週、通行證、月卡都看這個（手機改時間沒用）
 async function syncTime() { try { const t0 = Date.now(), j = await api('/time', null, 'GET'); CLOUD.off = j.now - (t0 + Date.now()) / 2; } catch (e) { } }
 
-// ---------- 上傳 ----------
-function cloudPush(now) {
-  if (!ACC || !ACC.token || !S || !API) return;
-  lsSet(dirtyKey(), '1');
-  clearTimeout(CLOUD.timer);
-  if (now) pushNow(now === 'ka'); else CLOUD.timer = setTimeout(pushNow, 6000);
+// ================= 伺服器說了算 =================
+// 會改存檔的事情都是「動作」（清單在 act.js）。按下去手機先自己算（畫面馬上變），同時排隊送伺服器；
+// 伺服器用同一份規則再算一次，回來的存檔為準（手機被改過也會被蓋回來）。抽卡這類保密的亂數只由伺服器決定。
+const Q = { list: [], busy: 0, seq: 0, held: null, lastPrefs: '' };
+let ACTDEPTH = 0, REPLAY = 0;
+const ORIG = {};
+const srvOn = () => !!(ACC && ACC.token && !ACC.dead && S && S.srv);
+function wrapActs() {
+  for (const n of ACTS) {
+    const f = window[n]; if (typeof f !== 'function' || ORIG[n]) continue; ORIG[n] = f;
+    window[n] = function (...a) {
+      if (ACTDEPTH || REPLAY || !srvOn()) return f.apply(this, a);
+      ACTDEPTH++; try { housekeep(); const r = f.apply(this, a); enq(n, a); return r; } finally { ACTDEPTH--; }
+    };
+  }
 }
-async function pushNow(ka) {
-  if (!ACC || !S || CLOUD.busy) return;
-  const j = JSON.stringify(S); if (j === CLOUD.last) { lsSet(dirtyKey(), null); return; }
-  CLOUD.busy = 1; CLOUD.st = '同步中';
+const newAid = () => (ACC ? ACC.acc : 'x') + '-' + Date.now().toString(36) + '-' + (++Q.seq).toString(36);
+function enq(fn, args, wait) {
+  const it = { aid: newAid(), fn, args: JSON.parse(JSON.stringify(args || [])) };
+  const p = wait ? new Promise((ok, no) => { it.ok = ok; it.no = no; }) : null;
+  Q.list.push(it); lsSet('adv-q', JSON.stringify(Q.list.map(({ aid, fn, args }) => ({ aid, fn, args })))); flush(); return p;
+}
+// 保密的動作（抽卡、強化）：等伺服器回應才有結果
+async function actS(fn, args) {
+  if (!srvOn()) return { err: '需要連線才能使用' };
+  busyOn(); try { return await enq(fn, args, 1); } catch (e) { return { err: e.message || '連線失敗，請稍後再試' }; } finally { busyOff(); }
+}
+async function flush() {
+  if (Q.busy || !Q.list.length || !srvOn()) return;
+  const batch = Q.list.slice(0, 20); Q.busy = 1;
   try {
-    const r = await api('/save', withTok({ data: S, ver: cv(), power: typeof teamPower === 'function' ? teamPower() : 0, _ka: ka }));
-    lsSet(cvKey(), String(r.ver)); CLOUD.last = j; lsSet(dirtyKey(), null); CLOUD.st = '已同步';
+    const r = await api('/act', withTok({ acts: batch.map(({ aid, fn, args }) => ({ aid, fn, args })) }), 0, 8000);
+    const done = new Set(r.res.map(x => x.aid));
+    Q.list = Q.list.filter(x => !done.has(x.aid)); lsSet('adv-q', JSON.stringify(Q.list.map(({ aid, fn, args }) => ({ aid, fn, args }))));
+    netOk(); CLOUD.off = r.now - Date.now();
+    adopt(r.S, r.grants);
+    for (const it of batch) if (it.ok) { const x = r.res.find(y => y.aid === it.aid); it.ok(x && x.err ? { err: x.err } : (x ? x.r : null)); }
   } catch (e) {
-    CLOUD.st = '同步失敗';
-    if (e.st === 409) conflict(e.j);
-    else if (e.st === 401) kicked();
-  } finally { CLOUD.busy = 0; }
+    if (e.st === 401) { Q.busy = 0; kicked(); return; }
+    if (e.st === 410) { Q.busy = 0; deletingSheet(e.j && e.j.delAt); return; }
+    if (e.st >= 400 && e.st < 500) { for (const it of batch) if (it.no) it.no(e); Q.list = Q.list.filter(x => !batch.includes(x)); Q.busy = 0; resync(); return; }
+    netBad(); Q.busy = 0; setTimeout(flush, 3000); return;
+  }
+  Q.busy = 0; if (Q.list.length) flush();
 }
-// 雲端被別的裝置改過
-async function conflict(info) {
-  if (CLOUD.asking) return; CLOUD.asking = 1;
-  let cloud = null; try { cloud = await api('/load', withTok()); } catch (e) { }
-  const c = cloud && cloud.data;
-  ask(`雲端有另一份比較新的存檔（可能是在別的裝置玩的）。<br><br>雲端：${c ? `${esc(c.name)}，主角 Lv ${c.hero.lv}` : '讀不到'}<br>這台裝置：${esc(S.name)}，主角 Lv ${S.hero.lv}<br><br>要用哪一份？另一份會被蓋掉。`, '用雲端的', () => {
-    CLOUD.asking = 0; if (!c) return; CLOUD.st = '已同步'; S = c; migrate(); lsSet(cvKey(), String(cloud.ver)); CLOUD.last = JSON.stringify(S); localSave(); lsSet(dirtyKey(), null); afterSwitch(); toast('已讀取雲端存檔');
-  }, '用這台的', async () => {
-    CLOUD.asking = 0;
-    try { const r = await api('/save', withTok({ data: S, force: 1 })); lsSet(cvKey(), String(r.ver)); CLOUD.last = JSON.stringify(S); lsSet(dirtyKey(), null); CLOUD.st = '已同步'; toast('已用這台裝置的進度蓋掉雲端'); } catch (e) { toast(e.message); }
-  });
+// 用伺服器回來的存檔；還沒送到的動作在上面重新算一次（同一份規則，結果一樣）
+function adopt(srv, grants) {
+  if (typeof B !== 'undefined' && B && !B.over) { Q.held = { srv, grants: (Q.held && Q.held.grants || []).concat(grants || []) }; return; }
+  Q.held = null;   // 比較新的伺服器存檔來了，戰鬥中暫存的舊的就不要了
+  const before = JSON.stringify(Object.assign({}, S, { ts: 0 }));
+  S = srv; REPLAY++;
+  try { for (const a of Q.list) { if (a.ok) continue; housekeep(); window[a.fn](...a.args); } } catch (e) { console.warn('replay', e); } finally { REPLAY--; }
+  Q.lastPrefs = JSON.stringify(prefsOf()); lsSet(accKey(), JSON.stringify(S));
+  const changed = before !== JSON.stringify(Object.assign({}, S, { ts: 0 }));
+  if (changed && S.introDone && $('.tabs').style.display !== 'none') render();
+  if (grants && grants.length) showGrants(grants);
 }
+function afterBattle() { if (Q.held) { const h = Q.held; Q.held = null; adopt(h.srv, h.grants); } }
+// 介面偏好（隊伍、教學、子分頁…）：存檔時跟上次比，有變才送
+const prefsOf = () => S ? { avatar: S.avatar || 'hero', hsub: S.hsub || 'team', tut: S.tut || {}, seen: S.seen || {}, set: S.set || {}, title: S.title || '', skinOn: S.skinOn || null, team: S.team, gskEq: S.gsk ? S.gsk.eq : [] } : {};
+function cloudPush() { if (!srvOn() || REPLAY || ACTDEPTH) return; const p = prefsOf(), j = JSON.stringify(p); if (j !== Q.lastPrefs) { Q.lastPrefs = j; enq('setPrefs', [p]); } }
+function pushNow() { flush(); }
+async function resync() { try { const r = await api('/state', withTok()); Q.list = []; adopt(r.S, r.grants); } catch (e) { } }
+
+// 處理中、連線不穩、離線
+let BUSYN = 0;
+function busyOn() { BUSYN++; const el = $('#busy'); if (el) el.classList.add('on'); }
+function busyOff() { BUSYN = Math.max(0, BUSYN - 1); const el = $('#busy'); if (el && !BUSYN) el.classList.remove('on'); }
+function netBad() { CLOUD.fails = (CLOUD.fails || 0) + 1; const el = $('#net'); if (!el) return; el.textContent = CLOUD.fails >= 3 ? '離線中，恢復連線後會自動同步' : '連線不穩，重新連線中…'; el.classList.add('on'); el.classList.toggle('off', CLOUD.fails >= 3); }
+function netOk() { CLOUD.fails = 0; const el = $('#net'); if (el) el.classList.remove('on', 'off'); }
+window.addEventListener('online', () => flush());
+
 function kicked() {
   if (!ACC || ACC.dead) return; ACC.dead = 1; setAcc(ACC);
-  ask('登入已經失效了（可能在別的裝置改了密碼，或用復原碼重設過）。<br>進度先存在這台裝置，重新登入後會繼續同步。', '重新登入', () => loginSheet('login', ACC.acc), '稍後', null);
+  ask('你的帳號已在其他裝置登入（同一個帳號同時只能在一台裝置上玩）。', '重新登入', () => loginSheet('login', ACC.acc));
 }
 function localSave() { if (!S) return; S.ts = Date.now(); lsSet(accKey(), JSON.stringify(S)); }
-function cloudWipe() { CLOUD.last = null; }
-function afterSwitch() { if (typeof B !== 'undefined' && B && !B.over) return; closeSheet && $('#sheet').classList.remove('on'); titleScreen(); }
+function cloudWipe() { }
+function afterSwitch() { if (typeof B !== 'undefined' && B && !B.over) return; $('#sheet').classList.remove('on'); titleScreen(); }
 
-// ---------- 登入後：決定要用哪一份存檔 ----------
-async function afterLogin(a, isNew) {
-  const guest = lsGet(SAVEKEY);
-  setAcc(a);
-  let cloud = { data: null, ver: 0 };
-  try { cloud = await api('/load', withTok()); } catch (e) { toast(e.message); }
-  const local = lsGet(accKey()), lo = local ? JSON.parse(local) : null, dirty = lsGet(dirtyKey());
-  const use = (o, ver, push) => { S = o; if (S) migrate(); if (ver != null) lsSet(cvKey(), String(ver)); CLOUD.last = push ? null : JSON.stringify(S); if (S) localSave(); if (push && S) cloudPush(1); afterSwitch(); };
-  if (cloud.data) {
-    if (lo && dirty && cv() !== cloud.ver) return conflictAtLogin(lo, cloud);
-    if (lo && dirty && cv() === cloud.ver) return use(lo, null, 1);   // 這台有還沒上傳的進度
-    return use(cloud.data, cloud.ver, 0);
-  }
-  // 雲端是空的
-  lsSet(cvKey(), '0');
-  if (lo) return use(lo, 0, 1);
-  let g = null; try { g = guest && JSON.parse(guest); } catch (e) { }
-  if (g && g.introDone) return ask(`這台裝置有一份遊客進度（${esc(g.name)}，主角 Lv ${g.hero.lv}）。<br>要把它綁到帳號「${esc(a.acc)}」嗎？綁定後換裝置登入也能接著玩。`, '綁到這個帳號', () => { lsSet(SAVEKEY, null); use(g, 0, 1); }, '從頭開始', () => use(null, 0, 0));
-  use(null, 0, 0);
-}
-// 開著遊戲的時候，每 2 分鐘看一次有沒有 GM 發的東西
-setInterval(() => { if (document.visibilityState === 'visible' && (typeof B === 'undefined' || !B || B.over)) claimGrants(); }, 120000);
-function conflictAtLogin(lo, cloud) {
-  const c = cloud.data;
-  ask(`這個帳號在雲端和這台裝置各有一份進度：<br><br>雲端：${esc(c.name)}，主角 Lv ${c.hero.lv}<br>這台裝置：${esc(lo.name)}，主角 Lv ${lo.hero.lv}<br><br>要用哪一份？另一份會被蓋掉。`, '用雲端的', () => { S = c; migrate(); lsSet(cvKey(), String(cloud.ver)); CLOUD.last = JSON.stringify(S); localSave(); lsSet(dirtyKey(), null); afterSwitch(); }, '用這台的', async () => { S = lo; migrate(); localSave(); try { const r = await api('/save', withTok({ data: S, force: 1 })); lsSet(cvKey(), String(r.ver)); CLOUD.last = JSON.stringify(S); lsSet(dirtyKey(), null); } catch (e) { toast(e.message); } afterSwitch(); });
-}
-
-// ---------- 啟動 ----------
+// ---------- 啟動：一定要有帳號（沒有就自動建訪客） ----------
 async function cloudInit() {
-  if (!API) return;
+  wrapActs();
+  CLOUD.ready = 0; titleScreen();
+  for (let tries = 0; ; tries++) {
+    try { await startSession(); break; }
+    catch (e) { if (e.st === 401) { setAcc(null); continue; } if (e.st === 410) { deletingSheet(e.j && e.j.delAt); return; } netBad(); await new Promise(r => setTimeout(r, Math.min(10000, 2000 + tries * 1000))); }
+  }
+  netOk(); CLOUD.ready = 1; titleScreen();
+}
+async function startSession() {
   await syncTime();
-  if (!ACC || !ACC.token || ACC.dead) return;
-  try {
-    const me = await api('/me', withTok());
-    ACC.gm = me.gm; setAcc(ACC);
-    setTimeout(claimGrants, 1500);   // GM 發的東西
-    if (me.ver > cv()) {
-      // 別的裝置有上傳過新的進度
-      const cloud = await api('/load', withTok());
-      if (lsGet(dirtyKey()) && S) return conflict({});
-      S = cloud.data; migrate(); lsSet(cvKey(), String(cloud.ver)); CLOUD.last = JSON.stringify(S); localSave(); afterSwitch(); toast('已讀取雲端存檔');
-    } else if (lsGet(dirtyKey())) cloudPush(1);
-  } catch (e) { if (e.st === 401) kicked(); }
+  if (!ACC || !ACC.token || ACC.dead) {
+    if (ACC && ACC.dead) { CLOUD.ready = 1; titleScreen(); loginSheet('login', ACC.acc); throw Object.assign(new Error('需要重新登入'), { st: 0, wait: 1 }); }
+    const g = await api('/guest', {}); setAcc({ acc: g.acc, token: g.token, guest: true });
+    // 以前沒登入時玩的進度：第一次交給伺服器
+    let old = null; try { old = JSON.parse(lsGet(SAVEKEY) || 'null'); } catch (e) { }
+    if (old && old.introDone) { try { await api('/migrate', withTok({ data: old })); lsSet(SAVEKEY + ':moved', '1'); lsSet(SAVEKEY, null); } catch (e) { } }
+  }
+  const r = await api('/state', withTok());
+  ACC.gm = r.gm; ACC.guest = r.guest; ACC.acc = r.acc; setAcc(ACC);
+  CLOUD.off = r.now - Date.now(); S = r.S; Q.lastPrefs = JSON.stringify(prefsOf()); localSave();
+  // 上次沒送完的動作
+  try { const left = JSON.parse(lsGet('adv-q') || '[]'); if (left.length) { Q.list = left; REPLAY++; try { for (const a of left) { housekeep(); window[a.fn](...a.args); } } finally { REPLAY--; } flush(); } } catch (e) { }
+  if (r.grants && r.grants.length) setTimeout(() => showGrants(r.grants), 800);
+}
+// 開著遊戲的時候，每 2 分鐘問一次伺服器（GM 發的東西、跨日）
+setInterval(() => { if (document.visibilityState === 'visible' && srvOn() && !Q.list.length && (typeof B === 'undefined' || !B || B.over)) resync(); }, 120000);
+async function switchTo(a) {
+  setAcc(a); Q.list = []; lsSet('adv-q', null);
+  try { const r = await api('/state', withTok()); S = r.S; Q.lastPrefs = JSON.stringify(prefsOf()); ACC.gm = r.gm; ACC.guest = r.guest; setAcc(ACC); localSave(); afterSwitch(); if (r.grants && r.grants.length) setTimeout(() => showGrants(r.grants), 600); }
+  catch (e) { if (e.st === 410) deletingSheet(e.j && e.j.delAt); else toast(e.message); }
 }
 function logout() {
-  if (ACC && ACC.token) { pushNow(); api('/logout', withTok()).catch(() => { }); }
-  setAcc(null); S = null; load(); if (S) migrate(); afterSwitch(); toast('已登出，回到這台裝置的遊客進度');
+  ask(ACC && ACC.guest ? '你現在是訪客，登出後這個進度就找不回來了（除非先綁定帳號）。確定要登出嗎？' : '要登出嗎？進度都存在伺服器，下次登入會接著玩。', '登出', async () => {
+    if (ACC && ACC.token) api('/logout', withTok()).catch(() => { });
+    setAcc(null); S = null; Q.list = []; lsSet('adv-q', null); cloudInit();
+  });
+}
+// 提醒訪客綁定（第一次進村莊、第一次抽卡或儲值前）
+function bindAsk(then) {
+  sheet(`<div class="big">保存你的進度</div><p>你現在是<b>訪客</b>，刪掉 App 或換手機，進度就找不回來了。</p><p>設定帳號密碼綁定，進度就會一直留著，<b>還送你 300 寶石！</b></p>
+  <button class="pri" id="bya" style="width:100%">綁定帳號（送 300 寶石）</button><button id="byn" style="width:100%;margin-top:8px">之後再說</button>`);
+  $('#bya').onclick = () => loginSheet('reg'); $('#byn').onclick = () => { $('#sheet').classList.remove('on'); if (then) then(); };
+}
+// 刪除中的帳號：可以取消
+function deletingSheet(at) {
+  ask(`這個帳號正在刪除中，會在 ${new Date(at || Date.now()).toLocaleString('zh-TW', { hour12: false })} 永久刪除。<br>要取消刪除嗎？`, '取消刪除', async () => {
+    try { await api('/undelete', withTok()); toast('已取消刪除'); cloudInit(); } catch (e) { toast(e.message); }
+  }, '換別的帳號', () => { setAcc(null); cloudInit(); });
 }
 
 // ---------- 畫面 ----------
 const ACCRULE = '8～16 碼，英文字母和數字都要有';
 function loginSheet(mode, acc) {
   mode = mode || 'login';
-  const T = { login: '登入', reg: '註冊新帳號', rec: '用復原碼重設密碼' }[mode];
+  const T = { login: '登入', reg: ACC && ACC.guest ? '綁定帳號（送 300 寶石）' : '註冊新帳號', rec: '用復原碼重設密碼' }[mode];
   let h = `<div class="big">${T}</div>`;
   if (!API) { sheet(h + `<p class="sub">帳號系統準備中，很快就會開放。</p>`); return; }
-  h += `<div class="seg mt">${[['login', '登入'], ['reg', '註冊'], ['rec', '忘記密碼']].map(([k, n]) => `<div class="${mode === k ? 'on' : ''}" ${on(() => loginSheet(k, $('#la') && $('#la').value))}>${n}</div>`).join('')}</div>
+  h += `<div class="seg mt">${[['login', '登入'], ['reg', ACC && ACC.guest ? '綁定' : '註冊'], ['rec', '忘記密碼']].map(([k, n]) => `<div class="${mode === k ? 'on' : ''}" ${on(() => loginSheet(k, $('#la') && $('#la').value))}>${n}</div>`).join('')}</div>
   <div class="fl"><label>帳號</label><input id="la" autocomplete="username" autocapitalize="off" maxlength="16" value="${esc(acc || '')}" placeholder="${ACCRULE}"></div>`;
   if (mode === 'rec') h += `<div class="fl"><label>復原碼</label><input id="lc" autocapitalize="characters" maxlength="20" placeholder="註冊時拿到的 12 碼"></div>`;
   h += `<div class="fl"><label>${mode === 'rec' ? '新密碼' : '密碼'}</label><input id="lp" type="password" autocomplete="${mode === 'login' ? 'current-password' : 'new-password'}" maxlength="16" placeholder="${ACCRULE}"></div>`;
   if (mode !== 'login') h += `<div class="fl"><label>再輸入一次</label><input id="lp2" type="password" autocomplete="new-password" maxlength="16"></div>`;
   h += `<div id="lerr" class="red" style="font-size:12.5px;min-height:18px;margin-top:6px"></div><button class="pri" id="lgo" style="width:100%">${T}</button>`;
-  if (mode === 'reg') h += `<p class="sub" style="font-size:12px">註冊後會給你一組<b>復原碼</b>，忘記密碼時要用它重設，請一定要抄下來。不需要 Email。</p>`;
+  if (mode === 'reg') h += `<p class="sub" style="font-size:12px">${ACC && ACC.guest ? '綁定後目前的進度會留著，換手機也能登入接著玩。' : ''}註冊後會給你一組<b>復原碼</b>，忘記密碼時要用它重設，請一定要抄下來。不需要 Email。</p>`;
   sheet(h);
   $('#lgo').onclick = async () => {
     const a = $('#la').value.trim(), p = $('#lp').value, err = m => { $('#lerr').textContent = m; };
     if (mode !== 'login' && p !== $('#lp2').value) return err('兩次輸入的密碼不一樣');
     $('#lgo').disabled = true; err('');
     try {
-      if (S && ACC && ACC.token && !ACC.dead) await pushNow();
-      if (mode === 'login') { const r = await api('/login', { acc: a, pw: p }); await afterLogin({ acc: r.acc, token: r.token, gm: r.gm }); toast(`歡迎回來，${r.acc}`); setTimeout(claimGrants, 1500); }
-      else { const r = await api(mode === 'reg' ? '/register' : '/recover', mode === 'reg' ? { acc: a, pw: p } : { acc: a, code: $('#lc').value, pw: p }); recSheet(r.rec, () => afterLogin({ acc: r.acc, token: r.token })); }
+      if (mode === 'reg' && ACC && ACC.guest && !ACC.dead) {
+        // 訪客註冊 = 綁定：進度留著，送寶石
+        const r = await api('/bind', withTok({ acc: a, pw: p })); ACC.acc = r.acc; ACC.guest = false; setAcc(ACC);
+        recSheet(r.rec, () => { resync(); toast(`綁定完成！送你 ${r.gem} 寶石`); }); return;
+      }
+      if (mode === 'login') { const r = await api('/login', { acc: a, pw: p }); $('#sheet').classList.remove('on'); if (r.delAt) { setAcc({ acc: r.acc, token: r.token, gm: r.gm }); deletingSheet(r.delAt); return; } await switchTo({ acc: r.acc, token: r.token, gm: r.gm, guest: r.guest }); toast(`歡迎回來，${r.acc}`); }
+      else { const r = await api(mode === 'reg' ? '/register' : '/recover', mode === 'reg' ? { acc: a, pw: p } : { acc: a, code: $('#lc').value, pw: p }); recSheet(r.rec, () => switchTo({ acc: r.acc, token: r.token })); }
     } catch (e) { err(e.message); $('#lgo').disabled = false; }
   };
+  if (mode === 'login' && ACC && ACC.guest && S && S.introDone) $('#lerr').innerHTML = '<span class="sub">注意：你現在是訪客，登入別的帳號後，這個訪客進度就找不回來了（可以先在「註冊」綁定）。</span>';
 }
 function recSheet(rec, then) {
   sheet(`<div class="big">你的復原碼</div><div class="rec">${esc(rec)}</div><p>忘記密碼、或懷疑帳號被別人登入時，用它重設密碼。<b>請抄下來或截圖存好</b>，這組號碼只會顯示這一次。</p><button class="pri" id="recok" style="width:100%">我已經存好了</button>`);
   $('#recok').onclick = () => { $('#sheet').classList.remove('on'); if (then) then(); };
 }
 function accBlock() {
-  if (!API) return `<h3>帳號</h3><p class="sub" style="font-size:12.5px">帳號系統準備中。目前進度只存在這台裝置，換手機請用下面的備份。</p>`;
-  if (!ACC) return `<h3>帳號</h3><p class="sub" style="font-size:12.5px;margin:0 0 6px">目前是遊客，進度只存在這台裝置。登入帳號後可以雲端同步、換裝置接著玩。</p><div class="btns"><button class="pri" ${on(() => loginSheet('login'))}>登入</button><button ${on(() => loginSheet('reg'))}>註冊</button></div>`;
-  return `<h3>帳號</h3><div class="row"><span>${esc(ACC.acc)}${ACC.gm ? '<span class="tag hot">GM</span>' : ''}</span><span class="sub" style="font-size:12px">${ACC.dead ? '<span class="red">需要重新登入</span>' : CLOUD.st || '已登入'}</span></div>
-  <div class="btns mt">${ACC.dead ? `<button class="pri" ${on(() => loginSheet('login', ACC.acc))}>重新登入</button>` : `<button ${on(() => { pushNow().then(() => toast(CLOUD.st || '已同步')); })}>立即同步</button>`}<button ${on(pwSheet)}>改密碼</button></div>
+  if (!ACC) return `<h3>帳號</h3><p class="sub" style="font-size:12.5px">連線中…</p>`;
+  if (ACC.guest) return `<h3>帳號</h3><p class="sub" style="font-size:12.5px;margin:0 0 6px">目前是<b>訪客</b>。刪掉 App 或換手機，進度就找不回來了。綁定帳號（設定帳號密碼）就能保存進度，還送 300 寶石！</p>
+  <div class="btns"><button class="pri" style="position:relative" ${on(() => loginSheet('reg'))}>綁定帳號（送 300 寶石）<i class="dot"></i></button><button ${on(() => loginSheet('login'))}>登入其他帳號</button></div>
+  <div class="btns mt"><button class="red" ${on(deleteSheet)}>刪除帳號</button></div>`;
+  return `<h3>帳號</h3><div class="row"><span>${esc(ACC.acc)}${ACC.gm ? '<span class="tag hot">GM</span>' : ''}</span><span class="sub" style="font-size:12px">${ACC.dead ? '<span class="red">需要重新登入</span>' : '進度存在伺服器'}</span></div>
+  <div class="btns mt">${ACC.dead ? `<button class="pri" ${on(() => loginSheet('login', ACC.acc))}>重新登入</button>` : ''}<button ${on(pwSheet)}>改密碼</button></div>
   <div class="btns mt"><button ${on(newRecSheet)}>重新產生復原碼</button><button ${on(loginsSheet)}>登入紀錄</button></div>
-  <div class="btns mt"><button ${on(() => ask('要登出嗎？登出後會回到這台裝置的遊客進度，帳號的進度已經存在雲端。', '登出', logout))}>登出</button></div>`;
+  <div class="btns mt"><button ${on(logout)}>登出</button><button class="red" ${on(deleteSheet)}>刪除帳號</button></div>`;
+}
+// 刪除帳號：輸入密碼（訪客不用）＋打「刪除」，7 天冷靜期
+function deleteSheet() {
+  const g = ACC && ACC.guest;
+  sheet(`<div class="big red">刪除帳號</div><p>所有進度、夥伴、裝備、寶石都會<b>永久刪除，無法復原</b>。已經儲值的寶石不會退款。</p><p class="sub" style="font-size:12.5px">按下刪除後有 <b>7 天冷靜期</b>：7 天內重新登入可以取消。${g ? '（訪客帳號沒有密碼，刪除後就無法再登入取消）' : ''}</p>
+  ${g ? '' : '<div class="fl"><label>密碼</label><input id="dp" type="password" maxlength="16"></div>'}<div class="fl"><label>請輸入「刪除」兩個字</label><input id="dc" maxlength="4"></div>
+  <div id="derr" class="red" style="font-size:12.5px;min-height:18px;margin-top:6px"></div><button class="red" id="dgo" style="width:100%">永久刪除我的帳號</button>`);
+  $('#dgo').onclick = () => ask('真的要刪除嗎？這是最後一次確認。', '刪除', async () => {
+    try { const r = await api('/delete', withTok({ pw: g ? '' : $('#dp').value, confirm: $('#dc').value.trim() })); setAcc(null); S = null; Q.list = []; lsSet('adv-q', null); $('#sheet').classList.remove('on'); toast(`帳號會在 ${new Date(r.delAt).toLocaleDateString('zh-TW')} 永久刪除`); cloudInit(); }
+    catch (e) { deleteSheet(); setTimeout(() => { const el = $('#derr'); if (el) el.textContent = e.message; }, 50); }
+  }, '取消', null, 1);
 }
 function pwSheet() {
   sheet(`<div class="big">改密碼</div><div class="fl"><label>舊密碼</label><input id="po" type="password" maxlength="16"></div><div class="fl"><label>新密碼</label><input id="pn" type="password" maxlength="16" placeholder="${ACCRULE}"></div><div class="fl"><label>再輸入一次</label><input id="pn2" type="password" maxlength="16"></div><div id="perr" class="red" style="font-size:12.5px;min-height:18px;margin-top:6px"></div><button class="pri" id="pgo" style="width:100%">改密碼</button><p class="sub" style="font-size:12px">改完之後，其他裝置會自動登出。</p>`);
@@ -2220,7 +2428,7 @@ const TUTCARD = {
   enhance: ['強化與分解', '在村莊的「武器庫」點裝備就能強化，+10 以內一定成功，失敗也只會損失材料。不要的裝備可以分解成強化石和金幣，有「一鍵分解」。'],
   sweep: ['掃蕩', '三顆星都拿到的關卡可以「掃蕩」：直接拿獎勵，不用再看戰鬥。每天可以掃蕩 5 次，也可以用寶石多買 3 次。星星可以分次拿，每個區域收集到 10、20、30 顆星還有獎勵。'],
   guild: ['公會', '村莊的「冒險者公會」裡有各種任務。公會任務會給公會點數和冒險家勳章。公會點數可以在村莊的「商店」換碎片、強化石和經驗藥水。冒險家勳章用來提升主角的資質。'],
-  potion: ['經驗藥水', '經驗藥水可以在「訓練所」給夥伴喝，直接增加經驗值，但夥伴的等級不能超過主角。主角不能喝，主角要靠冒險變強！'],
+  potion: ['經驗池', '打仗拿到的經驗會放進「經驗池」，你可以在角色頁按「+1 級」「升到最高」，分給想練的角色（主角也可以）。經驗藥水喝了也會倒進經驗池。所有角色的等級都不能超過帳號等級，帳號等級靠冒險自動提升！'],
   req: ['夥伴委託', '有些夥伴會拜託你幫忙。在「冒險者公會 › 委託」可以看到，完成後會增加好感度，還會解鎖他們的小故事。'],
 };
 function card(key) { const c = TUTCARD[key]; return [{ text: `<b>${c[0]}</b><br>${c[1]}` }]; }
@@ -2311,11 +2519,12 @@ function titleScreen() {
   $('.tabs').innerHTML = ''; $('.tabs').style.display = 'none';
   const has = S && S.introDone;
   $('#app').innerHTML = `<div class="title"><div class="tt">冒險這件小事</div><div class="sub">小小的英雄，大大的冒險</div>
-  <button class="pri" id="tgo" style="width:100%;padding:14px;font-size:16px;margin-top:40px">${has ? '繼續冒險' : '開始遊戲'}</button>
+  <button class="pri" id="tgo" style="width:100%;padding:14px;font-size:16px;margin-top:40px" ${CLOUD.ready ? '' : 'disabled'}>${!CLOUD.ready ? '連線中…' : has ? '繼續冒險' : '開始遊戲'}</button>
   ${has ? `<div class="sub" style="margin-top:14px;font-size:12.5px">${esc(S.name)}・${jobName('hero')}・${RANKN[S.hero.rank]}　Lv ${S.hero.lv}</div>` : ''}
-  <div class="tacc">${ACC ? `帳號：${esc(ACC.acc)}${ACC.dead ? '（需要重新登入）' : ''}　<u id="tlog">切換</u>` : `遊客模式　<u id="tlog">登入／註冊</u>`}</div></div>`;
-  $('#tlog').onclick = () => loginSheet(ACC && !ACC.dead ? 'login' : 'login', ACC && ACC.acc);
-  $('#tgo').onclick = () => { if (CLOUD.pending && !has) { toast('讀取雲端存檔中，請稍等一下……'); return; } if (has) { $('.tabs').style.display = ''; render(); } else story(); };
+  <div class="tacc">${!ACC ? '' : ACC.guest ? `訪客　<u id="tbind">綁定帳號</u>　<u id="tlog">登入</u>` : `帳號：${esc(ACC.acc)}${ACC.dead ? '（需要重新登入）' : ''}　<u id="tlog">切換</u>`}</div></div>`;
+  if ($('#tlog')) $('#tlog').onclick = () => loginSheet('login', ACC && !ACC.guest ? ACC.acc : '');
+  if ($('#tbind')) $('#tbind').onclick = () => loginSheet('reg');
+  $('#tgo').onclick = () => { if (!CLOUD.ready || !S) return; if (has) { $('.tabs').style.display = ''; render(); } else story(); };
 }
 const STORY_L = [
   '這是一個冒險者多到滿街跑的世界。',
@@ -2333,10 +2542,8 @@ function story() {
   draw();
 }
 function introBattle() {
-  S = newState('你'); S.introDone = 0;
-  S.comps.mira = { lv: 1, exp: 0, rank: 0, apt: 0, gear: {} };
-  const w = makeGear(0, { slot: 'wpn', job: 'war', q: 0 }); w.n = '新手木劍'; equip('hero', w.uid);
-  resetPeriodic(); guildFill();
+  if (!S) S = newState('你'); S.introDone = 0;
+  S.comps.mira = S.comps.mira || { lv: 1, exp: 0, rank: 0, apt: 0, gear: {} };
   startIntro();
   $('#bat').classList.add('on'); document.body.style.overflow = 'hidden';
   buildBat(); LT = performance.now(); cancelAnimationFrame(RAF); RAF = requestAnimationFrame(loop);
@@ -2364,7 +2571,7 @@ function introEnd() {
   sheet(`<div class="big">米拉</div><p>謝、謝謝您救了我！請問勇者大人怎麼稱呼？</p><input type="text" id="nm" maxlength="6" placeholder="輸入你的名字"><button class="pri mt" style="width:100%" id="nmok">就叫這個名字</button>`);
   $('#nmok').onclick = () => {
     const n = ($('#nm').value || '').trim(); if (!n) { toast('請輸入名字'); return; }
-    S.name = n; S.introDone = 1; save();
+    const e = introFinish(n); if (e) { toast(e); return; } save();
     sheet(`<div class="big">米拉</div><p>${esc(n)}大人……請讓我跟著您去冒險！我會補血！</p><p class="sub">米拉成為你的夥伴了！（賢者・R）</p><button class="pri" style="width:100%" id="nmgo">好，一起走吧</button>`);
     $('#nmgo').onclick = () => {
       $('#sheet').classList.remove('on'); render();
@@ -2923,13 +3130,17 @@ function bldDot(k) {
 function goBld(k) { if (k === 'arena') { toast('競技場還在施工中，敬請期待！'); return; } if (k === 'tavern' && S.q.nb < NEWBIE.length) { toast('酒館還沒開張，先完成新手任務吧'); return; } TAB = 'village'; VB = k; render(); scrollTo(0, 0); }
 function vVillage() {
   if (VB) return vBuilding();
+  // 打完第一關後第一次回村莊：提醒訪客綁定帳號（只提醒一次）
+  if (ACC && ACC.guest && S.prog.clear['0-1'] && !(S.tut && S.tut.bind1)) setTimeout(() => { if (TAB === 'village' && !VB && !TUT.a && !$('#sheet').classList.contains('on') && !$('#dlg').classList.contains('on') && !(B && !B.over) && !(S.tut && S.tut.bind1)) { S.tut = S.tut || {}; S.tut.bind1 = 1; save(); bindAsk(); } }, 1500);
   const h = S.hero, cap = MAXLV, nx = nextStage();
   const nb = NEWBIE[S.q.nb], m = curMain()[0], jq = jobQuest();
   const tip = nb ? `【新手】${nb.n}${nb.chk() ? '（可以領取）' : '：' + nb.d}` : jq && h.lv >= 15 ? `【轉職】${jq.n}` : m ? `【主線】${m.n}${m.chk() ? '（可以領取）' : ''}` : '';
   return `<div class="box">
-    <div class="row"><span class="big">${esc(S.name)}</span><span>${jobName('hero')}・${rk('hero')}　Lv ${h.lv}</span></div>
+    <div class="row" style="gap:10px;justify-content:flex-start;align-items:center"><span class="avbox" id="avbox" ${on(avatarPick)}>${avHTML(S.avatar && (S.avatar === 'hero' || S.comps[S.avatar]) ? S.avatar : 'hero', 40)}</span>
+    <div style="flex:1;min-width:0"><div class="row"><span class="big">${esc(S.name)}</span><span>帳號 Lv ${acctLv()}</span></div>
     ${S.title ? `<div class="sub" style="font-size:12px">「${esc(S.title)}」</div>` : ''}
-    <div class="bar"><i style="width:${h.lv >= cap ? 100 : h.exp / needExp(h.lv) * 100}%"></i></div>
+    <div class="bar"><i style="width:${acctLv() >= cap ? 100 : S.acct.exp / needExp(acctLv()) * 100}%"></i></div>
+    <div class="sub" style="font-size:12px;margin-top:2px">經驗池 ${fmt(S.xpool || 0)}・主角 ${jobName('hero')} Lv ${h.lv}</div></div></div>
     ${rankDot('hero') ? `<div class="red" style="font-size:12px;margin-top:4px">可以升階了！去${jobReady() ? '轉職所' : '訓練所'}看看吧。</div>` : ''}
     <div class="row sub mt" style="font-size:12.5px"><span>金幣 ${fmt(S.cur.gold)}</span><span>寶石 ${fmt(S.cur.gem)}</span><span>勳章 ${S.cur.medal}</span><span ${on(settingsSheet)} style="padding:0 4px">⚙︎</span></div>
   </div>
@@ -2943,6 +3154,11 @@ function vMap() {
   if (!has) return `<div class="vil">${BLD.map(([k, n, d]) => `<div class="bld${k === 'arena' ? ' off' : ''}" id="b_${k}" ${on(() => goBld(k))}><div class="bn">${n}</div><div class="bd">${d}</div>${bldDot(k) ? '<i class="dot"></i>' : ''}</div>`).join('')}</div>`;
   const spot = (k, n, fn, off) => { const [l, t, w, h] = VPOS[k]; return `<div class="vbld${off ? ' off' : ''}" id="b_${k === 'gate' ? 'vgate' : k}" style="left:${l}%;top:${t}%;width:${w}%;height:${h}%" ${on(fn)}><span class="vplate">${n}${off ? '<small>施工中</small>' : ''}${k !== 'gate' && bldDot(k) ? '<i class="dot"></i>' : ''}</span></div>`; };
   return `<div class="vmap"><img src="${ART.village}" alt="村莊" draggable="false">${BLD.map(([k, n]) => spot(k, n, () => goBld(k), k === 'arena')).join('')}${spot('gate', '村莊大門', () => { VB = null; SEL = null; TAB = 'bat'; render(); scrollTo(0, 0); })}</div>`;
+}
+// 頭像：可以換成自己有的任何角色
+function avatarPick() {
+  const ids = ['hero', ...Object.keys(S.comps)];
+  sheet(`<div class="big">換頭像</div><div class="cgrid">${ids.map(id => `<div class="ccard${(S.avatar || 'hero') === id ? ' r-SSR' : ''}" ${on(() => { S.avatar = id; save(); closeSheet(); render(); })}>${avHTML(id, 44)}<b>${esc(nameOf(id))}</b></div>`).join('')}</div>`);
 }
 function vBuilding() {
   const b = BLD.find(x => x[0] === VB);
@@ -2976,7 +3192,7 @@ function settingsSheet() {
   <div class="btns mt"><button ${on(() => { const t = $('#bk'); t.select(); try { navigator.clipboard.writeText(t.value); toast('已複製'); } catch (e) { document.execCommand('copy'); toast('已複製'); } })}>複製備份</button>
   </div><h3>還原備份</h3><textarea id="rs" style="width:100%;height:60px;font-size:12px" placeholder="把備份文字貼在這裡"></textarea><button class="mt" style="width:100%" ${on(() => { const v = $('#rs').value; if (!v.trim()) { toast('請先貼上備份文字'); return; } let o; try { o = JSON.parse(decodeURIComponent(escape(atob(v.trim())))); if (!o.hero) throw 0; } catch (e) { toast('備份文字不正確'); return; } ask('還原後，目前的進度會被備份取代，確定嗎？', '還原', () => { S = o; migrate(); save(); closeSheet(); render(); toast('已還原'); }); })}>還原備份</button>
   <h3>教學回顧</h3><div class="btns">${Object.keys(TUTCARD).map(k => `<button class="sm" style="flex:none" ${on(() => info(`<b>${TUTCARD[k][0]}</b><br>${TUTCARD[k][1]}`))}>${TUTCARD[k][0]}</button>`).join('')}</div>
-  <h3>重新開始</h3><button style="width:100%" class="red" ${on(() => ask('確定要刪除所有進度，重新開始嗎？這個動作不能復原。', '刪除', () => { try { localStorage.removeItem(SAVEKEY); } catch (e) { } cloudWipe(); S = null; $('#sheet').classList.remove('on'); boot(); }))}>刪除進度</button>${ACC ? '<p class="sub" style="font-size:12px">有登入帳號的話，重新開始後的進度也會同步到雲端，蓋掉原本的雲端存檔。</p>' : ''}`);
+  `);
 }
 
 // ---------- 任務 ----------
@@ -3045,10 +3261,6 @@ function questBody() {
 // ---------- 隊伍 ----------
 // ---------- 英雄頁：角色（擁有的）／圖鑑（全部 50 位）／隊伍（布陣）----------
 const HSUB = [['char', '角色'], ['dex', '圖鑑'], ['team', '隊伍']];
-// 圖鑑收集獎勵（暫定數字，之後跟「寶石怎麼拿」一起調）
-const DEXREW = [[10, { gem: 100 }], [20, { gem: 200 }], [30, { gem: 300 }], [40, { gem: 500 }], [50, { gem: 1000 }]];
-const dexHave = () => COMP.filter(c => S.comps[c.id]).length;
-const dexCanClaim = () => DEXREW.filter(([n]) => dexHave() >= n && !(S.dexGot || []).includes(n));
 function hsubDot(k) {
   if (k === 'team') return teamGap() || teamIds().some(rankDot);
   if (k === 'char') return ['hero', ...Object.keys(S.comps)].filter(id => !teamIds().includes(id)).some(rankDot);
@@ -3074,14 +3286,11 @@ function vChars() {
 function vDex() {
   const have = dexHave(), got = S.dexGot || [];
   const ids = COMP.slice().sort((a, b) => RORD[a.r] - RORD[b.r] || JOBKEYS.indexOf(a.job) - JOBKEYS.indexOf(b.job));
-  const rew = DEXREW.map(([n, b]) => { const ok = have >= n, done = got.includes(n); return `<div class="dexr${done ? ' done' : ok ? ' ok' : ''}" ${ok && !done ? on(() => dexClaim(n)) : ''}><b>${n} 位</b><span>${bundleText(b)}</span><span>${done ? '已領' : ok ? '領取' : `${have}/${n}`}</span></div>`; }).join('');
+  const rew = DEXREW.map(([n, b]) => { const ok = have >= n, done = got.includes(n); return `<div class="dexr${done ? ' done' : ok ? ' ok' : ''}" ${ok && !done ? on(() => dexClaimUI(n)) : ''}><b>${n} 位</b><span>${bundleText(b)}</span><span>${done ? '已領' : ok ? '領取' : `${have}/${n}`}</span></div>`; }).join('');
   return `<div class="box"><div class="row"><b>已收集 ${have} / ${COMP.length}</b><span class="sub">${Math.floor(have / COMP.length * 100)}%</span></div><div class="bar"><i style="width:${have / COMP.length * 100}%"></i></div><div class="dexrw">${rew}</div></div>
   <div class="cgrid">${ids.map(c => { const own = !!S.comps[c.id], si = !own && synthInfo(c.id); return `<div class="ccard r-${c.r}${own ? '' : ' no'}" data-dex="${c.id}" ${on(() => dexSheet(c.id))}><span class="${own ? '' : 'sil'}">${avHTML(c.id, 44)}</span><b>${esc(c.n)}</b><span class="sub">${JOBS[c.job].n}</span><span class="ctag">${c.r}</span>${si && si.ok ? '<i class="dot"></i>' : ''}</div>`; }).join('')}</div>`;
 }
-function dexClaim(n) {
-  const r = DEXREW.find(x => x[0] === n); if (!r || dexHave() < n || (S.dexGot || []).includes(n)) return;
-  S.dexGot = [...(S.dexGot || []), n]; giveBundle(r[1]); save(); render(); toast(`圖鑑收集 ${n} 位：獲得 ${bundleText(r[1])}`);
-}
+function dexClaimUI(n) { const r = DEXREW.find(x => x[0] === n), e = dexClaim(n); if (e) { toast(e); return; } save(); render(); toast(`圖鑑收集 ${n} 位：獲得 ${bundleText(r[1])}`); }
 function dexHow(c) {
   if (c.id === 'mira') return '序章：在蘑菇森林被你救下之後加入。';
   const q = NEWBIE.find(x => x.give === c.id); if (q) return `新手任務「${q.n}」：${q.d}`;
@@ -3147,9 +3356,15 @@ function formSheet(r, s) {
   sheet(`<div class="big">布陣</div><div class="sub" style="margin-bottom:6px">${REGIONS[r].n} 第 ${s} 關　戰力 ${fmt(teamPower())}</div>${teamGrid()}
   <div class="btns mt"><button ${on(() => { SEL = null; const x = autoTeam(); save(); formSheet(r, s); toast(x.changed ? `換上了 ${x.changed} 人` : '已重新排好位置'); })}>一鍵上陣</button><button class="pri" ${on(() => { SEL = null; FORM = null; closeSheet(); goBattle(r, s); })}>出發</button></div>`);
 }
-function lvLine(id) {
-  const c = charOf(id), lim = capOf(id), isH = id === 'hero';
-  return `<div class="row mt"><span>Lv ${c.lv}${!isH && c.lv >= lim && lim < MAXLV ? `（不能超過主角 Lv ${S.hero.lv}）` : ''}</span><span class="sub">${c.lv >= lim ? (lim >= MAXLV ? '最高等級' : '已達上限') : fmt(c.exp) + '/' + fmt(needExp(c.lv))}</span></div><div class="bar"><i style="width:${c.lv >= lim ? 100 : c.exp / needExp(c.lv) * 100}%"></i></div>`;
+function lvLine(id, re) {
+  const c = charOf(id), lim = capOf(id), full = c.lv >= lim;
+  const n1 = poolNeed(id, 1), n10 = poolNeed(id, 10), nm = poolNeed(id, 999);
+  const can = k => !full && S.xpool >= poolNeed(id, k).need;
+  const up = n => { const r = poolLevel(id, n); if (typeof r === 'string') { toast(r); return; } save(); toast(`${nameOf(id)} 升了 ${r.up} 級！`); (re || charSheet)(id); render(); };
+  let maxK = 0; { let need = 0, lv = c.lv, ex = c.exp; while (lv < lim) { need += needExp(lv) - ex; ex = 0; if (need > S.xpool) break; lv++; maxK++; } }
+  return `<div class="row mt"><span>Lv ${c.lv}${full && lim < MAXLV ? `（不能超過帳號 Lv ${acctLv()}）` : ''}</span><span class="sub">${full ? (lim >= MAXLV ? '最高等級' : '已達上限') : `升下一級要 ${fmt(n1.need)} 經驗`}</span></div>
+  <div class="sub" style="font-size:12.5px;margin-top:2px">經驗池：${fmt(S.xpool)}</div>
+  <div class="btns" style="margin-top:4px"><button class="sm" ${can(1) ? on(() => up(1)) : 'disabled'}>+1 級</button><button class="sm" ${can(10) && n10.k === 10 ? on(() => up(10)) : 'disabled'}>+10 級</button><button class="sm ${maxK ? 'pri' : ''}" ${maxK ? on(() => up('max')) : 'disabled'}>升到最高（+${maxK}）</button></div>`;
 }
 function charSheet(id) {
   const c = charOf(id), st = charStats(id), isH = id === 'hero';
@@ -3196,11 +3411,11 @@ function trainBody() {
 function trainSheet(id) {
   const c = charOf(id), apt = aptInfo(id), isH = id === 'hero';
   let h = `<div class="chead">${avHTML(id, isH && !heroHasArt() ? 48 : 100, !isH || heroHasArt())}<div style="flex:1"><div class="big" style="margin:0">${esc(nameOf(id))}</div><div>${jobName(id)}・${RANKN[c.rank]}</div></div></div>`;
-  h += lvLine(id) + rankBlock(id, trainSheet);
+  h += lvLine(id, trainSheet) + rankBlock(id, trainSheet);
   h += `<h3>資質 +${c.apt} / +5</h3>`;
   if (apt.max) h += `<div class="sub">已經點滿了</div>`;
   else h += `<div class="sub" style="font-size:12.5px">下一級需要 ${apt.n} 個${apt.what}，目前有 ${apt.have}。每 +1 全數值 +5%。</div><button class="mt ${apt.ok ? 'pri' : ''}" style="width:100%" ${apt.ok ? '' : 'disabled'} ${on(() => { const e = aptUp(id); toast(e || '資質提升！'); save(); trainSheet(id); render(); })}>提升資質</button>`;
-  if (!isH) h += `<h3>經驗藥水</h3><button style="width:100%" ${on(() => { const e = usePotion(id); toast(e || '喝下經驗藥水！'); save(); trainSheet(id); render(); })}>喝一瓶（剩 ${S.cur.pot}）</button>`;
+  h += `<h3>經驗藥水</h3><div class="sub" style="font-size:12.5px">喝一瓶，經驗池 +${fmt(Math.round(needExp(acctLv()) * 0.8))}（跟著帳號等級變多）</div><div class="btns mt"><button ${S.cur.pot ? on(() => { const e = usePotion(1); toast(e || '喝下經驗藥水！經驗池變多了'); save(); trainSheet(id); render(); }) : 'disabled'}>喝 1 瓶（剩 ${S.cur.pot}）</button><button ${S.cur.pot > 1 ? on(() => { const e = usePotion(S.cur.pot); toast(e || '全部喝完了！'); save(); trainSheet(id); render(); }) : 'disabled'}>全部喝掉</button></div>`;
   sheet(h);
 }
 // ---------- 轉職所 ----------
@@ -3289,7 +3504,7 @@ function storyOnce(k, cb) { S.seen = S.seen || {}; if (!STORYD[k] || S.seen[k]) 
 function battleStart(r, s) {
   if (!teamIds().length) return;
   if (!S.prog.clear[stageKey(r, s)] && storyOnce(`${r}-${s}-pre`, () => battleStart(r, s))) return;
-  startBattle(r, s);
+  housekeep(); startBattle(r, s);   // 跟伺服器一樣：先做例行公事再開打（伺服器之後用同一個種子重播）
   $('#bat').classList.add('on'); document.body.style.overflow = 'hidden';
   buildBat(); LT = performance.now(); cancelAnimationFrame(RAF); RAF = requestAnimationFrame(loop);
   const vb = $('#vnew'); if (vb) vb.classList.remove('on');
@@ -3331,7 +3546,7 @@ function drawBat() {
 }
 function loop(now) {
   const dt = Math.min(0.1, (now - LT) / 1000); LT = now;
-  if (B && !B.over) { const n = B.spd; for (let i = 0; i < n; i++) step(dt); }
+  if (B && !B.over && !B.pause) { B.acc = (B.acc || 0) + dt * (B.spd || 1); while (B.acc >= TICK && !B.over) { step(TICK); B.tick++; B.acc -= TICK; } }
   drawBat();
   if (B && B.tutStep && !TUT.a) introTut();
   if (B && B.over) { setTimeout(() => battleEnd(), 900); return; }
@@ -3340,7 +3555,9 @@ function loop(now) {
 function battleEnd() {
   if (!B || B.ended) return; B.ended = 1;
   if (B.intro) { introEnd(); return; }
-  const mvp = B.win ? mvpOf() : null, res = finishBattle(), r = B.r, s = B.s; res.mvp = mvp;
+  const mvp = B.win ? mvpOf() : null, inp = B.inp, res = finishBattle(), r = B.r, s = B.s; res.mvp = mvp;
+  if (srvOn()) enq('battleDone', [r, s, inp]);   // 伺服器重播驗證後發獎勵（結果以伺服器為準）
+  setTimeout(afterBattle, 50);
   $('#bat').classList.remove('on'); document.body.style.overflow = '';
   render();
   if (res.win && storyOnce(`${r}-${s}-post`, () => resultSheet(res, r, s))) return;
@@ -3350,7 +3567,7 @@ const HEROMVP = ['這點小事，交給我吧！', '冒險嘛，就是一件一�
 function mvpCard(m) {
   const id = m.id, heal = m.heal * 1.5 > m.dmg;
   const art = avHTML(id, id === 'hero' && !heroHasArt() ? 64 : 110, id !== 'hero' || heroHasArt());
-  const line = id === 'hero' ? pick(HEROMVP) : CMAP[id].line.replace(/^「|」$/g, '');
+  const line = id === 'hero' ? HEROMVP[Math.floor(Math.random() * HEROMVP.length)] : CMAP[id].line.replace(/^「|」$/g, '');
   return `<div class="mvp">${art}<div><div class="mvpt">MVP</div><div class="big" style="margin:0">${esc(nameOf(id))}</div><div>${heal ? `治療 <b>${fmt(m.heal)}</b>` : `傷害 <b>${fmt(m.dmg)}</b>`}</div><div class="sub" style="font-size:12.5px">「${esc(line)}」</div></div></div>
   <div class="sub" style="font-size:12px;text-align:center">全隊：傷害 ${fmt(m.teamDmg)}${m.teamHeal ? `・治療 ${fmt(m.teamHeal)}` : ''}</div>`;
 }
@@ -3379,12 +3596,11 @@ function resultSheet(res, r, s) {
   if (res.mvp) h += mvpCard(res.mvp);
   if (res.stars) h += `<div class="stars big">${stars(res.stars)}</div>${res.newStars ? `<div class="sub">新拿到 ${res.newStars} 顆星</div>` : ''}`;
   const sh = Object.keys(g.shard).map(j => `${JOBS[j].n}碎片 ${g.shard[j]}`);
-  h += `<h3>獎勵</h3><div>經驗值 ${fmt(g.exp)}（主角 ×1.5）、金幣 ${fmt(g.gold)}、強化石 ${g.stone}${g.gem ? '、寶石 ' + g.gem : ''}${g.pot ? '、經驗藥水 ' + g.pot : ''}${g.gshard ? '、通用碎片 ' + g.gshard : ''}${g.qitem ? `、${COLLECT[r]} ${g.qitem}` : ''}</div>`;
+  h += `<h3>獎勵</h3><div>帳號經驗 ${fmt(g.acct || 0)}、經驗池 +${fmt(g.pool || 0)}、金幣 ${fmt(g.gold)}、強化石 ${g.stone}${g.gem ? '、寶石 ' + g.gem : ''}${g.pot ? '、經驗藥水 ' + g.pot : ''}${g.gshard ? '、通用碎片 ' + g.gshard : ''}${g.qitem ? `、${COLLECT[r]} ${g.qitem}` : ''}</div>`;
   if (sh.length) h += `<div class="sub" style="font-size:12.5px">${sh.join('、')}</div>`;
   if (g.gear.length) h += `<div class="mt">${g.gear.map(it => gname(it)).join('<br>')}</div>`;
-  const lv = Object.keys(res.lv || {}); if (lv.length) h += `<div class="mt green">${lv.map(id => esc(nameOf(id)) + ' 升到 Lv ' + charOf(id).lv).join('、')}</div>`;
-  const rr = teamIds().filter(id => lv.includes(id) && rankDot(id));
-  if (rr.length) h += `<div class="mt red" style="font-size:12.5px">${rr.map(id => esc(nameOf(id))).join('、')} 可以升階了！到隊伍點他看看。</div>`;
+  if (res.lv && res.lv.acct) h += `<div class="mt green">帳號升到 Lv ${acctLv()}！角色的等級上限也提高了</div>`;
+  if (g.pool && teamIds().some(id => charOf(id).lv < capOf(id) && S.xpool >= poolNeed(id, 1).need)) h += `<div class="mt" style="font-size:12.5px">經驗池有 ${fmt(S.xpool)}，到「英雄」點角色就能升級。</div>`;
   if (g.newGsk) h += `<div class="mt b">獲得新的守護技能「${GSK[g.newGsk].n}」！到「隊伍」分頁裝上。</div>`;
   if (res.jobDone) h += `<div class="mt b">完成轉職任務「${res.jobDone}」！去主角的升階畫面看看。</div>`;
   if (g.first) h += `<div class="mt b">第一次打倒頭目，獲得額外獎勵！</div>`;
@@ -3409,7 +3625,7 @@ function vTavern() {
   let h = '';
   const f = S.first;
   if (f && !f.done) {
-    h += `<div class="box"><div class="big">新手免費招募</div><p class="sub" style="font-size:12.5px">免費抽 1 次，必定是 SR 以上的夥伴（SSR 約 12%）。</p><button class="pri" id="firstbtn" style="width:100%" ${on(() => { const res = firstRoll(); if (!res) return; save(); render(); sheet(`<div class="big">招募結果</div>${pullGrid(res)}<button class="mt pri" style="width:100%" ${on(() => { closeSheet(); TAB = 'team'; render(); })}>去隊伍安排出戰</button>`); })}>免費抽 1 次</button></div>`;
+    h += `<div class="box"><div class="big">新手免費招募</div><p class="sub" style="font-size:12.5px">免費抽 1 次，必定是 SR 以上的夥伴（SSR 約 12%）。</p><button class="pri" id="firstbtn" style="width:100%" ${on(async () => { const res = await actS('firstRoll', []); if (!res || res.err) { toast((res && res.err) || '招募失敗'); return; } render(); sheet(`<div class="big">招募結果</div>${pullGrid(res)}<button class="mt pri" style="width:100%" ${on(() => { closeSheet(); TAB = 'team'; render(); })}>去隊伍安排出戰</button>`); })}>免費抽 1 次</button></div>`;
   }
   const rn = rateSum(0), rp = rateSum(1), pct = v => (Math.round(v * 1000) / 10) + '%';
   h += weekBanner();
@@ -3421,8 +3637,9 @@ function vTavern() {
   <p class="sub" style="font-size:12px">抽到已經有的夥伴，會變成他的專屬結晶，可以提升資質。新手任務送的夥伴不在招募名單裡。</p>`;
   return h;
 }
-function doPull(k, n) {
-  const r = pull(k, n); if (r.err) { toast(r.err); return; } save(); render();
+async function doPull(k, n) {
+  if (ACC && ACC.guest && !(S.tut && S.tut.bind2)) { S.tut = S.tut || {}; S.tut.bind2 = 1; save(); return bindAsk(() => doPull(k, n)); }
+  const r = await actS('pull', [k, n]); if (!r || r.err) { toast((r && r.err) || '招募失敗'); return; } render();
   sheet(`<div class="big">招募結果</div>${pullGrid(r.res)}<button class="mt" style="width:100%" ${on(closeSheet)}>好</button>`);
 }
 
@@ -3455,7 +3672,7 @@ function gearSheet(uid) {
   let h = `<div class="big">${gnameF(it)}</div><div class="sub">${TIERS[it.tier]} 級${SLOTN[it.slot]}${it.job ? '・' + JOBS[it.job].n + '專屬（' + JOBFX[it.job] + '）' : '・通用'}${it.on ? '　穿在' + esc(nameOf(it.on)) + '身上' : ''}</div>
   <div class="box mt">${gearLine(it)}${it.fx ? `<br>${LEGFX[it.fx]}` : ''}</div>`;
   if (inf.max) h += `<p class="sub">已經強化到 +15</p>`;
-  else h += `<h3>強化到 +${it.enh + 1}</h3><div class="sub" style="font-size:12.5px">成功率 ${Math.round(inf.rate * 100)}%　需要強化石 ${inf.stone}（有 ${S.cur.stone}）、金幣 ${fmt(inf.gold)}${inf.rate < 1 ? '<br>失敗只會損失材料，裝備不會降級或壞掉。' : ''}</div><button class="pri mt" style="width:100%" ${on(() => { const r = enhance(uid); if (r.err) toast(r.err); else toast(r.ok ? '強化成功！' : '強化失敗了……'); save(); gearSheet(uid); render(); })}>強化</button>`;
+  else h += `<h3>強化到 +${it.enh + 1}</h3><div class="sub" style="font-size:12.5px">成功率 ${Math.round(inf.rate * 100)}%　需要強化石 ${inf.stone}（有 ${S.cur.stone}）、金幣 ${fmt(inf.gold)}${inf.rate < 1 ? '<br>失敗只會損失材料，裝備不會降級或壞掉。' : ''}</div><button class="pri mt" style="width:100%" ${on(async () => { const r = await actS('enhance', [uid]); if (!r || r.err) toast((r && r.err) || '強化失敗了'); else toast(r.ok ? '強化成功！' : '強化失敗了……'); gearSheet(uid); render(); })}>強化</button>`;
   h += `<div class="btns mt">${it.on ? '' : `<button ${on(() => ask('確定要分解嗎？', '分解', () => { dismantle([uid]); save(); closeSheet(); render(); toast(`獲得強化石 ${d.stone}、金幣 ${d.gold}`); }))}>分解</button>`}</div>`;
   sheet(h);
 }
@@ -3474,20 +3691,12 @@ function dismantleSheet() {
 }
 
 // ---------- 開始 ----------
-function boot() {
-  if (!S) load();
-  if (S) { migrate(); resetPeriodic(); guildFill(); save(); }
-  titleScreen();
-}
-function migrate() {
-  // 舊存檔：6 格（前排 0～2、後排 3～5）轉成九宮格（前排 0～2、後排 6～8）
-  if (S.team.length === 6) { const t = Array(9).fill(null); S.team.forEach((id, i) => { if (id) t[i < 3 ? i : i + 3] = id; }); S.team = t; }
-  S.tut = S.tut || {}; if (S.introDone == null) S.introDone = 1; S.q.jobq = S.q.jobq || {}; S.set = S.set || { spd: 1 }; S.qitem = S.qitem || [0, 0, 0, 0, 0, 0, 0]; }
+function boot() { cloudInit(); }
+function migrate() { fixSave(); }
 // iPhone：擋掉雙指縮放和雙擊放大；長按不跳出拷貝選單（輸入框除外）
 ['gesturestart', 'gesturechange'].forEach(ev => document.addEventListener(ev, e => e.preventDefault(), { passive: false }));
 document.addEventListener('selectstart', e => { if (!e.target.closest || !e.target.closest('input,textarea,select')) e.preventDefault(); });
 document.addEventListener('contextmenu', e => { if (!e.target.closest || !e.target.closest('input,textarea,select')) e.preventDefault(); });
-cloudInit();
 // ---------- 自動檢查新版本（只在 GitHub 網頁版） ----------
 // 每次打開、或從背景切回來（至少隔 3 分鐘）就看一下 version.json；有新版就在上面顯示「點一下更新」，戰鬥中不打擾
 let VNEW = null, VCHK = 0, VERHOST = /github\.io$/;
@@ -3578,6 +3787,7 @@ function shopGuild() {
 }
 function moneyInfo() { info('現在的儲值由 GM 手動處理：付款後，GM 會幫你的帳號加上寶石或開通。<br><br>帳號系統做好之後就會開放，上架 App Store 後會改成直接在遊戲裡付款。'); }
 function shopTop() {
+  if (ACC && ACC.guest && !(S.tut && S.tut.bind2)) { S.tut = S.tut || {}; S.tut.bind2 = 1; save(); setTimeout(() => bindAsk(), 300); }
   S.paid = S.paid || {};
   const m = S.mcard, act = m && m.until > NOW();
   let h = `<div class="box"><div class="row"><span class="b">月卡</span><span>NT$${MONTHCARD.p}</span></div><p class="sub" style="font-size:12.5px;margin:4px 0">買的當下送 ${MONTHCARD.now} 寶石，之後 ${MONTHCARD.days} 天每天上線領 ${MONTHCARD.daily} 寶石（沒上線那天就沒有）。</p>
@@ -3608,7 +3818,7 @@ function gachaBody() {
   return h + `<p class="sub" style="font-size:12px">裝備等級跟著目前打到的區域。用不到的裝備可以分解成強化石。</p>`;
 }
 function doGear(pool, n) {
-  const go = () => { const r = gearPull(pool, n, GJ); if (r.err) { toast(r.err); return; } save(); render();
+  const go = async () => { const r = await actS('gearPull', [pool, n, GJ]); if (!r || r.err) { toast((r && r.err) || '抽裝備失敗'); return; } render();
     const L = r.items.slice().sort((a, b) => b.q - a.q);
     sheet(`<div class="big">抽到的裝備</div><div class="box list mt" style="padding:2px 8px">${L.map(it => `<div class="row q${it.q}"><span>${gname(it)}<br><span class="sub" style="font-size:12px">${gearLine(it)}${it.fx ? '・' + LEGFX[it.fx] : ''}</span></span></div>`).join('')}</div><div class="btns mt"><button ${on(() => { closeSheet(); autoAll(); })}>全隊自動裝備</button><button class="pri" ${on(closeSheet)}>好</button></div>`); };
   const c = gachaPrice(pool, n, GJ);
@@ -3669,30 +3879,19 @@ let GMSEG = 'self', GMP = null;   // 目前分頁；查到的玩家
 
 // ---------- 領取 GM 發的東西 ----------
 const GRANTN = { gem: g => `寶石 ×${fmt(g.n)}`, topup: g => { const t = TOPUP.find(x => x.id === g.id); return t ? `${t.n}（NT$${t.p}）` : '儲值'; }, mcard: () => '月卡', passprem: () => '通行證進階線', newbie: () => '新手禮包' };
-async function claimGrants() {
-  if (!ACC || !ACC.token || ACC.dead || !API || !S || !S.introDone) return;
-  let r; try { r = await api('/claim', withTok()); } catch (e) { if (e.st === 401) kicked(); return; }
-  if (!r.list || !r.list.length) return;
-  const lines = [];
-  let needSR = 0;
-  for (const g of r.list) {
-    const d = g.data || {}; let extra = '';
-    if (g.kind === 'gem') S.cur.gem += d.n || 0;
-    else if (g.kind === 'topup') { if (topupGrant(d.id)) extra = '（首次購買雙倍）'; }
-    else if (g.kind === 'mcard') monthCardGrant();
-    else if (g.kind === 'passprem') pass().prem = 1;
-    else if (g.kind === 'newbie') { S.packs = S.packs || {}; S.packs.newbie = Object.assign(S.packs.newbie || {}, { got: 1 }); S.cur.gem += 600; S.cur.gold += 20000; needSR++; }
-    lines.push(`・${(GRANTN[g.kind] || (() => g.kind))(d)}${extra}${g.note ? `　<span class="sub">${esc(g.note)}</span>` : ''}`);
-  }
-  save(); render();
-  const body = lines.join('<br>');
-  sheet(`<div class="big">收到 GM 發送的東西</div><p>${body}</p>${needSR ? '<p class="sub">新手禮包可以自選 1 隻 SR 夥伴。</p>' : ''}<button class="pri" id="grok" style="width:100%">${needSR ? '選 SR 夥伴' : '好'}</button>`);
+// GM 發的東西：伺服器已經直接加進存檔了，這裡只顯示通知；新手禮包的自選 SR 讓玩家挑
+function claimGrants() { resync(); }
+function showGrants(list) {
+  const GN = Object.assign({ bind: d => `綁定帳號福利：寶石 ${d.n}` }, GRANTN);
+  const lines = list.map(g => `・${(GN[g.kind] || (() => g.kind))(g.data || {})}${g.extra || ''}${g.note && g.kind !== 'bind' ? `　<span class="sub">${esc(g.note)}</span>` : ''}`);
+  const needSR = S.pendSR || 0;
+  sheet(`<div class="big">${list.every(g => g.kind === 'bind') ? '綁定完成！' : '收到 GM 發送的東西'}</div><p>${lines.join('<br>')}</p>${needSR ? '<p class="sub">新手禮包可以自選 1 隻 SR 夥伴。</p>' : ''}<button class="pri" id="grok" style="width:100%">${needSR ? '選 SR 夥伴' : '好'}</button>`);
   $('#grok').onclick = () => { if (!needSR) { $('#sheet').classList.remove('on'); return; } pickSR(needSR); };
 }
 function pickSR(n) {
   pickComp('SR', `新手禮包：選 1 隻 SR 夥伴${n > 1 ? `（還有 ${n} 隻）` : ''}`, id => {
-    if (S.comps[id]) { S.crys[id] = (S.crys[id] || 0) + SYNTH.SR; toast(`${CMAP[id].n} 已經有了，改給 ${SYNTH.SR} 個結晶`); }
-    else { S.comps[id] = { lv: 1, exp: 0, rank: 0, apt: 0, gear: {} }; toast(`${CMAP[id].n} 加入了！`); }
+    const r = pickSRGrant(id); if (r && r !== 'dup') { toast(r); return; }
+    toast(r === 'dup' ? `${CMAP[id].n} 已經有了，改給 ${SYNTH.SR} 個結晶` : `${CMAP[id].n} 加入了！`);
     save(); render(); if (n > 1) pickSR(n - 1);
   });
 }
@@ -3706,7 +3905,7 @@ function gmSheet() {
   sheet(h);
   if (GMSEG === 'player') { const i = $('#gma'); if (i) i.onkeydown = e => { if (e.key === 'Enter') gmFind(); }; }
 }
-const gmDo = (f, msg) => { f(); S.gmUsed = 1; save(); render(); gmSheet(); toast(msg || '好了'); };
+const gmDo = (f, msg) => { f(); S.gmUsed = 1; gmPut(JSON.parse(JSON.stringify(S))); save(); render(); gmSheet(); toast(msg || '好了'); };   // 改完整份送伺服器（只有 GM 帳號會被接受）
 function gmSelf() {
   const G = S.gm, row = (n, k) => `<div class="row"><span>${n}</span><button class="sm ${G[k] ? 'pri' : ''}" style="flex:none" ${on(() => gmDo(() => { G[k] = !G[k]; }, `${n}：${G[k] ? '開' : '關'}`))}>${G[k] ? '開' : '關'}</button></div>`;
   const add = (k, v, n) => `<button class="sm" ${on(() => gmDo(() => giveAny({ [k]: v }), `${n} +${fmt(v)}`))}>${n} +${fmt(v)}</button>`;
