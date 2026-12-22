@@ -290,7 +290,7 @@ html:has(#sheet.on),html:has(#dlg.on){overflow:hidden}html:has(#sheet.on) body,h
 @keyframes ubin{0%{transform:translateX(60%);opacity:0}20%{transform:translateX(0);opacity:1}75%{transform:translateX(0);opacity:1}100%{transform:translateX(-40%);opacity:0}}
 #bat .batflash{position:absolute;inset:0;z-index:4;pointer-events:none;opacity:.35;animation:bfl .35s ease-out forwards}@keyframes bfl{to{opacity:0}}
 </style></head><body><div id="vnew"></div><div id="net"></div><div id="busy"><div class="bx">處理中…</div></div><div id="app"></div><div class="tabs"></div><div id="bat"></div><div id="sheet"><div class="in"></div></div><div id="toast"></div><div id="dlg"></div><div id="tut"></div><script>
-const BUILD = '1797941447';
+const BUILD = '1797941523';
 // 冒險這件小事 — 遊戲資料
 const JOBS = {
   adv:  { n: '冒險家', row: 'front', atk: 'p', base: { hp: 120, pa: 14, ma: 10, pd: 8, md: 8, spd: 100, agi: 10, hit: 95 } },
@@ -3930,7 +3930,7 @@ function loop(now) {
   if (B && B.over) { setTimeout(() => battleEnd(), 900); return; }
   RAF = requestAnimationFrame(loop);
 }
-function battleEnd() { setTimeout(verBar, 3000);
+function battleEnd() {
   if (!B || B.ended) return; B.ended = 1;
   if (B.intro) { introEnd(); return; }
   if (B.trial) {
@@ -4109,7 +4109,7 @@ function verCheck() {
 }
 function verBar() {
   const el = $('#vnew'); if (!el) return;
-  const busy = B && !B.over;
+  const busy = (B && !B.over) || $('#bat').classList.contains('on') || $('#sheet').classList.contains('on');   // 戰鬥畫面、結算畫面、開著的視窗都先不更新
   if (!VNEW || busy) { el.classList.remove('on'); return; }
   const go = () => { if (S) save(); try { cloudPush(1); } catch (e) { } el.innerHTML = '更新中……'; el.classList.add('on'); setTimeout(() => location.replace(location.pathname + '?v=' + VNEW), 400); };
   // 自動更新：不在戰鬥中就直接更新；同一個版本只自動試一次（網站還沒同步完時不會一直重整），之後才顯示按鈕
@@ -4121,6 +4121,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) verC
 document.addEventListener('visibilitychange', () => { if (document.hidden && S) { save(); cloudPush(1); } });
 boot();
 verCheck();
+setInterval(() => { if (VNEW) verBar(); }, 15000);   // 發現新版時正在忙：等忙完再自動更新
 // 冒險這件小事 — 商店、裝備抽獎、合成、禮包、通行證、儲值的畫面
 const SHOPSEG = [['n', '一般'], ['gem', '寶石'], ['deal', '特價'], ['pack', '禮包'], ['pass', '通行證'], ['guild', '公會'], ['top', '儲值']];
 let GJ = null, CF = 'SSR';   // 裝備抽獎指定的職業；結晶頁的稀有度
