@@ -14,23 +14,19 @@ await call('/time', null, 'GET').catch(()=>{}); await call('/me', { token: t1 })
 r = await call('/me', { token: 'nope' }); ok(r.st === 401, 'bad token');
 r = await call('/login', { acc: 'lai12345', pw: 'wrong123' }); ok(r.st === 400, 'wrong pw');
 r = await call('/login', { acc: 'LAI12345', pw: 'pass1234' }); ok(r.st === 200 && r.j.token, 'login'); const t2 = r.j.token;
-// 存檔
+// 同一個帳號同時只能一支手機：第二支登入，第一支被踢
+r = await call('/me', { token: t1 }); ok(r.st === 401, 'single device: first kicked');
+// 舊的整份上傳（還沒交給伺服器前）
 const save = { name: '阿賴', hero: { lv: 5 }, cur: { gem: 1 } };
-r = await call('/save', { token: t1, data: save, ver: 0 }); ok(r.st === 200 && r.j.ver === 1, 'first save ver1');
-r = await call('/save', { token: t2, data: { ...save, cur: { gem: 99 } }, ver: 0 }); ok(r.st === 409 && r.j.ver === 1, 'stale ver0 -> 409');
-r = await call('/save', { token: t2, data: { ...save, hero: { lv: 6 } }, ver: 1 }); ok(r.st === 200 && r.j.ver === 2, 'ver1 -> 2');
-r = await call('/save', { token: t1, data: save, ver: 1 }); ok(r.st === 409 && r.j.lv === 6, 'other device stale -> 409 with lv');
-r = await call('/save', { token: t1, data: save, ver: 1, force: 1 }); ok(r.st === 200 && r.j.ver === 3, 'force overwrite');
-r = await call('/load', { token: t2 }); ok(r.st === 200 && r.j.ver === 3 && r.j.data.hero.lv === 5, 'load');
-r = await call('/save', { token: t1, data: { x: 1 }, ver: 3 }); ok(r.st === 400, 'bad save shape');
-// 改密碼踢其他裝置
-r = await call('/password', { token: t1, old: 'pass1234', pw: 'newpw999' }); ok(r.st === 200, 'change pw');
-r = await call('/me', { token: t2 }); ok(r.st === 401, 'other device kicked');
-r = await call('/me', { token: t1 }); ok(r.st === 200, 'self kept');
+r = await call('/save', { token: t2, data: save, ver: 0 }); ok(r.st === 200 && r.j.ver === 1, 'legacy first save ver1');
+r = await call('/save', { token: t2, data: { x: 1 }, ver: 1 }); ok(r.st === 400, 'bad save shape');
+// 改密碼
+r = await call('/password', { token: t2, old: 'pass1234', pw: 'newpw999' }); ok(r.st === 200, 'change pw');
+r = await call('/me', { token: t2 }); ok(r.st === 200, 'self kept');
 // 復原碼
 r = await call('/recover', { acc: 'lai12345', code: 'XXXX-XXXX-XXXX', pw: 'reset123' }); ok(r.st === 400, 'bad rec');
 r = await call('/recover', { acc: 'lai12345', code: rec.toLowerCase(), pw: 'reset123' }); ok(r.st === 200 && r.j.rec !== rec, 'recover ok, new code');
-r = await call('/me', { token: t1 }); ok(r.st === 401, 'all kicked after recover');
+r = await call('/me', { token: t2 }); ok(r.st === 401, 'all kicked after recover');
 r = await call('/recover', { acc: 'lai12345', code: rec, pw: 'reset123' }); ok(r.st === 400, 'old rec invalid');
 r = await call('/login', { acc: 'lai12345', pw: 'reset123' }); ok(r.st === 200, 'login new pw'); const t3 = r.j.token;
 r = await call('/logins', { token: t3 }); ok(r.st === 200 && r.j.list.length >= 3 && r.j.list[0].how === 'login', 'logins ' + r.j.list.map(x => x.how).join(','));
@@ -59,4 +55,5 @@ r = await call('/me', { token: tp }); ok(r.st === 401, 'frozen kicked');
 r = await call('/login', { acc: 'player002', pw: 'pass1234' }); ok(r.st === 403, 'frozen cannot login');
 r = await call('/gm/freeze', { token: tg, acc: 'gmtest001', on: 1 }); ok(r.st === 404, 'cannot freeze GM');
 r = await call('/gm/freeze', { token: tg, acc: 'player002', on: 0 }); r = await call('/login', { acc: 'player002', pw: 'pass1234' }); ok(r.st === 200, 'unfreeze');
+await import('./test2.mjs').then(m => m.run(call, ok, db));
 await srv.stop(); process.exit();
