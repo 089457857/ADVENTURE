@@ -361,6 +361,23 @@ function poolLevel(id, n) {
   return { up: k };
 }
 const reqLvOf = r => capOfRank(r);   // 升階需要的等級
+// 角色重置：降回 1 級，用掉的經驗 100% 退回經驗池（階級、資質、裝備不動）。每天免費 1 次，之後每次花寶石。主角不能重置
+const RESET_GEM = 50;
+function resetInfo(id) {
+  if (id === 'hero') return { no: '主角不能重置' };
+  const c = S.comps[id]; if (!c) return { no: '沒有這個角色' }; if (c.lv <= 1) return { no: '已經是 1 級了' };
+  let exp = c.exp || 0; for (let l = 1; l < c.lv; l++) exp += needExp(l);
+  const free = !(S.rst && S.rst.d === today() && S.rst.n > 0);
+  return { exp, free, gem: free ? 0 : RESET_GEM };
+}
+function charReset(id) {
+  const i = resetInfo(id); if (i.no) return i.no;
+  if (!i.free && S.cur.gem < RESET_GEM) return '寶石不足';
+  if (!i.free) S.cur.gem -= RESET_GEM;
+  if (!S.rst || S.rst.d !== today()) S.rst = { d: today(), n: 0 };
+  S.rst.n++; S.xpool = (S.xpool || 0) + i.exp; const c = S.comps[id]; c.lv = 1; c.exp = 0;
+  return '';
+}
 const NEEDEXP = [0,40,88,152,229,318,417,525,643,768,902,1043,1192,1347,1509,1678,1853,2034,2221,2414,2612,2816,3026,3241,3461,3686,3916,4151,4391,4635,4884,5138,5397,5660,5927,6199,6475,6755,7039,7328,7621,7917,8218,8523,8831,9144,9460,9780,10104,10432,10763,11098,11437,11779,12125,12475,12827,13184,13544,13907,14274,14644,15017,15394,15774,16157,16543,16933,17326,17722,18122,18524,18930,19339,19751,20165,20583,21004,21428,21855,22285,22718,23154,23593,24035,24480,24927,25378,25831,26287,26746,27208,27672,28140,28610,29083,29558,30037,30518,31002,31488,31977,32469,32964,33461,33961,34463,34968,35476,35986,36499,37014,37532,38052,38575,39101,39629,40160,40693,41228,41766,42307,42850,43395,43943,44494,45046,45601,46159,46719,47281];
 const needExp = lv => NEEDEXP[lv] || Math.round(25 * Math.pow(lv, 1.55) + 15);
 const GROW = { hp: 0.13, pa: 0.11, ma: 0.11, pd: 0.10, md: 0.10, spd: 0.006, agi: 0.012, hit: 0.006 };
@@ -1553,7 +1570,7 @@ function pickTarget(u) {
 }
 function act(u) {
   fx('atk', u);
-  if (u.energy >= 100) { u.energy = 0; return ultimate(u); }
+  if (u.energy >= 100) { u.energy = 0; const i0 = B.fx.length, r = ultimate(u), g = B.ugn = (B.ugn || 0) + 1; for (let j = Math.min(i0, B.fx.length); j < B.fx.length; j++) B.fx[j].ug = g; return r; }   // ug：同一個大招產生的畫面事件（只給畫面排隊用）
   // 大招能量：大部分照時間集（每秒 +5，見 step），出手再 +2，攻速快一點點有幫助
   u.energy = Math.min(100, u.energy + ENERGY_HIT * (u.skh ? skMul(u, 'energy') : 1));
   if (u.job === 'sag') {
@@ -2378,17 +2395,17 @@ SK.susan = [
 ];
 
 // ---------- 等級、解鎖 ----------
-const SK_D1 = 6, SK_B1 = 12;   // 階級 D1、B1 的 index
+const SK_LV3 = 30, SK_LV4 = 60;   // 第 3、第 4 個技能的解鎖等級
 const skKey = id => id === 'hero' ? 'h_' + (S.hero.jt > 0 ? S.hero.job : 'adv') : id;
 function skDefs(id) { return SK[skKey(id)] || []; }
 // 回傳 4 格的等級（0 = 還沒解鎖）＋解鎖條件文字
 function skLevels(id) {
   if (id === 'hero') {
     const h = S.hero, jt = h.jt || 0, two = jt >= 4 ? 2 : 1;
-    return { lv: [h.awak ? 3 : jt >= 4 ? 2 : 1, two, jt >= 2 ? two : 0, jt >= 3 ? two : 0], need: ['', '', '一轉解鎖', '二轉解鎖'], up: '三轉：全部 Lv2；覺醒：大招 Lv3' };
+    return { lv: [h.awak ? 3 : jt >= 4 ? 2 : 1, two, h.lv >= SK_LV3 ? two : 0, h.lv >= SK_LV4 ? two : 0], need: ['', '', `Lv ${SK_LV3} 解鎖`, `Lv ${SK_LV4} 解鎖`], up: '三轉：全部 Lv2；覺醒：大招 Lv3' };
   }
   const c = charOf(id), apt = c.apt || 0, r = c.rank || 0, two = apt >= 4 ? 2 : 1;
-  return { lv: [apt >= 5 ? 3 : apt >= 2 ? 2 : 1, two, r >= SK_D1 ? two : 0, r >= SK_B1 ? two : 0], need: ['', '', '階級 D1 解鎖', '階級 B1 解鎖'], up: '資質 +2：大招 Lv2；+4：其他 Lv2；+5：大招 Lv3' };
+  return { lv: [apt >= 5 ? 3 : apt >= 2 ? 2 : 1, two, c.lv >= SK_LV3 ? two : 0, c.lv >= SK_LV4 ? two : 0], need: ['', '', `Lv ${SK_LV3} 解鎖`, `Lv ${SK_LV4} 解鎖`], up: '資質 +2：大招 Lv2；+4：其他 Lv2；+5：大招 Lv3' };
 }
 const skVals = (d, L) => (d.v || []).map(a => a[Math.min(L, a.length) - 1]);
 const skNum = x => String(Math.round(x * 100) / 100);
@@ -2540,7 +2557,7 @@ function bondApply() {
 // ---------- 動作清單：手機和伺服器共用 ----------
 // 會改存檔的事情都叫「動作」。手機按下去先自己算（畫面立刻有反應），同時把動作送伺服器；
 // 伺服器用同一份規則再算一次，結果以伺服器為準。伺服器只接受這裡列出來的動作。
-const ACTS = ['poolLevel', 'aptUp', 'autoEquip', 'autoTeam', 'buyCrys', 'buyGem', 'buyN', 'buyPack', 'buyShop', 'buySweep', 'claimAch', 'claimDaily', 'claimGuild', 'claimMain', 'claimNewbie', 'claimReq', 'claimStarRew', 'crysToG', 'dealBuy', 'dealFree', 'dealRefresh', 'dismantle', 'equip', 'gDown', 'gUp', 'monthCardClaim', 'passBuyLv', 'passClaim', 'rankUp', 'rename', 'rerollGuild', 'shardToG', 'ssrToHcrys', 'sweep', 'synth', 'transferGear', 'unequipAll', 'unequipSlot', 'dexClaim', 'setPrefs', 'introFinish', 'battleDone', 'trialDone', 'trialSweep', 'trialSweepAll', 'trialBuy'];
+const ACTS = ['poolLevel', 'aptUp', 'autoEquip', 'autoTeam', 'buyCrys', 'buyGem', 'buyN', 'buyPack', 'buyShop', 'buySweep', 'claimAch', 'claimDaily', 'claimGuild', 'claimMain', 'claimNewbie', 'claimReq', 'claimStarRew', 'crysToG', 'dealBuy', 'dealFree', 'dealRefresh', 'dismantle', 'equip', 'gDown', 'gUp', 'monthCardClaim', 'passBuyLv', 'passClaim', 'rankUp', 'charReset', 'rename', 'rerollGuild', 'shardToG', 'ssrToHcrys', 'sweep', 'synth', 'transferGear', 'unequipAll', 'unequipSlot', 'dexClaim', 'setPrefs', 'introFinish', 'battleDone', 'trialDone', 'trialSweep', 'trialSweepAll', 'trialBuy'];
 // 靠運氣、結果要保密的：只由伺服器決定（手機等伺服器回應才知道結果）
 const SECRET = ['pull', 'firstRoll', 'gearPull', 'enhance'];
 
