@@ -275,8 +275,12 @@ button,div,span{touch-action:manipulation}
 /* 出發：右下角的小圓按鈕（不擋村莊圖） */
 .gofab{position:fixed;right:max(14px,calc((100vw - 456px)/2));bottom:calc(var(--tabh,52px) + env(safe-area-inset-bottom) + 14px);z-index:6;width:66px;height:66px;border-radius:50%;padding:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;box-shadow:0 4px 12px #0006;border:2px solid #e8c37a}
 .gofab b{font-size:16px;color:var(--inv)}.gofab small{font-size:10.5px;color:var(--inv);opacity:.85}
+.tlist{display:grid;gap:8px}
+.tcard{background:var(--card);border:1.5px solid var(--line);border-radius:6px;padding:9px 11px;cursor:pointer}
+.tcard.off{opacity:.5}
+.row.dim{opacity:.45}
 </style></head><body><div id="vnew"></div><div id="net"></div><div id="busy"><div class="bx">處理中…</div></div><div id="app"></div><div class="tabs"></div><div id="bat"></div><div id="sheet"><div class="in"></div></div><div id="toast"></div><div id="dlg"></div><div id="tut"></div><script>
-const BUILD = '1797926080';
+const BUILD = '1797926719';
 // 冒險這件小事 — 遊戲資料
 const JOBS = {
   adv:  { n: '冒險家', row: 'front', atk: 'p', base: { hp: 120, pa: 14, ma: 10, pd: 8, md: 8, spd: 100, agi: 10, hit: 95 } },
@@ -515,16 +519,16 @@ const ACH = [
 // 每日、每週
 const DAILY = [
   ['login', '登入遊戲', 1], ['battle', '戰鬥 5 場', 5], ['sweep', '掃蕩 3 次', 3], ['pull', '招募 1 次', 1], ['enhance', '強化裝備 1 次', 1],
-  ['dismantle', '分解 5 件裝備', 5], ['gsk', '使用守護技能 10 次', 10], ['guild', '完成 1 個公會任務', 1],
+  ['dismantle', '分解 5 件裝備', 5], ['gsk', '使用守護技能 10 次', 10], ['guild', '完成 1 個公會任務', 1], ['trial', '完成 1 次每日試煉', 1],
 ].map(a => ({ k: a[0], n: a[1], v: a[2] }));
-const WEEKLY = [['boss', '擊倒區域頭目 3 次', 3], ['guild', '完成 15 個公會任務', 15], ['star', '收集 10 顆新的星星', 10]].map(a => ({ k: a[0], n: a[1], v: a[2] }));
+const WEEKLY = [['boss', '擊倒區域頭目 3 次', 3], ['guild', '完成 15 個公會任務', 15], ['star', '收集 10 顆新的星星', 10], ['trial', '完成 15 次每日試煉', 15]].map(a => ({ k: a[0], n: a[1], v: a[2] }));
 
 // 公會商店
 const GSHOP = [
   { id: 'gshard', n: '通用碎片', c: 60, give: { gshard: 1 } },
   { id: 'jshard', n: '職業碎片 ×5（自選職業）', c: 80, pick: 1 },
   { id: 'stone', n: '強化石 ×10', c: 30, give: { stone: 10 } },
-  { id: 'pot', n: '經驗藥水 ×3', c: 40, give: { pot: 3 } },
+  { id: 'pot', n: '經驗 ×3 份', c: 40, give: { pot: 3 } },
   { id: 'medal', n: '冒險家勳章', c: 300, give: { medal: 1 } },
 ];
 
@@ -582,9 +586,11 @@ function h32(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h
 function seeded(key, fn) { const old = RNGF; let st = h32(String(key) + '|' + ((S && S.sd) || 0)); RNGF = () => { const [a, v] = mb32(st); st = a; return v; }; try { return fn(); } finally { RNGF = old; } }
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const fmt = n => Math.round(n).toLocaleString('en-US');
-const gday = () => new Date((typeof NOW === 'function' ? NOW() : Date.now()) - 4 * 3600e3);
-const today = () => { const d = gday(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); };
-const weekId = () => { const d = gday(); const t = new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7)); return t.getFullYear() + '-' + (t.getMonth() + 1) + '-' + t.getDate(); };
+// 換日固定用台灣時間早上 4 點（手機和伺服器時區不同也一樣）：gday() 的 UTC 欄位＝台灣時間減 4 小時
+const gday = () => new Date((typeof NOW === 'function' ? NOW() : Date.now()) + 4 * 3600e3);
+const today = () => { const d = gday(); return d.getUTCFullYear() + '-' + (d.getUTCMonth() + 1) + '-' + d.getUTCDate(); };
+const wday = () => gday().getUTCDay();   // 0＝星期日
+const weekId = () => { const d = gday(); const t = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - ((d.getUTCDay() + 6) % 7))); return t.getUTCFullYear() + '-' + (t.getUTCMonth() + 1) + '-' + t.getUTCDate(); };
 
 function newState(name) {
   return {
@@ -695,10 +701,9 @@ function addExp(id, e) {
   if (c.lv >= lim) c.exp = 0;
   return up;
 }
-function usePotion(n) {
-  n = Math.max(1, Math.min(S.cur.pot, n | 0 || 1)); if (S.cur.pot < 1) return '沒有經驗藥水';
-  S.cur.pot -= n; S.xpool += Math.round(needExp(acctLv()) * 0.8) * n; return '';
-}
+// 「pot」不再是道具：每 1 份＝直接加經驗池（跟著帳號等級變多）
+const potXP = () => Math.round(needExp(acctLv()) * 0.8);
+function addPot(n) { const x = potXP() * n; S.xpool += x; return x; }
 
 // 升階
 function rankUpInfo(id) {
@@ -991,7 +996,7 @@ function applyReward(r, s, g) {
   const lvUp = {};
   g.acct = Math.round(g.exp * 1.5) + (g.first ? Math.round(g.exp * 3) : 0); g.pool = Math.round(g.exp * 6);
   const au = addAcct(g.acct); if (au) lvUp.acct = au; S.xpool += g.pool;
-  S.cur.gold += g.gold; S.cur.stone += g.stone; S.cur.gem += g.gem; S.cur.pot += g.pot;
+  S.cur.gold += g.gold; S.cur.stone += g.stone; S.cur.gem += g.gem; if (g.pot) { const x = addPot(g.pot); g.pool += x; g.pot = 0; }
   for (const j in g.shard) S.shard[j] += g.shard[j]; S.shard.g += g.gshard;
   S.qitem[r] += g.qitem;
   if (g.first) { S.prog.boss1[stageKey(r, s)] = 1; const gk = GSK_UNLOCK[stageKey(r, s)]; if (gk && !S.gsk.own.includes(gk)) { S.gsk.own.push(gk); g.newGsk = gk; } }
@@ -1024,9 +1029,10 @@ function claimStarRew(r, i) {
   const k = r + '-' + i; if (S.prog.starRew[k] || starTotal(r) < STARREW[i].need) return '';
   S.prog.starRew[k] = 1; giveBundle(STARREW[i].give); return bundleText(STARREW[i].give);
 }
-function giveBundle(b) { for (const k in b) { if (k === 'gshard') S.shard.g += b[k]; else S.cur[k] = (S.cur[k] || 0) + b[k]; } }
-const CURN = { gold: '金幣', gem: '寶石', medal: '冒險家勳章', gp: '公會點數', stone: '強化石', pot: '經驗藥水', gshard: '通用碎片', hpS: '小紅藥水', hpL: '大紅藥水', swt: '掃蕩券', rcard: '改名卡' };
-const bundleText = b => Object.keys(b).map(k => `${CURN[k]} ×${b[k]}`).join('、');
+function giveBundle(b) { for (const k in b) { if (k === 'gshard') S.shard.g += b[k]; else if (k === 'pot') addPot(b[k]); else S.cur[k] = (S.cur[k] || 0) + b[k]; } }
+const CURN = { gold: '金幣', gem: '寶石', medal: '冒險家勳章', gp: '公會點數', stone: '強化石', pot: '經驗', gshard: '通用碎片', hpS: '小紅藥水', hpL: '大紅藥水', swt: '掃蕩券', rcard: '改名卡' };
+const potText = n => `經驗池 +${fmt(potXP() * n)}`;
+const bundleText = b => Object.keys(b).map(k => k === 'pot' ? potText(b[k]) : `${CURN[k]} ×${b[k]}`).join('、');
 
 // ---------- 任務 ----------
 const NEWBIE = [
@@ -1072,6 +1078,7 @@ function resetPeriodic() {
   if (!S.q.daily || S.q.daily.d !== d) S.q.daily = { d, p: {}, got: {}, all: 0 };
   if (!S.q.weekly || S.q.weekly.d !== w) S.q.weekly = { d: w, p: {}, got: {}, all: 0 };
   qDaily('login', 1);
+  trialReset();
 }
 function qDaily(k, n) { if (!S.q.daily) return; S.q.daily.p[k] = (S.q.daily.p[k] || 0) + n; }
 function qWeekly(k, n) { if (!S.q.weekly) return; S.q.weekly.p[k] = (S.q.weekly.p[k] || 0) + n; }
@@ -1082,7 +1089,7 @@ function claimDaily(k, week) {
   Q.got[k] = 1; const give = week ? WEEKGIVE : DAILYGIVE; giveBundle(give); if (!week) passGain('daily');
   const ax = Math.round(needExp(acctLv()) * (week ? 0.3 : 0.06)); addAcct(ax);
   let t = bundleText(give) + `、帳號經驗 ${ax}`;
-  if (!Q.all && L.every(x => Q.got[x.k])) { Q.all = 1; const b = week ? { gem: 300, gshard: 3 } : { gem: 60 }; giveBundle(b); t += '；全部完成獎勵：' + bundleText(b); }
+  if (!Q.all && L.every(x => Q.got[x.k] || (x.k === 'trial' && !trialUnlocked()))) { Q.all = 1; const b = week ? { gem: 300, gshard: 3 } : { gem: 60 }; giveBundle(b); t += '；全部完成獎勵：' + bundleText(b); }
   return t;
 }
 // 夥伴委託
@@ -1185,7 +1192,7 @@ function mkUnit(side, id, pos) {
     st = charStats(id); job = jobOf(id); n = nameOf(id); rar = rarOf(id);
     if (id !== 'hero') { const c = CMAP[id]; trait = c.trait; ult = c.ult || JOBULT[job]; line = c.line; } else ult = JOBULT[job];
   } else {
-    const m = id; const r = monStats(m, m.big || 0); st = r.o; job = r.job; n = m.n; beast = isBeast(m.n); big = m.big || 0; elite = m.elite || 0;
+    const m = id; const r = monStats(m, m.big || 0); st = r.o; if (m.hpMul) st.hp = Math.round(st.hp * m.hpMul); if (m.atMul) st.at = Math.round(st.at * m.atMul); job = r.job; n = m.n; beast = isBeast(m.n); big = m.big || 0; elite = m.elite || 0;
     ult = big ? 'bossBlast' : JOBULT[job];
   }
   const u = {
@@ -1200,12 +1207,12 @@ function mkUnit(side, id, pos) {
   return u;
 }
 const TICK = 0.05;   // 戰鬥固定每步 0.05 秒（手機卡頓也不會跳步，伺服器重播才會一樣）
-function startBattle(r, s, seed) {
-  const waves = stageWaves(r, s);
+function startBattle(r, s, seed, tr) {
+  const waves = tr ? trialWaves(tr.k, tr.lv) : stageWaves(r, s);
   B = {
     rs: seed != null ? seed >>> 0 : (rand01() * 4294967296) >>> 0, tick: 0, inp: [], acc: 0,
     r, s, waves, wi: 0, t: 0, wt: 0, over: 0, win: 0, log: [], last: '', hl: {}, gcd: {}, gUsed: 0, spd: S.set.spd || 1,
-    heroes: [], foes: [], deaths: 0, heroDied: 0, waveTimes: [], minRatio: 1, eliteKilled: 0, kills: 0, beasts: 0, bossKilled: 0,
+    trial: tr || null, tl: tr && tr.k === 'gold' ? TRIAL_GOLD_T : WAVE_T, heroes: [], foes: [], deaths: 0, heroDied: 0, waveTimes: [], minRatio: 1, eliteKilled: 0, kills: 0, beasts: 0, bossKilled: 0,
     hero: { dealt: 0, taken: 0, healed: 0, crit: 0, backKill: 0, multiHit: 0 }, potUsed: 0, potCd: 0, poisoned: 0, gEffects: [], pause: 0, gap: 0, fx: [],
   };
   S.team.forEach((id, i) => { if (id) B.heroes.push(mkUnit(0, id, i)); });
@@ -1477,13 +1484,13 @@ function step(dt) {
   }
   const hp = alive(B.heroes).reduce((a, u) => a + u.hp, 0), mhp = B.heroes.reduce((a, u) => a + u.mhp, 0);
   B.minRatio = Math.min(B.minRatio, hp / mhp);
-  if (!alive(B.heroes).length) return end(0, '全隊倒下了……');
+  if (!alive(B.heroes).length) return B.trial && B.trial.k === 'gold' ? end(1, '全隊倒下了，結算傷害。') : end(0, '全隊倒下了……');
   if (!alive(B.foes).length) {
     B.waveTimes.push(B.wt);
     if (B.wi >= B.waves.length - 1) return end(1, '過關！');
     B.wi++; B.gap = 1.3; logp(`第 ${B.wi + 1} 波敵人來了！`, 1); return;
   }
-  if (B.wt >= WAVE_T) return end(0, '時間到，撤退了。');
+  if (B.wt >= B.tl) return B.trial && B.trial.k === 'gold' ? end(1, '時間到！結算傷害。') : end(0, '時間到，撤退了。');
 }
 function end(win, msg) { B.over = 1; B.win = win; logp(msg, 1); }
 // MVP：傷害 + 治療 × 1.5（補師的數字通常比較小，加權後才有機會）
@@ -1774,14 +1781,133 @@ function introScript() {
 }
 
 // 不用畫面、直接把一場戰鬥跑完（伺服器重播驗證用；手機也可以拿來測試）
-function simBattle(r, s, seed, inputs, maxTick) {
-  startBattle(r, s, seed); B.replay = 1; B.spd = 1;
+function simBattle(r, s, seed, inputs, maxTick, tr) {
+  startBattle(r, s, seed, tr); B.replay = 1; B.spd = 1;
   const inp = inputs || []; let i = 0; const lim = maxTick || 40000;
   while (!B.over && B.tick < lim) {
     while (i < inp.length && inp[i][0] <= B.tick) { const x = inp[i++]; if (x[1] === 'g') useGsk(x[2]); else if (x[1] === 'p') usePot(); }
     step(TICK); B.tick++;
   }
   return B;
+}
+
+// ---------- 每日試煉（訓練所） ----------
+const TRIALS = {
+  gold: { n: '金幣試煉', d: '60 秒內打金幣怪，傷害越高金幣越多，輸了也有' },
+  exp: { n: '經驗試煉', d: '打倒 3 波敵人，經驗直接進經驗池' },
+  stone: { n: '強化石試煉', d: '打倒試煉守護者，拿強化石' },
+  shard: { n: '碎片試煉', d: '打倒 3 波敵人和頭目，自選職業拿碎片' },
+};
+const TRIALK = ['gold', 'exp', 'stone', 'shard'];
+const TRIALDAY = [TRIALK, ['gold', 'exp'], ['stone', 'shard'], ['gold', 'exp'], ['stone', 'shard'], ['gold', 'shard'], ['exp', 'stone']];   // 0＝星期日
+const TRIALREW = {
+  gold: [6000, 13000, 20000, 28000, 35000, 42000, 48000, 57000, 63000, 87000],
+  exp: [30000, 62000, 94000, 126000, 157000, 186000, 216000, 253000, 279000, 387000],
+  stone: [40, 50, 55, 60, 70, 75, 80, 90, 100, 110],
+  shard: [10, 30, 45, 55, 65, 70, 85, 90, 100, 115],
+};
+const TRIAL_FREE = 3, TRIAL_BUY = [50, 100], TRIAL_MAX = 10, TRIAL_GOLD_T = 60, TRIAL_GOLD_MIN = 0.3;
+const DAYN = ['日', '一', '二', '三', '四', '五', '六'];
+const trialUnlocked = () => !!(S.prog && S.prog.clear[stageKey(0, 10)]);
+const trialOpen = k => TRIALDAY[wday()].includes(k);
+const trialDays = k => [1, 2, 3, 4, 5, 6, 0].filter(d => TRIALDAY[d].includes(k));
+function trialSt() { if (!S.trial) S.trial = { d: '', n: {}, b: {}, best: {}, gr: {}, job: 'kni' }; return S.trial; }
+function trialReset() { const T = trialSt(), d = today(); if (T.d !== d) { T.d = d; T.n = {}; T.b = {}; } }
+const trialNow = () => { const T = trialSt(); return T.d === today() ? T : { n: {}, b: {} }; };   // 過了換日還沒重置，也當作新的一天
+const trialLeft = k => { const T = trialNow(); return TRIAL_FREE + (T.b[k] || 0) - (T.n[k] || 0); };
+const trialFreeLeft = k => Math.max(0, TRIAL_FREE - (trialNow().n[k] || 0));
+const trialBought = k => trialNow().b[k] || 0;
+const trialBest = k => trialSt().best[k] || 0;
+// 第 L 級的強度對應主線第 7L 關附近
+function trialStage(lv) { const n = lv * 7; return [Math.floor((n - 1) / 10), (n - 1) % 10 + 1]; }
+function trialWaves(k, lv) {
+  const [r, s] = trialStage(lv);
+  return seeded(`t-${k}-${lv}`, () => {
+    const L = REGIONS[r].L, mobs = L[Math.min(4, Math.floor((s - 1) / 2))], ml = stageLv(r, s);
+    const pack = (n, l) => { const a = []; for (let i = 0; i < n; i++) a.push({ n: pick(mobs), lv: l }); return a; };
+    if (k === 'gold') {
+      // 金幣怪很耐打、打人不太痛；血量＝這一級對應關卡全部怪物的血量（打得倒＝這一級過關）
+      let hp = 0; for (const w of stageWaves0(r, s)) { for (const m of w.mobs) hp += monStats(m, 0).o.hp; if (w.boss) hp += monStats(w.boss, w.boss.big).o.hp; }
+      const base = monStats({ n: '金幣怪', lv: ml + 1 }, 2).o.hp;
+      return [{ boss: { n: '金幣怪', lv: ml + 1, big: 2, hpMul: hp * 1.0 / base, atMul: 0.35, gold: 1 }, mobs: [] }];
+    }
+    if (k === 'exp') return [{ mobs: pack(4, ml) }, { mobs: pack(5, ml) }, { mobs: pack(5, ml) }];
+    if (k === 'stone') return [{ boss: { n: '試煉守護者', lv: ml + 1, big: 2, hpMul: 0.7 }, mobs: pack(2, ml) }];
+    return [{ mobs: pack(4, ml) }, { mobs: pack(5, ml) }, { boss: { n: REGIONS[r].mid, lv: ml + 1, big: 1 }, mobs: pack(2, ml) }];
+  });
+}
+// 能不能打這一級（伺服器也用同一套檢查）
+function trialCheck(k, lv, sweep) {
+  if (!TRIALS[k]) return '沒有這個試煉';
+  if (!trialUnlocked()) return '打完蘑菇森林第 10 關才開放';
+  trialReset();
+  if (!trialOpen(k)) return `${TRIALS[k].n}今天沒開`;
+  if (!(lv >= 1 && lv <= TRIAL_MAX && lv === Math.floor(lv))) return '級數不對';
+  if (sweep ? !(k === 'gold' ? trialSt().gr[lv] > 0 : lv <= trialBest(k)) : lv > trialBest(k) + 1) return sweep ? '這一級還沒打過' : '要先打過上一級';
+  if (trialLeft(k) < 1) return '今天的次數用完了';
+  return '';
+}
+// 發獎勵（打贏、或金幣試煉依傷害比例）
+function trialGive(k, lv, ratio, job) {
+  const T = trialSt(), full = TRIALREW[k][lv - 1], g = { gold: 0, pool: 0, stone: 0, shard: {} };
+  if (k === 'gold') { g.gold = Math.round(full * Math.max(TRIAL_GOLD_MIN, Math.min(1, ratio)) / 10) * 10; S.cur.gold += g.gold; }
+  else if (k === 'exp') { g.pool = full; S.xpool += full; }
+  else if (k === 'stone') { g.stone = full; S.cur.stone += full; }
+  else { const j = JOBKEYS.includes(job) ? job : 'kni'; T.job = j; g.shard[j] = full; S.shard[j] += full; }
+  T.n[k] = (T.n[k] || 0) + 1; qDaily('trial', 1); qWeekly('trial', 1);
+  return g;
+}
+// 打完一場試煉（手機先算，伺服器用同樣的輸入重播一次）
+function finishTrial(job) {
+  const { k, lv } = B.trial, res = { win: B.win, trial: { k, lv } };
+  if (!B.win) { save(); return res; }
+  const e = trialCheck(k, lv, 0); if (e) { res.win = 0; res.err = e; save(); return res; }
+  let ratio = 1;
+  if (k === 'gold') { const g = B.foes.find(u => u.big); ratio = g ? Math.min(1, (g.mhp - Math.max(0, g.hp)) / g.mhp) : 1; if (g && !g.alive) ratio = 1; res.ratio = ratio; }
+  const T = trialSt();
+  if (k === 'gold') { T.gr[lv] = Math.max(T.gr[lv] || 0, Math.round(ratio * 1000) / 1000); if (ratio >= 1 && lv > trialBest(k)) { T.best[k] = lv; res.newBest = lv; } }
+  else if (lv > trialBest(k)) { T.best[k] = lv; res.newBest = lv; }
+  res.g = trialGive(k, lv, ratio, job); passGain('win'); save();
+  return res;
+}
+function trialDone(k, lv, job, inp) {
+  const e = trialCheck(k, lv, 0); if (e) return { err: e };
+  if (!teamIds().includes('hero')) return { err: '主角要在隊伍裡' };
+  const [r, s] = trialStage(lv);
+  simBattle(r, s, undefined, Array.isArray(inp) ? inp.slice(0, 600) : [], undefined, { k, lv });
+  return finishTrial(job);
+}
+function trialSweep(k, lv, job) {
+  const e = trialCheck(k, lv, 1); if (e) return { err: e };
+  const ratio = k === 'gold' ? trialSt().gr[lv] : 1;
+  const g = trialGive(k, lv, ratio, job); passGain('sweep'); return { g, ratio };
+}
+// 一鍵掃蕩：今天有開的試煉，剩下的免費次數全部用打過的最高級掃完（不會花寶石）
+function trialBestSweepLv(k) {
+  if (k !== 'gold') return trialBest(k);
+  const gr = trialSt().gr; let best = 0, bv = 0;
+  for (let l = 1; l <= TRIAL_MAX; l++) if (gr[l] > 0) { const v = TRIALREW.gold[l - 1] * Math.max(TRIAL_GOLD_MIN, gr[l]); if (v >= bv) { bv = v; best = l; } }
+  return best;
+}
+function trialSweepAll(job) {
+  if (!trialUnlocked()) return { err: '打完蘑菇森林第 10 關才開放' };
+  trialReset(); const out = [];
+  for (const k of TRIALK) {
+    if (!trialOpen(k)) continue;
+    const lv = trialBestSweepLv(k); if (!lv) continue;
+    let n = trialFreeLeft(k);
+    while (n-- > 0 && trialLeft(k) > 0) { const x = trialSweep(k, lv, job); if (x.err) break; out.push({ k, lv, g: x.g }); }
+  }
+  if (!out.length) return { err: '沒有可以掃蕩的試煉' };
+  return { list: out };
+}
+function trialBuy(k) {
+  if (!TRIALS[k]) return '沒有這個試煉';
+  if (!trialUnlocked()) return '打完蘑菇森林第 10 關才開放';
+  trialReset(); if (!trialOpen(k)) return `${TRIALS[k].n}今天沒開`;
+  const T = trialSt(), b = T.b[k] || 0; if (b >= TRIAL_BUY.length) return '今天已經買滿了';
+  if (S.cur.gem < TRIAL_BUY[b]) return '寶石不足';
+  S.cur.gem -= TRIAL_BUY[b]; T.b[k] = b + 1; return '';
 }
 // 冒險這件小事 — 商店、裝備抽獎、職業週、每日特價、限時禮包、通行證、儲值
 // 時間：有連上伺服器就用伺服器時間（CLOUD.off 是手機和伺服器的時差），改手機時間沒有用
@@ -1810,6 +1936,7 @@ function giveAny(b) {
     else if (k.startsWith('shard_')) S.shard[k.slice(6)] += v;
     else if (k.startsWith('crys_')) S.crys[k.slice(5)] = (S.crys[k.slice(5)] || 0) + v;
     else if (k.startsWith('gcrys_')) S.gcrys[k.slice(6)] += v;
+    else if (k === 'pot') addPot(v);
     else S.cur[k] = (S.cur[k] || 0) + v;
   }
 }
@@ -1821,14 +1948,14 @@ function anyName(k) {
   if (k.startsWith('gcrys_')) return k.slice(6) + ' 通用結晶';
   return k;
 }
-const anyText = b => Object.keys(b).map(k => `${anyName(k)} ×${fmt(b[k])}`).join('、');
+const anyText = b => Object.keys(b).map(k => k === 'pot' ? potText(b[k]) : `${anyName(k)} ×${fmt(b[k])}`).join('、');
 
 // ---------- 一般商店（金幣） ----------
 // p：價格是「這個區域打一場的金幣」的幾倍；lim：每日限購（0 = 不限）
 const NSHOP = [
   { id: 'hpS', n: '小紅藥水', d: '戰鬥中全隊回復 15% 血量', p: 0.5, lim: 0, give: { hpS: 1 } },
   { id: 'hpL', n: '大紅藥水', d: '戰鬥中全隊回復 35% 血量', p: 1.2, lim: 0, give: { hpL: 1 } },
-  { id: 'pot', n: '經驗藥水', d: '幫落後的夥伴補等級', p: 1.5, lim: 5, give: { pot: 1 } },
+  { id: 'pot', n: '經驗 1 份', d: '直接加進經驗池', p: 1.5, lim: 5, give: { pot: 1 } },
   { id: 'stone', n: '強化石 ×5', d: '強化裝備用', p: 0.8, lim: 5, give: { stone: 5 } },
   { id: 'jshard', n: '職業碎片 ×1（自選）', d: '升階材料', p: 1.5, lim: 2, pick: 1 },
   { id: 'swt', n: '掃蕩券', d: '掃蕩時優先使用，不消耗每日掃蕩次數', p: 2, lim: 3, give: { swt: 1 } },
@@ -1846,7 +1973,7 @@ function buyN(id, job) {
 // ---------- 寶石商店 ----------
 const GEMSHOP = [
   { id: 'goldbag', n: '金幣袋', d: '金幣數量跟著目前區域增加', c: 50, lim: 3 },
-  { id: 'pot10', n: '經驗藥水 ×10', c: 80, lim: 2, give: { pot: 10 } },
+  { id: 'pot10', n: '經驗 ×10 份', c: 80, lim: 2, give: { pot: 10 } },
   { id: 'stone30', n: '強化石 ×30', c: 80, lim: 2, give: { stone: 30 } },
   { id: 'jshard5', n: '職業碎片 ×5（自選）', c: 120, lim: 3, pick: 1 },
   { id: 'gshard', n: '通用碎片 ×1', c: 150, lim: 2, give: { gshard: 1 } },
@@ -1895,13 +2022,13 @@ function rename(n) {
 
 // ---------- 職業週 ----------
 // 6 個職業每週一輪；GM 之後可以手動開（S.evt.jobs）
-const WEEK0 = new Date(2026, 11, 21).getTime();   // 2026-12-21 星期一：騎士週
+const WEEK0 = Date.UTC(2026, 11, 21);   // 2026-12-21 星期一：騎士週
 function weekJobs() {
   if (S && S.evt && S.evt.jobs && S.evt.until > NOW()) return S.evt.jobs;
   const w = Math.floor((gday().getTime() - WEEK0) / (7 * DAYMS));
   return [JOBKEYS[((w % 6) + 6) % 6]];
 }
-function weekEnd() { const d = gday(); const t = new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7) + 7, 4); return t.getTime(); }
+function weekEnd() { const d = gday(); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - ((d.getUTCDay() + 6) % 7) + 7) - 4 * 3600e3; }
 const isWeekJob = j => weekJobs().includes(j);
 // 招募機率：該職業的 SR、SSR 每隻機率加倍，總機率因此變高
 function pullRates(premium) {
@@ -2052,7 +2179,7 @@ function monthCardClaim() { const m = S.mcard; if (!m || m.until <= NOW()) retur
 // ---------- 通行證 ----------
 // 一季 30 天、30 級，每級 100 經驗；進階線之後由 GM 開通（NT$290）
 // 第 30 級：這一季只有一個職業有限定造型；不是這個職業的玩家可以改拿補償
-const SEASON0 = new Date(2026, 11, 1, 4).getTime(), PASSLV = 30, PASSXP = 100;
+const SEASON0 = Date.UTC(2026, 11, 1, 4) - 8 * 3600e3, PASSLV = 30, PASSXP = 100;
 const seasonId = () => Math.floor((NOW() - SEASON0) / (30 * DAYMS));
 const seasonEnd = () => SEASON0 + (seasonId() + 1) * 30 * DAYMS;
 const seasonJob = sid => JOBKEYS[((sid == null ? seasonId() : sid) % 6 + 6) % 6];
@@ -2100,7 +2227,7 @@ const skinJob = k => (/^skin\d+_(\w+)$/.exec(k) || [])[1];
 // ---------- 動作清單：手機和伺服器共用 ----------
 // 會改存檔的事情都叫「動作」。手機按下去先自己算（畫面立刻有反應），同時把動作送伺服器；
 // 伺服器用同一份規則再算一次，結果以伺服器為準。伺服器只接受這裡列出來的動作。
-const ACTS = ['poolLevel', 'aptUp', 'autoEquip', 'autoTeam', 'buyCrys', 'buyGem', 'buyN', 'buyPack', 'buyShop', 'buySweep', 'claimAch', 'claimDaily', 'claimGuild', 'claimMain', 'claimNewbie', 'claimReq', 'claimStarRew', 'crysToG', 'dealBuy', 'dealFree', 'dealRefresh', 'dismantle', 'equip', 'gDown', 'gUp', 'monthCardClaim', 'passBuyLv', 'passClaim', 'rankUp', 'rename', 'rerollGuild', 'shardToG', 'ssrToMedal', 'sweep', 'synth', 'transferGear', 'unequipAll', 'unequipSlot', 'usePotion', 'dexClaim', 'setPrefs', 'introFinish', 'battleDone'];
+const ACTS = ['poolLevel', 'aptUp', 'autoEquip', 'autoTeam', 'buyCrys', 'buyGem', 'buyN', 'buyPack', 'buyShop', 'buySweep', 'claimAch', 'claimDaily', 'claimGuild', 'claimMain', 'claimNewbie', 'claimReq', 'claimStarRew', 'crysToG', 'dealBuy', 'dealFree', 'dealRefresh', 'dismantle', 'equip', 'gDown', 'gUp', 'monthCardClaim', 'passBuyLv', 'passClaim', 'rankUp', 'rename', 'rerollGuild', 'shardToG', 'ssrToMedal', 'sweep', 'synth', 'transferGear', 'unequipAll', 'unequipSlot', 'dexClaim', 'setPrefs', 'introFinish', 'battleDone', 'trialDone', 'trialSweep', 'trialSweepAll', 'trialBuy'];
 // 靠運氣、結果要保密的：只由伺服器決定（手機等伺服器回應才知道結果）
 const SECRET = ['pull', 'firstRoll', 'gearPull', 'enhance'];
 
@@ -2174,7 +2301,7 @@ function pickSRGrant(id) {
 ACTS.push('pickSRGrant');
 
 // 帳號等級／經驗池上線前的存檔：帳號等級 = 現在主角的等級，經驗池從 0 開始
-function upgradeSave() { if (!S.acct) S.acct = { lv: (S.hero && S.hero.lv) || 1, exp: 0 }; if (S.xpool == null) S.xpool = 0; }
+function upgradeSave() { if (!S.acct) S.acct = { lv: (S.hero && S.hero.lv) || 1, exp: 0 }; if (S.xpool == null) S.xpool = 0; if (S.cur.pot > 0) { S.xpool += Math.round(needExp(acctLv()) * 0.8) * S.cur.pot; S.cur.pot = 0; } }
 // 存檔補齊欄位（舊存檔第一次交給伺服器、或手機讀到舊格式時）
 function fixSave() {
   if (S.team && S.team.length === 6) { const t = Array(9).fill(null); S.team.forEach((id, i) => { if (id) t[i < 3 ? i : i + 3] = id; }); S.team = t; }
@@ -2425,7 +2552,7 @@ const hn = () => (S && S.introDone ? esc(S.name) : '勇者') + '大人';
 const TUTCARD = {
   team: ['排隊伍', '隊伍是九宮格，最多 6 人。敵人會先打最前面那一排，所以騎士、戰士適合站前排擋攻擊；弓手、法師、賢者站後排比較安全。點一個人選起來，再點另一格就能交換位置。'],
   gear: ['裝備', '在角色畫面按「自動裝備」，會幫你挑最適合這個職業的裝備。也可以點裝備欄位自己挑。'],
-  rank: ['升階', '每 5 等就能升一次階，升階會讓主要數值變強（每階約 +5%，升到新的字母約 +17%），也能穿更高階的裝備。不升階也能繼續練等，只是會比較弱。在角色畫面或村莊的「訓練所」都能升階。F 階只要金幣，E 階以後還需要突破碎片。'],
+  rank: ['升階', '每 5 等就能升一次階，升階會讓主要數值變強（每階約 +5%，升到新的字母約 +17%），也能穿更高階的裝備。不升階也能繼續練等，只是會比較弱。在「英雄」分頁點角色就能升階。F 階只要金幣，E 階以後還需要突破碎片。'],
   job15: ['轉職', '主角 15 等時，要轉職才能升到 E 階。先完成轉職任務「冒險家的覺悟」：不使用守護技能，打倒蘑菇森林第 5 關的樹墩老大。完成後到村莊的「轉職所」選擇職業。'],
   gsk2: ['守護技能', '戰鬥中唯一能由你決定的，就是守護技能。到「隊伍」分頁的守護技能欄位，選擇要帶進戰鬥的技能。欄位會在 E1、C1 時增加。'],
   tavern: ['酒館', '村莊的酒館可以招募新夥伴。「普通招募」用金幣，只會出 R 和 SR；「高級招募」用寶石，才有機會出 SSR。新手有一次免費招募，必定是 SR 以上的夥伴！'],
@@ -2433,8 +2560,9 @@ const TUTCARD = {
   shard: ['突破碎片', 'E 級以後升階需要突破碎片。怪物會掉各職業的碎片，用不到的職業碎片，5 個可以換 1 個通用碎片，通用碎片可以當任何職業的碎片用。在「背包 › 道具」裡兌換。'],
   enhance: ['強化與分解', '在村莊的「武器庫」點裝備就能強化，+10 以內一定成功，失敗也只會損失材料。不要的裝備可以分解成強化石和金幣，有「一鍵分解」。'],
   sweep: ['掃蕩', '三顆星都拿到的關卡可以「掃蕩」：直接拿獎勵，不用再看戰鬥。每天可以掃蕩 5 次，也可以用寶石多買 3 次。星星可以分次拿，每個區域收集到 10、20、30 顆星還有獎勵。'],
-  guild: ['公會', '村莊的「冒險者公會」裡有各種任務。公會任務會給公會點數和冒險家勳章。公會點數可以在村莊的「商店」換碎片、強化石和經驗藥水。冒險家勳章用來提升主角的資質。'],
-  potion: ['經驗池', '打仗拿到的經驗會放進「經驗池」，你可以在角色頁按「+1 級」「升到最高」，分給想練的角色（主角也可以）。經驗藥水喝了也會倒進經驗池。所有角色的等級都不能超過帳號等級，帳號等級靠冒險自動提升！'],
+  guild: ['公會', '村莊的「冒險者公會」裡有各種任務。公會任務會給公會點數和冒險家勳章。公會點數可以在村莊的「商店」換碎片、強化石和經驗。冒險家勳章用來提升主角的資質。'],
+  potion: ['經驗池', '打仗拿到的經驗會放進「經驗池」，你可以在角色頁按「+1 級」「升到最高」，分給想練的角色（主角也可以）。所有角色的等級都不能超過帳號等級，帳號等級靠冒險自動提升！'],
+  trial: ['每日試煉', '訓練所的「每日試煉」開放了！每天可以打金幣、經驗、強化石、碎片試煉（每天開的種類不同，星期日全開）。打過的級數之後可以直接掃蕩，也能按「一鍵掃蕩」一次領完。'],
   req: ['夥伴委託', '有些夥伴會拜託你幫忙。在「冒險者公會 › 委託」可以看到，完成後會增加好感度，還會解鎖他們的小故事。'],
 };
 function card(key) { const c = TUTCARD[key]; return [{ text: `<b>${c[0]}</b><br>${c[1]}` }]; }
@@ -2515,7 +2643,8 @@ function tutCheck() {
   if (!D.shard && JOBKEYS.some(j => S.shard[j] > 0)) return go('shard', card('shard'));
   if (!D.sweep && Object.values(S.prog.stars).some(a => a[0] && a[1] && a[2])) return go('sweep', card('sweep'));
   if (!D.guild && S.cur.gp > 0) return go('guild', card('guild'));
-  if (!D.potion && S.cur.pot > 0) return go('potion', card('potion'));
+  if (!D.trial && trialUnlocked()) return go('trial', card('trial'));
+  if (!D.potion && S.xpool > 0) return go('potion', card('potion'));
   if (!D.enhance && S.cur.stone >= 4 && Object.values(S.items).some(it => it.on)) return go('enhance', card('enhance'));
   if (!D.req && Object.keys(REQ).some(id => S.comps[id])) return go('req', card('req'));
 }
@@ -2804,7 +2933,9 @@ function heroArtKey() {
   for (let st = h.jt <= 2 ? 1 : h.jt === 3 ? 2 : h.jt === 4 ? 3 : 4; st >= 1; st--) if (ART['hero_' + h.job + st]) return 'hero_' + h.job + st;
   return ART.hero_adv ? 'hero_adv' : null;
 }
-const sprKey = u => u.side === 1 ? 'm_' + u.n : u.id === 'hero' ? heroArtKey() : u.id;
+// 還沒有自己的圖的怪物先借別人的圖
+const MONALIAS = { '金幣怪': '星靈', '試煉守護者': '星之守衛' };
+const sprKey = u => u.side === 1 ? (typeof ART !== 'undefined' && !ART['m_' + u.n] && MONALIAS[u.n] ? 'm_' + MONALIAS[u.n] : 'm_' + u.n) : u.id === 'hero' ? heroArtKey() : u.id;
 const sprOf = u => { const k = typeof ART !== 'undefined' && sprKey(u); return k && SPR[k] && SPR[k].complete ? SPR[k] : null; };
 // 圖片的大小倍率：頭目 2 倍、中頭目 1.5 倍、菁英 1.2 倍
 const sprScale = u => u.side === 0 ? (u.id === 'hero' && S.hero.jt >= 5 && heroArtKey() && /4$/.test(heroArtKey()) ? 1.2 : 1) : u.big === 2 ? 2 : u.big === 1 ? 1.5 : u.elite ? 1.2 : 1; // 目前在畫的 2D context（低解析度）
@@ -3163,7 +3294,7 @@ function placeAt(p, id) {
   if (!cur && teamFull()) { toast(`隊伍最多 ${TEAM_MAX} 人，先讓人下場`); refreshTeam(); return; }
   doSwap(p, id);
 }
-const BLD = [['guild', '冒險者公會', '任務'], ['tavern', '酒館', '招募夥伴'], ['train', '訓練所', '升階・資質'], ['job', '轉職所', '主角轉職'], ['smith', '武器庫', '強化・抽裝備'], ['shop', '商店', '買東西・儲值'], ['arena', '競技場', '施工中']];
+const BLD = [['guild', '冒險者公會', '任務'], ['tavern', '酒館', '招募夥伴'], ['train', '訓練所', '每日試煉'], ['job', '轉職所', '主角轉職'], ['smith', '武器庫', '強化・抽裝備'], ['shop', '商店', '買東西・儲值'], ['arena', '競技場', '施工中']];
 // 村莊插畫上每棟建築的位置（佔整張圖的百分比：左、上、寬、高）
 const VPOS = { arena: [19.3, 1.4, 61.4, 14.6], job: [4.8, 17.6, 33.1, 11.9], train: [48.3, 27.0, 51.7, 12.4], guild: [44.9, 51.8, 47.6, 16.0], tavern: [3.5, 60.8, 33.1, 10.3], smith: [48.3, 68.5, 50.4, 11.9], shop: [0.7, 77.7, 35.9, 11.4], gate: [29.0, 88.0, 42.8, 8.9] };
 function jobReady() { const i = rankUpInfo('hero'); return !!((i.job || i.adv || i.awak) && i.ok); }
@@ -3171,7 +3302,7 @@ function trainReady(id) { const i = rankUpInfo(id); return !!(i.ok && !i.job && 
 function bldDot(k) {
   if (k === 'guild') return anyClaim();
   if (k === 'tavern') return !!(S.first && !S.first.done);
-  if (k === 'train') return teamIds().some(trainReady);
+  if (k === 'train') return trialUnlocked() && TRIALK.some(k => trialOpen(k) && trialFreeLeft(k) > 0 && (k === 'gold' ? trialBestSweepLv(k) : 1));
   if (k === 'job') return jobReady();
   if (k === 'shop') return packLive().length > 0 || !deals().slots[0].got || passReady();
   return false;
@@ -3190,7 +3321,7 @@ function vVillage() {
     ${S.title ? `<div class="sub" style="font-size:12px">「${esc(S.title)}」</div>` : ''}
     <div class="bar"><i style="width:${acctLv() >= cap ? 100 : S.acct.exp / needExp(acctLv()) * 100}%"></i></div>
     <div class="sub" style="font-size:12px;margin-top:2px">經驗池 ${fmt(S.xpool || 0)}・主角 ${jobName('hero')} Lv ${h.lv}</div></div></div>
-    ${rankDot('hero') ? `<div class="red" style="font-size:12px;margin-top:4px">可以升階了！去${jobReady() ? '轉職所' : '訓練所'}看看吧。</div>` : ''}
+    ${rankDot('hero') ? `<div class="red" style="font-size:12px;margin-top:4px">可以升階了！去${jobReady() ? '轉職所' : '「英雄」點主角'}看看吧。</div>` : ''}
     <div class="row sub mt" style="font-size:12.5px"><span>金幣 ${fmt(S.cur.gold)}</span><span>寶石 ${fmt(S.cur.gem)}</span><span>勳章 ${S.cur.medal}</span><span ${on(settingsSheet)} style="padding:0 4px">⚙︎</span></div>
   </div>
   ${vMap()}
@@ -3415,6 +3546,13 @@ function lvLine(id, re) {
   <div class="sub" style="font-size:12.5px;margin-top:2px">經驗池：${fmt(S.xpool)}</div>
   <div class="btns" style="margin-top:4px"><button class="sm" ${can(1) ? on(() => up(1)) : 'disabled'}>+1 級</button><button class="sm" ${can(10) && n10.k === 10 ? on(() => up(10)) : 'disabled'}>+10 級</button><button class="sm ${maxK ? 'pri' : ''}" ${maxK ? on(() => up('max')) : 'disabled'}>升到最高（+${maxK}）</button></div>`;
 }
+function aptBlock(id, re) {
+  const c = charOf(id), apt = aptInfo(id); let o = '';
+  o += `<h3>資質 +${c.apt} / +5</h3>`;
+  if (apt.max) o += `<div class="sub">已經點滿了</div>`;
+  else o += `<div class="sub" style="font-size:12.5px">下一級需要 ${apt.n} 個${apt.what}，目前有 ${apt.have}。每 +1 全數值 +5%。</div><button class="mt ${apt.ok ? 'pri' : ''}" style="width:100%" ${apt.ok ? '' : 'disabled'} ${on(() => { const e = aptUp(id); toast(e || '資質提升！'); save(); (re || charSheet)(id); render(); })}>提升資質</button>`;
+  return o;
+}
 function charSheet(id) {
   const c = charOf(id), st = charStats(id), isH = id === 'hero';
   const C = isH ? null : CMAP[id], p = S.team.indexOf(id);
@@ -3424,7 +3562,7 @@ function charSheet(id) {
   h += lvLine(id);
   h += `<div class="box mt" style="display:grid;grid-template-columns:1fr 1fr;gap:3px 12px;font-size:13px">${STATK.map(k => `<div class="row"><span class="sub">${STATN[k]}</span><span>${fmt(st[k])}</span></div>`).join('')}</div>`;
   h += rankBlock(id, charSheet);
-  h += `<div class="btns mt"><button ${on(() => { closeSheet(); goBld('train'); })}>去訓練所：資質・經驗藥水</button></div>`;
+  h += aptBlock(id);
   // 裝備
   h += `<h3>裝備</h3><div class="box list" style="padding:2px 8px">${SLOTS.map(s => { const it = c.gear[s] && S.items[c.gear[s]]; return `<div class="row" ${on(() => gearPick(id, s))}><span><span class="sub">${SLOTN[s]}</span>　${it ? `${gname(it)}<br><span class="sub" style="font-size:12px">${gearLine(it)}</span>` : '<span class="sub">空</span>'}</span><span class="sub">›</span></div>`; }).join('')}</div>
   <div class="btns mt"><button id="autoeq" ${on(() => { const n = autoEquip(id); toast(n ? `換上了 ${n} 件更好的裝備` : '目前已經是最好的了'); save(); charSheet(id); render(); })}>自動裝備</button><button ${on(() => { unequipAll(id); save(); charSheet(id); render(); })}>一鍵脫裝</button></div>`;
@@ -3452,19 +3590,79 @@ function rankBlock(id, again) {
   return h;
 }
 // ---------- 訓練所 ----------
+// ---------- 訓練所：每日試煉 ----------
+const trialRew = (k, lv, ratio) => k === 'gold' ? `金幣 ${fmt(Math.round(TRIALREW.gold[lv - 1] * (ratio == null ? 1 : Math.max(TRIAL_GOLD_MIN, ratio)) / 10) * 10)}` : k === 'exp' ? `經驗池 +${fmt(TRIALREW.exp[lv - 1])}` : k === 'stone' ? `強化石 ${TRIALREW.stone[lv - 1]}` : `自選職業碎片 ${TRIALREW.shard[lv - 1]}`;
 function trainBody() {
-  const ids = ['hero', ...Object.keys(S.comps)].sort((a, b) => (S.team.includes(b) - S.team.includes(a)) || power(b) - power(a));
-  return `<div class="box list" style="padding:2px 8px">${ids.map(id => { const c = charOf(id); return `<div class="row" data-cid="${id}" ${on(() => trainSheet(id))}><span class="lh">${avHTML(id, 30)}<span>${esc(nameOf(id))}${S.team.includes(id) ? '<span class="tag">出戰</span>' : ''}<br><span class="sub" style="font-size:12px">${jobName(id)}・${rk(id)}　Lv ${c.lv}　資質 +${c.apt}</span></span></span><span class="${rankDot(id) ? 'b red' : 'sub'}">${rankDot(id) ? '可升階 ›' : '›'}</span></div>`; }).join('')}</div>
-  <p class="sub" style="font-size:12px">經驗藥水剩 ${S.cur.pot} 瓶・通用碎片 ${S.shard.g}・冒險家勳章 ${S.cur.medal}</p>`;
+  if (!trialUnlocked()) return `<div class="box">打完<b>蘑菇森林第 10 關</b>，訓練所就會開放「每日試煉」：每天打幾場，拿金幣、經驗、強化石和碎片。</div>`;
+  const wd = wday(), canAll = TRIALK.some(k => trialOpen(k) && trialFreeLeft(k) > 0 && trialBestSweepLv(k));
+  let h = `<div class="sub" style="font-size:12.5px;margin-bottom:8px">今天星期${DAYN[wd]}。每種試煉每天 ${TRIAL_FREE} 次，打過的級數可以直接掃蕩。每天早上 4 點重置。</div>`;
+  h += `<div class="tlist">${TRIALK.map(k => { const op = trialOpen(k), left = trialLeft(k);
+    return `<div class="tcard${op ? '' : ' off'}" id="t_${k}" ${on(() => trialSheet(k))}><div class="row"><b>${TRIALS[k].n}</b><span class="sub" style="font-size:12px">${op ? `今天剩 ${left} 次` : `星期${trialDays(k).map(d => DAYN[d]).join('、')}開`}</span></div>
+    <div class="sub" style="font-size:12.5px">${TRIALS[k].d}</div><div class="sub" style="font-size:12px;margin-top:2px">最高：${trialBest(k) ? '第 ' + trialBest(k) + ' 級' : '還沒過關'}</div></div>`; }).join('')}</div>`;
+  h += `<button class="mt ${canAll ? 'pri' : ''}" style="width:100%" id="t_all" ${canAll ? on(trialAllUI) : 'disabled'}>一鍵掃蕩（用完今天的免費次數）</button>`;
+  h += `<h3>一週開放表</h3><div class="box" style="font-size:12.5px">${[1, 2, 3, 4, 5, 6, 0].map(d => `<div class="row${d === wd ? ' b' : ''}"><span>星期${DAYN[d]}</span><span>${d === 0 ? '全部開放' : TRIALDAY[d].map(k => TRIALS[k].n.replace('試煉', '')).join('、')}</span></div>`).join('')}</div>`;
+  return h;
 }
-function trainSheet(id) {
-  const c = charOf(id), apt = aptInfo(id), isH = id === 'hero';
-  let h = `<div class="chead">${avHTML(id, isH && !heroHasArt() ? 48 : 100, !isH || heroHasArt())}<div style="flex:1"><div class="big" style="margin:0">${esc(nameOf(id))}</div><div>${jobName(id)}・${RANKN[c.rank]}</div></div></div>`;
-  h += lvLine(id, trainSheet) + rankBlock(id, trainSheet);
-  h += `<h3>資質 +${c.apt} / +5</h3>`;
-  if (apt.max) h += `<div class="sub">已經點滿了</div>`;
-  else h += `<div class="sub" style="font-size:12.5px">下一級需要 ${apt.n} 個${apt.what}，目前有 ${apt.have}。每 +1 全數值 +5%。</div><button class="mt ${apt.ok ? 'pri' : ''}" style="width:100%" ${apt.ok ? '' : 'disabled'} ${on(() => { const e = aptUp(id); toast(e || '資質提升！'); save(); trainSheet(id); render(); })}>提升資質</button>`;
-  h += `<h3>經驗藥水</h3><div class="sub" style="font-size:12.5px">喝一瓶，經驗池 +${fmt(Math.round(needExp(acctLv()) * 0.8))}（跟著帳號等級變多）</div><div class="btns mt"><button ${S.cur.pot ? on(() => { const e = usePotion(1); toast(e || '喝下經驗藥水！經驗池變多了'); save(); trainSheet(id); render(); }) : 'disabled'}>喝 1 瓶（剩 ${S.cur.pot}）</button><button ${S.cur.pot > 1 ? on(() => { const e = usePotion(S.cur.pot); toast(e || '全部喝完了！'); save(); trainSheet(id); render(); }) : 'disabled'}>全部喝掉</button></div>`;
+let TJOB = null;   // 碎片試煉選的職業（只在這支手機記著，打的時候一起送給伺服器）
+const tJob = () => TJOB || trialSt().job || 'kni';
+function trialJobRow(k) {
+  if (k !== 'shard') return '';
+  return `<div class="sub mt" style="font-size:12.5px">碎片要給哪個職業？</div><div class="btns" style="margin-top:4px;flex-wrap:wrap">${JOBKEYS.map(j => `<button class="sm${tJob() === j ? ' pri' : ''}" ${on(() => { TJOB = j; trialSheet(k); })}>${JOBS[j].n}</button>`).join('')}</div>`;
+}
+function trialSheet(k) {
+  const op = trialOpen(k), left = trialLeft(k), best = trialBest(k), gr = trialSt().gr, bn = trialBought(k);
+  let h = `<div class="big">${TRIALS[k].n}</div><div class="sub" style="font-size:12.5px">${TRIALS[k].d}</div>`;
+  if (!op) h += `<div class="box mt">今天沒開，星期${trialDays(k).map(d => DAYN[d]).join('、')}開放。</div>`;
+  else {
+    h += `<div class="row mt"><span>今天剩 <b>${left}</b> 次</span>${bn < TRIAL_BUY.length ? `<button class="sm" id="t_buy" ${on(() => ask(`花 ${TRIAL_BUY[bn]} 寶石，多打 1 次${TRIALS[k].n}？（今天還能買 ${TRIAL_BUY.length - bn} 次）`, '購買', () => { const e = trialBuy(k); toast(e || '次數 +1'); if (!e) save(); trialSheet(k); render(); }, '取消', () => trialSheet(k)))}>買 1 次（${TRIAL_BUY[bn]} 寶石）</button>` : '<span class="sub" style="font-size:12px">今天已經買滿了</span>'}</div>`;
+    h += trialJobRow(k);
+  }
+  h += `<div class="box list mt" style="padding:2px 8px">`;
+  for (let lv = 1; lv <= TRIAL_MAX; lv++) {
+    const lock = lv > best + 1, canSw = k === 'gold' ? gr[lv] > 0 : lv <= best, [r, s] = trialStage(lv);
+    h += `<div class="row${lock ? ' dim' : ''}"><span>第 ${lv} 級<br><span class="sub" style="font-size:12px">${lock ? '要先打過上一級' : `Lv ${stageLv(r, s)}・${trialRew(k, lv)}${k === 'gold' && gr[lv] ? `（最高 ${Math.round(gr[lv] * 100)}%）` : ''}`}</span></span>
+    <span class="btns" style="margin:0">${canSw ? `<button class="sm" ${op && left > 0 ? on(() => trialSweepUI(k, lv)) : 'disabled'}>掃蕩</button>` : ''}${lock ? '' : `<button class="sm${canSw ? '' : ' pri'}" ${op && left > 0 ? on(() => { closeSheet(); trialStart(k, lv); }) : 'disabled'}>挑戰</button>`}</span></div>`;
+  }
+  h += `</div>`;
+  if (k === 'gold') h += `<div class="sub" style="font-size:12px;margin-top:6px">把金幣怪打倒＝這一級過關。沒打倒也會依傷害給金幣（最少 ${TRIAL_GOLD_MIN * 100}%），掃蕩給這一級打過的最高傷害。</div>`;
+  else h += `<div class="sub" style="font-size:12px;margin-top:6px">打輸不會扣次數。</div>`;
+  sheet(h);
+}
+function trialGotText(g) {
+  const t = []; if (g.gold) t.push(`金幣 ${fmt(g.gold)}`); if (g.pool) t.push(`經驗池 +${fmt(g.pool)}`); if (g.stone) t.push(`強化石 ${g.stone}`);
+  for (const j in g.shard) t.push(`${JOBS[j].n}碎片 ${g.shard[j]}`); return t.join('、');
+}
+function trialSweepUI(k, lv) {
+  const x = trialSweep(k, lv, tJob()); if (x.err) { toast(x.err); return; }
+  save(); render(); toast(`掃蕩完成：${trialGotText(x.g)}`); trialSheet(k);
+}
+function trialAllUI() {
+  const x = trialSweepAll(tJob()); if (x.err) { toast(x.err); return; }
+  save(); render();
+  const sum = {}; for (const it of x.list) { sum[it.k] = sum[it.k] || { n: 0, g: { gold: 0, pool: 0, stone: 0, shard: {} } }; const s = sum[it.k]; s.n++; s.g.gold += it.g.gold; s.g.pool += it.g.pool; s.g.stone += it.g.stone; for (const j in it.g.shard) s.g.shard[j] = (s.g.shard[j] || 0) + it.g.shard[j]; }
+  info(`<div class="big">一鍵掃蕩完成</div><div class="box list mt" style="padding:2px 8px">${Object.keys(sum).map(k => `<div class="row"><span>${TRIALS[k].n} ×${sum[k].n}</span><span class="sub" style="font-size:12.5px;text-align:right">${trialGotText(sum[k].g)}</span></div>`).join('')}</div>`);
+}
+function trialStart(k, lv) {
+  if (!teamIds().length) return;
+  housekeep(); const e = trialCheck(k, lv, 0); if (e) { toast(e); render(); return; }
+  const [r, s] = trialStage(lv);
+  startBattle(r, s, undefined, { k, lv }); B.job = tJob();
+  $('#bat').classList.add('on'); document.body.style.overflow = 'hidden';
+  buildBat(); LT = performance.now(); cancelAnimationFrame(RAF); RAF = requestAnimationFrame(loop);
+}
+function trialResult(res) {
+  const { k, lv } = res.trial;
+  let h = `<div class="big">${res.win ? (k === 'gold' ? '試煉結束！' : '試煉成功！') : res.err ? '沒有拿到獎勵' : '失敗了……'}</div><div class="sub">${TRIALS[k].n} 第 ${lv} 級</div>`;
+  if (!res.win) {
+    h += `<div class="box mt" style="font-size:13px">${res.err ? esc(res.err) : '打輸不會扣次數，練強一點再來，或先打低一級。'}</div>`;
+    h += `<div class="btns"><button class="pri" ${on(() => { closeSheet(); trialStart(k, lv); })}>再試一次</button><button ${on(() => trialSheet(k))}>返回</button></div>`;
+    sheet(h); return;
+  }
+  if (res.mvp) h += mvpCard(res.mvp);
+  if (k === 'gold') h += `<div class="mt">傷害達成 <b>${Math.round(res.ratio * 100)}%</b>${res.ratio >= 1 ? '，打倒金幣怪了！' : ''}</div>`;
+  h += `<h3>獎勵</h3><div>${trialGotText(res.g)}</div>`;
+  if (res.newBest) h += `<div class="mt green">${res.newBest < TRIAL_MAX ? `過關！第 ${res.newBest + 1} 級開放了` : '十級全部過關！'}</div>`;
+  h += `<div class="btns mt2"><button ${on(() => trialSheet(k))}>返回試煉</button><button class="pri" ${trialLeft(k) > 0 ? on(() => { closeSheet(); trialStart(k, res.newBest && lv < TRIAL_MAX ? lv + 1 : lv); }) : 'disabled'}>${res.newBest && lv < TRIAL_MAX ? '挑戰下一級' : '再打一次'}（剩 ${trialLeft(k)}）</button></div>`;
   sheet(h);
 }
 // ---------- 轉職所 ----------
@@ -3571,7 +3769,7 @@ function buildBat() {
   const gs = S.gsk.eq.slice(0, gskSlots());
   $('#bat').innerHTML = `<div class="scene" id="scene"><canvas id="pcv"></canvas><div id="bgrid"></div></div>
   <div class="btop"><div class="vs"><div class="vsl" id="vsl"></div><div class="vsm"><b>VS</b><span id="bwave"></span></div><div class="vsr" id="vsr"></div></div>
-  <div class="bsub"><span class="stg">${B.intro ? '蘑菇森林的小路' : REGIONS[B.r].n + ' 第 ' + B.s + ' 關'}</span><button class="bset" id="bset" aria-label="設定" ${on(batSettings)}>⚙</button></div><div id="bossbar"></div></div>
+  <div class="bsub"><span class="stg">${B.intro ? '蘑菇森林的小路' : B.trial ? TRIALS[B.trial.k].n + ' 第 ' + B.trial.lv + ' 級' : REGIONS[B.r].n + ' 第 ' + B.s + ' 關'}</span><button class="bset" id="bset" aria-label="設定" ${on(batSettings)}>⚙</button></div><div id="bossbar"></div></div>
   <div class="bbot"><div class="tdmg" id="tdmg"></div><div class="brow"><div class="gskr">${gs.map(k => `<button class="gb" id="g_${k}" ${on(() => { useGsk(k); })}><span>${GSK[k].n}</span></button>`).join('')}${B.intro ? '' : `<button class="gb pot" id="g_pot" ${on(() => { if (!usePot()) toast(potLeft() ? (B.potUsed >= POT_MAX ? `每場最多用 ${POT_MAX} 瓶` : '藥水冷卻中') : '沒有藥水了，商店有賣'); })}><span>藥水</span><em id="potn"></em></button>`}</div><button class="spdb" id="bspd" ${on(() => { B.spd = B.spd === 1 ? 2 : B.spd === 2 && gmFlag('spd4') ? 4 : 1; S.set.spd = Math.min(2, B.spd); })}>×1</button></div></div>`;
   pxInit($('#scene')); buildCells();
 }
@@ -3596,7 +3794,7 @@ function drawBat() {
   vp(B.heroes, $('#vsl')); vp(B.foes.filter(u => !u.big), $('#vsr'));
   const boss = B.foes.find(u => u.big), bb = $('#bossbar');
   if (boss && boss.alive) { const r = Math.max(0, boss.hp / boss.mhp); const h = `<div class="bn">${esc(boss.n)}${boss.charge > 0 ? '<span class="chg">蓄力中！</span>' : ''}</div><div class="bb"><i style="width:${r * 100}%"></i></div>`; if (bb._h !== h) { bb.innerHTML = h; bb._h = h; } bb.style.display = ''; } else bb.style.display = 'none';
-  $('#bwave').textContent = `${B.wi + 1}/${B.waves.length} 波・${Math.max(0, Math.ceil(WAVE_T - B.wt))}秒`;
+  $('#bwave').textContent = `${B.wi + 1}/${B.waves.length} 波・${Math.max(0, Math.ceil((B.tl || WAVE_T) - B.wt))}秒`;
   const td = `總傷害 <b>${fmt(PX.total)}</b>`; const te = $('#tdmg'); if (te._h !== td) { te.innerHTML = td; te._h = td; }
   for (const k of S.gsk.eq) { const b = $('#g_' + k); if (!b) continue; const cd = B.gcd[k] || 0, full = GSK[k].cd || 1; b.classList.toggle('cd', cd > 0); b.style.setProperty('--p', cd > 0 ? Math.round(cd / full * 100) + '%' : '0%'); const t = cd > 0 ? Math.ceil(cd) + '' : GSK[k].n; if (b._t !== t) { b.firstChild.textContent = t; b._t = t; } }
   const pb = $('#g_pot'); if (pb) { const cd = B.potCd, n = Math.min(potLeft(), POT_MAX - B.potUsed); pb.classList.toggle('cd', cd > 0 || n <= 0); pb.style.setProperty('--p', cd > 0 ? Math.round(cd / POT_CD * 100) + '%' : n <= 0 ? '100%' : '0%'); const t = cd > 0 ? Math.ceil(cd) + '' : '藥水'; if (pb._t !== t) { pb.firstChild.textContent = t; pb._t = t; } const nt = `${potLeft()}`; const ne = $('#potn'); if (ne.textContent !== nt) ne.textContent = nt; }
@@ -3613,6 +3811,13 @@ function loop(now) {
 function battleEnd() {
   if (!B || B.ended) return; B.ended = 1;
   if (B.intro) { introEnd(); return; }
+  if (B.trial) {
+    const mvp = B.win ? mvpOf() : null, inp = B.inp, { k, lv } = B.trial, job = B.job, res = finishTrial(job); res.mvp = mvp;
+    if (srvOn()) enq('trialDone', [k, lv, job, inp]);
+    setTimeout(afterBattle, 50);
+    $('#bat').classList.remove('on'); document.body.style.overflow = ''; setTheme('#1b1b1b');
+    render(); trialResult(res); return;
+  }
   const mvp = B.win ? mvpOf() : null, inp = B.inp, res = finishBattle(), r = B.r, s = B.s; res.mvp = mvp;
   if (srvOn()) enq('battleDone', [r, s, inp]);   // 伺服器重播驗證後發獎勵（結果以伺服器為準）
   setTimeout(afterBattle, 50);
@@ -3654,7 +3859,7 @@ function resultSheet(res, r, s) {
   if (res.mvp) h += mvpCard(res.mvp);
   if (res.stars) h += `<div class="stars big">${stars(res.stars)}</div>${res.newStars ? `<div class="sub">新拿到 ${res.newStars} 顆星</div>` : ''}`;
   const sh = Object.keys(g.shard).map(j => `${JOBS[j].n}碎片 ${g.shard[j]}`);
-  h += `<h3>獎勵</h3><div>帳號經驗 ${fmt(g.acct || 0)}、經驗池 +${fmt(g.pool || 0)}、金幣 ${fmt(g.gold)}、強化石 ${g.stone}${g.gem ? '、寶石 ' + g.gem : ''}${g.pot ? '、經驗藥水 ' + g.pot : ''}${g.gshard ? '、通用碎片 ' + g.gshard : ''}${g.qitem ? `、${COLLECT[r]} ${g.qitem}` : ''}</div>`;
+  h += `<h3>獎勵</h3><div>帳號經驗 ${fmt(g.acct || 0)}、經驗池 +${fmt(g.pool || 0)}、金幣 ${fmt(g.gold)}、強化石 ${g.stone}${g.gem ? '、寶石 ' + g.gem : ''}${g.gshard ? '、通用碎片 ' + g.gshard : ''}${g.qitem ? `、${COLLECT[r]} ${g.qitem}` : ''}</div>`;
   if (sh.length) h += `<div class="sub" style="font-size:12.5px">${sh.join('、')}</div>`;
   if (g.gear.length) h += `<div class="mt">${g.gear.map(it => gname(it)).join('<br>')}</div>`;
   if (res.lv && res.lv.acct) h += `<div class="mt green">帳號升到 Lv ${acctLv()}！角色的等級上限也提高了</div>`;
@@ -3710,7 +3915,7 @@ function vBag() {
     h += `<div class="box list mt" style="padding:2px 8px">${list.map(it => `<div class="row" ${on(() => bagGear(it.uid))} style="${tierWhy(it) ? 'opacity:.5' : ''}"><span>${gname(it)}${tierWhy(it) ? `<span class="sub" style="font-size:12px">　${tierWhy(it)}</span>` : ''}<br><span class="sub" style="font-size:12px">${gearLine(it)}${it.on ? '　穿在' + esc(nameOf(it.on)) + '身上' : ''}</span></span><span class="sub">›</span></div>`).join('') || '<div class="sub">還沒有裝備</div>'}</div>`;
   }
   if (SEG.bag === 'item') {
-    h += `<div class="box list" style="padding:2px 8px">${['gold', 'gem', 'medal', 'gp', 'stone', 'pot', 'hpS', 'hpL', 'swt', 'rcard'].map(k => `<div class="row"><span>${CURN[k]}</span><span>${fmt(S.cur[k] || 0)}</span></div>`).join('')}</div>`;
+    h += `<div class="box list" style="padding:2px 8px">${['gold', 'gem', 'medal', 'gp', 'stone', 'hpS', 'hpL', 'swt', 'rcard'].map(k => `<div class="row"><span>${CURN[k]}</span><span>${fmt(S.cur[k] || 0)}</span></div>`).join('')}</div>`;
     h += `<h3>突破碎片（5 個職業碎片可換 1 個通用碎片）</h3><div class="box list" style="padding:2px 8px">${JOBKEYS.map(j => `<div class="row"><span>${JOBS[j].n}碎片　${S.shard[j]}</span><button class="sm" ${on(() => { const e = shardToG(j); toast(e || '換到 1 個通用碎片'); save(); render(); })}>5 換 1</button></div>`).join('')}<div class="row"><span class="b">通用碎片　${S.shard.g}</span></div></div>`;
     h += `<h3>通用結晶（10 個低階 ↔ 1 個高階）</h3><div class="box list" style="padding:2px 8px">${['R', 'SR', 'SSR'].map(r => `<div class="row"><span>${r} 通用結晶　${S.gcrys[r]}</span><span>${RUP[r] ? `<button class="sm" ${on(() => { toast(gUp(r) || '兌換成功'); save(); render(); })}>10 換 1 ${RUP[r]}</button>` : `<button class="sm" ${on(() => { toast(ssrToMedal() || '換到 1 個冒險家勳章'); save(); render(); })}>3 換勳章</button>`}${RDN[r] ? ` <button class="sm" ${on(() => { toast(gDown(r) || '兌換成功'); save(); render(); })}>拆成 10 ${RDN[r]}</button>` : ''}</span></div>`).join('')}</div>`;
     const cs = Object.keys(S.crys).filter(id => S.crys[id] > 0);
@@ -3973,7 +4178,7 @@ function gmSelf() {
   const lv = S.hero.lv;
   return `<p class="sub" style="font-size:12px;margin:6px 0">這些只會改你自己的存檔。用過 GM 工具的存檔會被標記，之後不列入排行榜。</p>
   <h3>資源</h3><div class="btns">${add('gold', 1e6, '金幣')}${add('gem', 1e4, '寶石')}${add('stone', 500, '強化石')}</div>
-  <div class="btns mt">${add('pot', 100, '經驗藥水')}${add('medal', 50, '勳章')}${add('gp', 5000, '公會點數')}</div>
+  <div class="btns mt">${add('pot', 100, '經驗（份）')}${add('medal', 50, '勳章')}${add('gp', 5000, '公會點數')}</div>
   <div class="btns mt">${add('hpL', 20, '大紅藥水')}${add('rcard', 10, '改名卡')}<button class="sm" ${on(() => gmDo(() => { S.shard.g += 50; JOBKEYS.forEach(j => S.shard[j] += 100); ['R', 'SR', 'SSR'].forEach(r => S.gcrys[r] += 50); }, '碎片、通用結晶都加了'))}>碎片＋結晶</button></div>
   <h3>主角</h3><div class="row"><span>等級 ${lv}・${RANKN[S.hero.rank]}・${jobName('hero')}</span></div>
   <div class="btns mt">${[15, 30, 45, 60, 75, 90, 100].map(L => `<button class="sm" ${on(() => gmDo(() => gmSetLv(L), `主角 Lv ${L}`))}>Lv${L}</button>`).join('')}</div>
