@@ -281,7 +281,7 @@ button,div,span{touch-action:manipulation}
 .row.dim{opacity:.45}
 .vtip{font-size:12.5px;text-align:center;color:var(--sub);margin-top:8px;cursor:pointer}
 </style></head><body><div id="vnew"></div><div id="net"></div><div id="busy"><div class="bx">處理中…</div></div><div id="app"></div><div class="tabs"></div><div id="bat"></div><div id="sheet"><div class="in"></div></div><div id="toast"></div><div id="dlg"></div><div id="tut"></div><script>
-const BUILD = '1797928052';
+const BUILD = '1797935133';
 // 冒險這件小事 — 遊戲資料
 const JOBS = {
   adv:  { n: '冒險家', row: 'front', atk: 'p', base: { hp: 120, pa: 14, ma: 10, pd: 8, md: 8, spd: 100, agi: 10, hit: 95 } },
@@ -3965,7 +3965,13 @@ document.addEventListener('contextmenu', e => { if (!e.target.closest || !e.targ
 // ---------- 自動檢查新版本（只在 GitHub 網頁版） ----------
 // 每次打開、或從背景切回來（至少隔 3 分鐘）就看一下 version.json；有新版就在上面顯示「點一下更新」，戰鬥中不打擾
 // iPhone 鍵盤彈出時，從下面升上來的視窗要跟著往上移（不然會被鍵盤蓋住，看不到在打什麼）
-if (window.visualViewport) { const kb = () => { const v = visualViewport, h = Math.max(0, innerHeight - v.height - v.offsetTop); document.documentElement.style.setProperty('--kb', h + 'px'); }; visualViewport.addEventListener('resize', kb); visualViewport.addEventListener('scroll', kb); }
+// 鍵盤高度：只有正在打字（輸入框有焦點）而且差距像鍵盤那麼大時才抬高視窗；
+// 不然 iPhone 捲動回彈時 visualViewport 會晃，視窗會跟著上下跳、露出後面的畫面
+if (window.visualViewport) {
+  const kb = () => { const v = visualViewport, a = document.activeElement, typing = a && a.matches && a.matches('input,textarea'); let h = typing ? Math.max(0, innerHeight - v.height - v.offsetTop) : 0; if (h < 120) h = 0; document.documentElement.style.setProperty('--kb', h + 'px'); };
+  visualViewport.addEventListener('resize', kb); visualViewport.addEventListener('scroll', kb);
+  document.addEventListener('focusout', () => setTimeout(kb, 50)); document.addEventListener('focusin', () => setTimeout(kb, 350));
+}
 document.addEventListener('focusin', e => { const t = e.target; if (t && t.matches && t.matches('#sheet input, #dlg input')) setTimeout(() => t.scrollIntoView({ block: 'center' }), 300); });
 let VNEW = null, VCHK = 0, VERHOST = /github\.io$/;
 function verCheck() {
