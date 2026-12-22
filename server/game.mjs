@@ -506,7 +506,15 @@ function spend(g) { S.cur.gold -= g; reqEvent('spend', g); }
 
 // ---------- 招募 ----------
 const POOLN = COMP.filter(c => !c.task && c.r !== 'SSR');
-const POOLP = COMP.filter(c => !c.task);
+const POOLP = COMP.filter(c => !c.task && c.r !== 'R' && !c.lim);   // 高級招募（常駐池）：只出 SR、SSR，限定角色不在裡面
+// 高級招募規則：SSR 10%、SR 90%；常駐池 60 抽保底 SSR。
+// 活動池（新角色、復刻）：一樣 10%／90%、60 抽保底 SSR（兩種活動池共用）；抽到 SSR 時 50% 是活動角色，每歪一次 +5%；累積 100 抽必出活動角色。進度換活動也保留
+const GACHA = { ssr: 0.10, pity: 60, featPity: 100, feat0: 0.5, featStep: 0.05 };
+// 活動：{ id, n: 名稱, feat: 角色 id（限定角色在 COMP 標 lim）, from, to（毫秒）, rerun: 是否復刻 }
+const EVENTS = [];
+const evLive = () => EVENTS.filter(e => NOW() >= e.from && NOW() < e.to && CMAP[e.feat]);
+const pityS = () => (S.pity = S.pity || { p: 0 });
+const evS = () => (S.ev = S.ev || { n: 0, sp: 0, miss: 0 });
 // 機率看 pullRates（職業週：該職業的 SR、SSR 每隻機率加倍，總機率變高）
 function rollOne(premium, guarantee) {
   const rates = pullRates(premium), pool = premium ? POOLP : POOLN;
@@ -514,9 +522,26 @@ function rollOne(premium, guarantee) {
   let x = rand01();
   if (guarantee) { const sr = flat.filter(([id]) => CMAP[id].r !== 'R'), tot = sr.reduce((a, v) => a + v[1], 0); x *= tot; for (const [id, w] of sr) { if ((x -= w) < 0) return id; } return sr[sr.length - 1][0]; }
   for (const [id, w] of flat) { if ((x -= w) < 0) return id; }
-  return pick(pool.filter(c => c.r === 'R')).id;
+  return premium ? flat[flat.length - 1][0] : pick(pool.filter(c => c.r === 'R')).id;
 }
 function rollTen(premium) { const a = []; for (let i = 0; i < 10; i++) a.push(rollOne(premium, false)); if (premium && !a.some(id => CMAP[id].r !== 'R')) a[9] = rollOne(true, true); return a; }
+// 常駐池一抽（含 60 抽保底）
+function rollPerm() {
+  const P = pityS(); P.p++;
+  if (P.p >= GACHA.pity) { P.p = 0; const rates = pullRates(1).SSR, tot = rates.reduce((a, v) => a + v[1], 0); let x = rand01() * tot; for (const [id, w] of rates) if ((x -= w) < 0) return id; return rates[rates.length - 1][0]; }
+  const id = rollOne(1); if (CMAP[id].r === 'SSR') P.p = 0; return id;
+}
+// 活動池一抽
+function rollEvent(ev) {
+  const E = evS(); E.n++; E.sp++;
+  const feat = () => { E.n = 0; E.miss = 0; E.sp = 0; return ev.feat; };
+  if (E.n >= GACHA.featPity) return feat();
+  const ssr = E.sp >= GACHA.pity || rand01() < GACHA.ssr;
+  if (!ssr) return pick(POOLP.filter(c => c.r === 'SR')).id;
+  E.sp = 0;
+  if (rand01() < Math.min(1, GACHA.feat0 + GACHA.featStep * E.miss)) return feat();
+  E.miss++; return pick(POOLP.filter(c => c.r === 'SSR')).id;
+}
 function grant(ids) {
   const res = [];
   for (const id of ids) {
@@ -525,11 +550,15 @@ function grant(ids) {
   }
   achCheck(); return res;
 }
-function pull(kind, n) {
+function pull(kind, n, evId) {
+  if (kind === 'e' && !evLive().some(e => e.id === evId)) return { err: '活動已經結束' };
   if (kind === 'n') { const cost = n === 10 ? 9000 : 1000; if (S.cur.gold < cost) return { err: '金幣不足' }; spend(cost); }
   else if ((S.cur.ptix || 0) >= n) S.cur.ptix -= n;   // 有高級招募券先用券
   else { const cost = n === 10 ? 900 : 100; if (S.cur.gem < cost) return { err: '寶石不足' }; S.cur.gem -= cost; }
-  const ids = n === 10 ? rollTen(kind === 'p') : [rollOne(kind === 'p')];
+  let ids;
+  if (kind === 'e') { const ev = evLive().find(e => e.id === evId); if (!ev) return { err: '活動已經結束' }; ids = []; for (let i = 0; i < n; i++) ids.push(rollEvent(ev)); }
+  else if (kind === 'p') { ids = []; for (let i = 0; i < n; i++) ids.push(rollPerm()); }
+  else ids = n === 10 ? rollTen(false) : [rollOne(false)];
   if (kind === 'n' && n === 10 && !ids.some(id => CMAP[id].r !== 'R')) { }
   qDaily('pull', 1);
   return { res: grant(ids) };
@@ -683,6 +712,9 @@ function stageWaves0(r, s) {
 }
 const SCALE = { a: 0.009, d: 0.006 }, MRK = 0.075;
 const MONMUL = { hp: 1.8, at: 1.1 };   // 怪物整體強度（平衡用）
+// 前期減弱：前期玩家多半是 R 角色（只有大招＋被動），Lv 20 以下的怪弱一點，到 Lv 40 恢復正常
+const EASE = { lo: 20, hi: 40, v: 0.64 };
+const easeOf = lv => lv <= EASE.lo ? EASE.v : lv >= EASE.hi ? 1 : EASE.v + (1 - EASE.v) * (lv - EASE.lo) / (EASE.hi - EASE.lo);
 const STGMUL = 2;   // 一關一波後，每隻怪給的經驗、金幣加倍（關卡數也加倍，總量差不多）
 function monStats(m, boss) {
   const job = monJob(m.n);
@@ -693,7 +725,7 @@ function monStats(m, boss) {
   if (boss === 2) mul = { hp: 12, at: 1.55, df: 1.35 };
   const rk = (1 + Math.floor((m.lv - 1) / 5) * MRK) * (1 + SCALE.a * (m.lv - 1)) * (m.lv <= 3 ? 0.55 : m.lv <= 6 ? 0.8 : 1);
   const rd = (1 + Math.floor((m.lv - 1) / 5) * MRK) * (1 + SCALE.d * (m.lv - 1));
-  o.hp *= mul.hp * rk * MONMUL.hp; o.pa *= mul.at * rk * MONMUL.at; o.ma *= mul.at * rk * MONMUL.at; o.pd *= mul.df * rd; o.md *= mul.df * rd;
+  const ez = easeOf(m.lv); o.hp *= mul.hp * rk * MONMUL.hp * ez; o.pa *= mul.at * rk * MONMUL.at * ez; o.ma *= mul.at * rk * MONMUL.at * ez; o.pd *= mul.df * rd; o.md *= mul.df * rd;
   for (const k of STATK) o[k] = Math.round(o[k]);
   o.fx = { crit: 0, lifesteal: 0, counter: 0, shield: 0, jobfx: {} };
   return { o, job };
@@ -1045,11 +1077,13 @@ function weekJobs() {
 function weekEnd() { const d = gday(); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - ((d.getUTCDay() + 6) % 7) + 7) - 4 * 3600e3; }
 const isWeekJob = j => weekJobs().includes(j);
 // 招募機率：該職業的 SR、SSR 每隻機率加倍，總機率因此變高
+// 高級招募（常駐池）：職業週只把機率集中到該職業的角色身上，SSR、SR 的總機率不變
 function pullRates(premium) {
-  const pool = premium ? POOLP : POOLN, base = premium ? { SSR: 0.03, SR: 0.22 } : { SR: 0.05 }, out = {};
+  const pool = premium ? POOLP : POOLN, base = premium ? { SSR: GACHA.ssr, SR: 1 - GACHA.ssr } : { SR: 0.05 }, out = {};
   for (const r of Object.keys(base)) {
-    const list = pool.filter(c => c.r === r), each = base[r] / list.length;
-    out[r] = list.map(c => [c.id, each * (isWeekJob(c.job) ? 2 : 1)]);
+    const list = pool.filter(c => c.r === r);
+    if (premium) { const w = c => isWeekJob(c.job) ? 2 : 1, tot = list.reduce((a, c) => a + w(c), 0); out[r] = list.map(c => [c.id, base[r] * w(c) / tot]); }
+    else { const each = base[r] / list.length; out[r] = list.map(c => [c.id, each * (isWeekJob(c.job) ? 2 : 1)]); }
   }
   return out;
 }
@@ -1260,7 +1294,7 @@ function mkUnit(side, id, pos) {
   };
   if (side === 1) u.rank = RANKN[clamp(Math.floor((id.lv - 1) / 5), 0, 20)];
   if (st.fx && st.fx.shield) u.shield += u.mhp * 0.15 * st.fx.shield;
-  if (side === 0) skInit(u); else monInit(u, id);
+  if (side === 0) { u.fac = facOf(id); skInit(u); } else monInit(u, id);
   return u;
 }
 const TICK = 0.05;
@@ -1277,7 +1311,7 @@ function startBattle(r, s, seed, tr) {
   B.size = B.heroes.length; B.onlyR = teamIds().every(id => id === 'hero' || CMAP[id].r === 'R');
   B.jobs = new Set(teamIds().map(jobOf));
   for (const u of B.heroes) skRun(u, 'start');   // 開場被動
-  bondApply();
+  bondApply(); facApply();
   spawnWave();
   return B;
 }
@@ -1604,6 +1638,7 @@ function attack(u, t, mul, o) {
   let d = atk * atk / (atk + def) * mul * brange(0.92, 1.08);
   if (u.skh) d *= skMul(u, 'out', t, o);
   if (t.skh) d *= skMul(t, 'inc', u, o);
+  d *= facMul(u, t);   // 陣營克制
   d *= 1 + bval(t, 'vuln') + (bval(t, 'mark') > 0 ? 0.1 : 0);
   // 站位：前排受到傷害 -10%、後排造成傷害 +10%（頭目不算）
   if (!u.big && colOf(u) === 2) d *= 1.1;
@@ -2397,6 +2432,42 @@ SK.susan = [
 // ---------- 等級、解鎖 ----------
 const SK_LV3 = 30, SK_LV4 = 60;   // 第 3、第 4 個技能的解鎖等級
 const skKey = id => id === 'hero' ? 'h_' + (S.hero.jt > 0 ? S.hero.job : 'adv') : id;
+// ---------- 依稀有度整理招式 ----------
+// R：大招＋被動｜SR：大招＋被動＋技能（Lv30）｜SSR、主角：大招＋被動＋技能（Lv30）＋被動（Lv60）
+// 原本的主動技能改成被動的，用新寫的版本
+const SKNEWP = {
+  '勸誡': SKP('勸誡', '攻擊時 #0% 機率讓目標減速 3 秒、能量 -10', [[20, 30]], { hit: (u, V, t, d, o) => { if (!o.ex && !o.u && t && t.alive && brnd() < pct(V[0])) { stA(t, 'slow', 3, u); if (!t.big) t.energy = Math.max(0, t.energy - 10); } } }),
+  '挑釁': SKP('挑釁', '開場嘲諷 4 秒，期間受傷 -#0%', [[30, 40]], { start: (u, V) => { bf(u, 'taunt', 1, 4); bf(u, 'guard', pct(V[0]), 4); } }),
+  '鬥魂': SKP('鬥魂', '血量低於 50% 時物攻 +#0%', [[20, 30]], { stat: (u, V, k) => k === 'pa' && u.hp < u.mhp * 0.5 ? 1 + pct(V[0]) : 1 }),
+  '煙幕': SKP('煙幕', '閃避 +#0%', [[10, 15]], { dodge: (u, V) => pct(V[0]) }),
+  '連射': SKP('連射', '普攻 #0% 機率多射一箭 0.7 倍', [[20, 30]], { normal: (u, V, t) => { if (t && t.alive && brnd() < pct(V[0])) attack(u, t, 0.7, { ex: 1 }); } }),
+  '寒氣': SKP('寒氣', '攻擊 #0% 機率讓目標減速 3 秒', [[20, 30]], { hit: (u, V, t, d, o) => { if (!o.ex && !o.u && t && t.alive && brnd() < pct(V[0])) stA(t, 'slow', 3, u); } }),
+  '淨化': SKP('淨化', '每 10 秒解除血量最低的隊友身上的負面狀態，並回 #0% 血', [[5, 8]], { tick: (u, V, dt) => { if (every(u, '_tpu', dt, 10)) { const x = skAl(u).sort((a, b) => a.hp / a.mhp - b.hp / b.mhp)[0]; if (x) { cleanseU(x); healPct(u, x, pct(V[0])); } } } }),
+};
+const SKKEEP = {
+  // R
+  barton: ['鐵門', '引敵'], david: ['保全契約', '話術'], dull: ['大盾壓頂', '巨盾'], strong: ['赤鐵錘', '熾鐵'], mike: ['激勵', '狂戰士'],
+  wang: ['犁地橫掃', '耐勞'], no2: ['傭兵突擊', '無影'], rat: ['順手牽羊', '鑑寶'], afei: ['空中迴旋', '閃避'], knife: ['滿漢全席', '庖丁解牛'],
+  lily: ['三連矢', '絆足箭'], wood: ['彈弓連發', '重擊彈'], fatty: ['飽食一擊', '飽滿'], laura: ['集結號令', '加練'], erin: ['失控咒文', '誤咒'],
+  tom: ['幻術大秀', '惑心牌'], granny: ['千絲網', '纏絲'], mira: ['守護祈禱', '虔誠'], ade: ['誦經', '恍神'], susan: ['滋補雞湯', '守望相助'],
+  // SR
+  grey: ['老兵不死', '舊傷', '杖擊'], sophia: ['炫光鎧甲', '貴族之盾', '甲冑修復'], can: ['空殼衝擊', '無我', '鐵壁反震'], bobo: ['連環拳', '連擊', '上勾拳'],
+  baker: ['醉拳亂舞', '醉步', '酒焰'], mord: ['決鬥', '先手', '致意'], fox: ['情報網', '情報交易', '偷襲'], mouth: ['劇毒秘方', '淬毒', '毒霧'],
+  twins: ['雙星合擊', '雙子', '分襲'], gugu: ['群鴿亂舞', '鴿眼', '偵察'], jack: ['陷阱網', '獵人本能', '捕獸夾'], vivian: ['攻城弩', '一發入魂', '快速裝填'],
+  bibi: ['蛙化術', '混沌咒語', '長舌纏'], fireguy: ['究極火球', '灼燒', '連珠火球'], nova: ['完美解答', '弱點分析', '魔力飛彈'], brown: ['百草藥湯', '良藥苦口', '苦毒'],
+  dodo: ['狂熱鼓點', '律動', '戰鼓'], cici: ['命運之輪', '預言', '占卜'],
+  // SSR
+  bryn: ['聖盾審判', '聖盾', '審判之錘', '勸誡'],
+  // 主角（各職業）
+  h_kni: ['聖盾壁壘', '守護意志', '盾擊', '挑釁'], h_war: ['旋風斬', '戰意', '破甲斬', '鬥魂'], h_rog: ['影襲', '趁虛而入', '毒刃', '煙幕'],
+  h_arc: ['穿透箭', '鷹眼', '標記射擊', '連射'], h_mag: ['元素爆發', '元素共鳴', '火球', '寒氣'], h_sag: ['治癒之光', '慈悲', '祝福', '淨化'],
+};
+for (const k in SKKEEP) {
+  const old = SK[k]; if (!old) continue;
+  SK[k] = SKKEEP[k].map(n => SKNEWP[n] || old.find(d => d.n === n) || (() => { throw new Error('找不到技能 ' + k + ' ' + n); })());
+}
+// 其他 SSR 已經是 大招／被動／技能／被動 的順序：檢查一下
+for (const k in SK) { const d = SK[k]; if (d.length === 4 && !(d[0].k === 'U' && d[1].k === 'P' && d[2].k === 'A' && d[3].k === 'P')) { const u = d.find(x => x.k === 'U'), ps = d.filter(x => x.k === 'P'), as = d.filter(x => x.k === 'A'); if (ps.length === 2 && as.length === 1) SK[k] = [u, ps[0], as[0], ps[1]]; } }
 function skDefs(id) { return SK[skKey(id)] || []; }
 // 回傳 4 格的等級（0 = 還沒解鎖）＋解鎖條件文字
 function skLevels(id) {
@@ -2505,6 +2576,7 @@ const BOSSU = {
 };
 function monInit(u, m) {
   u.skh = {}; u.ska = [];
+  { const mf = REGFAC[MREG[m.n] || 0]; u.fac = !mf ? FACKEYS[Math.floor(brnd() * FACKEYS.length)] : (u.big || brnd() < 0.7) ? mf : ['king', 'wild', 'forest', 'shadow'][Math.floor(brnd() * 4)]; }
   let rt = REGTRAIT[MREG[m.n] || 0];
   if (rt === 'void') rt = bpick(['ice', 'lava', 'sea', 'sky', 'dark']);   // 虛空：隨機一種
   if (rt && !u.big) addHooks(u, REGHOOK[rt]);
@@ -2524,8 +2596,38 @@ function splitSpawn(t) {
 
 // ================= 羈絆 =================
 // 特定夥伴一起上陣（lane：要站同一路）就有加成；開戰時套用
+// ================= 陣營 =================
+// 王國 → 荒野 → 森林 → 暗影 → 王國（前一個剋後一個）；聖光 ⇄ 深淵 互剋。主角是萬用：不剋也不被剋，但算進任何陣營的人數
+const FAC = { king: { n: '王國', c: '#4a8cff' }, wild: { n: '荒野', c: '#e0782a' }, forest: { n: '森林', c: '#3fb05a' }, shadow: { n: '暗影', c: '#9a5ad8' }, light: { n: '聖光', c: '#f0c840' }, abyss: { n: '深淵', c: '#c83a5a' } };
+const FACBEAT = { king: 'wild', wild: 'forest', forest: 'shadow', shadow: 'king', light: 'abyss', abyss: 'light' };
+const FAC_UP = 0.25, FAC_DOWN = 0.15;   // 克制：傷害 +25%；被克制的一方打過去 -15%
+const CFAC = {
+  leo: 'king', bryn: 'king', alicia: 'king', grey: 'king', sophia: 'king', mord: 'king', nova: 'king', barton: 'king', david: 'king', dull: 'king', laura: 'king', erin: 'king', mira: 'king',
+  redmane: 'wild', elena: 'wild', hawk: 'wild', bobo: 'wild', baker: 'wild', jack: 'wild', vivian: 'wild', dodo: 'wild', strong: 'wild', mike: 'wild', wang: 'wild', no2: 'wild',
+  sylvie: 'forest', bard: 'forest', augus: 'forest', gugu: 'forest', bibi: 'forest', brown: 'forest', cici: 'forest', lily: 'forest', wood: 'forest', fatty: 'forest', granny: 'forest', ade: 'forest', susan: 'forest',
+  night: 'shadow', lilith: 'shadow', karen: 'shadow', fox: 'shadow', mouth: 'shadow', twins: 'shadow', can: 'shadow', fireguy: 'shadow', rat: 'shadow', afei: 'shadow', knife: 'shadow', tom: 'shadow',
+};
+const facOf = id => id === 'hero' ? 'any' : CFAC[id] || null;
+// 地區的主要陣營（約 7 成怪物和頭目）；虛空是混合
+const REGFAC = ['forest', 'wild', 'shadow', 'king', 'light', 'abyss', null];
+const FACKEYS = Object.keys(FAC);
+function facMul(a, t) { const fa = a && a.fac, ft = t && t.fac; if (!fa || !ft || fa === 'any' || ft === 'any') return 1; if (FACBEAT[fa] === ft) return 1 + FAC_UP; if (FACBEAT[ft] === fa) return 1 - FAC_DOWN; return 1; }
+// 同陣營組隊加成：3 位 +5%、4～5 位 +10%、6 位 +15%（全隊攻擊、血量）；主角算進人數最多的陣營
+const FACTIER = [[6, 0.15], [4, 0.10], [3, 0.05]];
+function facBonus(team) {
+  const ids = (team || S.team).filter(Boolean), cnt = {}; let any = 0;
+  for (const id of ids) { const f = facOf(id); if (f === 'any') any++; else if (f) cnt[f] = (cnt[f] || 0) + 1; }
+  let best = null, n = 0; for (const f in cnt) if (cnt[f] > n) { best = f; n = cnt[f]; }
+  if (!best) return { f: null, n: 0, v: 0 };
+  n += any; const t = FACTIER.find(([k]) => n >= k);
+  return { f: best, n, v: t ? t[1] : 0 };
+}
+function facApply() {
+  const fb = facBonus(); if (!fb.v) return;
+  for (const x of B.heroes) { bf(x, 'atk', fb.v, 9999, 1); x.mhp = Math.round(x.mhp * (1 + fb.v)); x.hp = x.mhp; }
+}
 const BONDS = [
-  { n: '騎士團榮耀', ids: ['leo', 'bryn'], d: '全隊防禦 +10%', f: (m, all) => all.forEach(x => bf(x, 'def', 0.1, 9999, 1)) },
+  { n: '騎士團榮耀', ids: ['leo', 'bryn'], d: '全隊防禦 +8%', f: (m, all) => all.forEach(x => bf(x, 'def', 0.08, 9999, 1)) },
   { n: '老少搭檔', ids: ['grey', 'barton'], d: '兩人受傷 -10%', f: m => m.forEach(x => addHooks(x, { inc: () => 0.9 })) },
   { n: '刀光拳影', ids: ['elena', 'bobo'], d: '兩人速度 +10%', f: m => m.forEach(x => bf(x, 'spd', 0.1, 9999, 1)) },
   { n: '酒肉朋友', ids: ['baker', 'fatty'], d: '兩人攻擊 +15%', f: m => m.forEach(x => bf(x, 'atk', 0.15, 9999, 1)) },
@@ -2536,8 +2638,8 @@ const BONDS = [
   { n: '冰與火', ids: ['karen', 'fireguy'], d: '兩人打燃燒或冰凍的敵人 +20%', f: m => m.forEach(x => addHooks(x, { out: (u, V, t) => stHas(t, 'burn') || stHas(t, 'freeze') ? 1.2 : 1 })) },
   { n: '學院同窗', ids: ['nova', 'erin'], d: '兩人魔攻 +12%', f: m => m.forEach(x => addHooks(x, { stat: (u, V, k) => k === 'ma' ? 1.12 : 1 })) },
   { n: '教會之光', ids: ['alicia', 'mira'], d: '兩人治療量 +15%', f: m => m.forEach(x => addHooks(x, { healOut: () => 1.15 })) },
-  { n: '流浪樂團', ids: ['bard', 'dodo'], d: '全隊速度 +8%', f: (m, all) => all.forEach(x => bf(x, 'spd', 0.08, 9999, 1)) },
-  { n: '村莊守護者', ids: ['barton', 'strong', 'lily', 'mira'], need: 3, d: '任 3 人同隊：全隊攻擊、防禦 +8%', f: (m, all) => all.forEach(x => { bf(x, 'atk', 0.08, 9999, 1); bf(x, 'def', 0.08, 9999, 1); }) },
+  { n: '流浪樂團', ids: ['bard', 'dodo'], d: '全隊速度 +6%', f: (m, all) => all.forEach(x => bf(x, 'spd', 0.06, 9999, 1)) },
+  { n: '村莊守護者', ids: ['barton', 'strong', 'lily', 'mira'], need: 3, d: '任 3 人同隊：全隊攻擊、防禦 +6%', f: (m, all) => all.forEach(x => { bf(x, 'atk', 0.06, 9999, 1); bf(x, 'def', 0.06, 9999, 1); }) },
   { n: '街坊鄰居', ids: ['granny', 'susan'], lane: 1, d: '站同一路：兩人每 2 秒回 2% 血', f: m => m.forEach(x => addHooks(x, { tick: (u, V, dt) => { if (every(u, '_tn', dt, 2)) heal(u, u.mhp * 0.02, u, 2); } })) },
 ];
 // 隊伍（九宮格陣列）目前有哪些羈絆：回傳 [{ b, on, have }]
