@@ -291,7 +291,7 @@ html:has(#sheet.on),html:has(#dlg.on){overflow:hidden}html:has(#sheet.on) body,h
 @keyframes ubin{0%{transform:translateX(60%);opacity:0}20%{transform:translateX(0);opacity:1}75%{transform:translateX(0);opacity:1}100%{transform:translateX(-40%);opacity:0}}
 #bat .batflash{position:absolute;inset:0;z-index:4;pointer-events:none;opacity:.35;animation:bfl .35s ease-out forwards}@keyframes bfl{to{opacity:0}}
 </style></head><body><div id="vnew"></div><div id="net"></div><div id="busy"><div class="bx">處理中…</div></div><div id="app"></div><div class="tabs"></div><div id="bat"></div><div id="sheet"><div class="in"></div></div><div id="toast"></div><div id="dlg"></div><div id="tut"></div><script>
-const BUILD = '1797952558';
+const BUILD = '1797953593';
 // 冒險這件小事 — 遊戲資料
 const JOBS = {
   adv:  { n: '冒險家', row: 'front', atk: 'p', base: { hp: 120, pa: 14, ma: 10, pd: 8, md: 8, spd: 100, agi: 10, hit: 95 } },
@@ -3971,7 +3971,10 @@ function pxEvent(e) {
     if (u.side === 0 || u.big) {
       const pk = typeof portraitKey === 'function' && portraitKey(u), pim = pk && SPR[pk] && SPR[pk].complete && SPR[pk].naturalWidth ? SPR[pk] : null, cd = pim ? 0.85 : 0.55;
       PX.cine = { u, t0: now, n: u.ultN || ULTN[u.ult] || '大招', who: u.n, col: u.side === 0 ? fxCol(u) : '#ff4a2a', pim, dur: cd + 0.4 }; hitStop(cd + 0.05);
-      if (typeof vfxPlay === 'function' && vfxPlay(u, u.ultN, cd)) { const d = VFX[u.ultN]; PX.cineUntil = now + cd + (MVDUR[d.mv] || 0.4) * (d.hit || 0.2); } else PX.cineUntil = now + cd;
+      if (typeof vfxPlay === 'function' && vfxPlay(u, u.ultN, cd)) {   // 大招期間全場靜止：立繪 → 動作 → 打中（這時才跳傷害）→ 特效播完，才恢復戰鬥
+        const d = VFX[u.ultN], md = MVDUR[d.mv] || 0.4, hitAt = cd + md * (d.hit || 0.2);
+        PX.cineUntil = now + hitAt; hitStop(Math.max(hitAt + d.dur * 0.8, cd + md) + 0.1); PX.focus = { u, until: now + Math.max(hitAt + d.dur * 0.8, cd + md) + 0.1 };
+      } else PX.cineUntil = now + cd;
       sfx('ult', 0.15); shake(u.big ? 4 : 2); if (u.big) flashBat('#ff3a2a');
       burst(p.x, p.y - hOf(u) * 0.5, 22, [PX.cine.col, '#ffffff'], 55, 0.7, 2.2, 15);
     } else { sfx('ult', 0.15); shake(1.5); hitStop(0.1); burst(p.x, p.y - hOf(u) * 0.5, 14, ['#ff5a3a', '#ffb347'], 40, 0.5, 1.6); } if (u.side === 0 && u.line && (PX.nBub || 0) < 2 && (!PX.bubble || now - PX.bubble.t0 > 4) && PX.pops.filter(q => now - q.tl < 0.4).length < 3 && Math.random() < 0.5) { PX.bubble = { u, text: u.line.replace(/^「|」$/g, ''), t0: now }; PX.nBub = (PX.nBub || 0) + 1; } }
@@ -3984,7 +3987,7 @@ function pxInit(wrap) {
   PX.cv = wrap.querySelector('canvas'); PX.g = PX.cv.getContext('2d');
   const vw = wrap.clientWidth || innerWidth, vh = wrap.clientHeight || innerHeight; PX.LH = Math.max(300, Math.min(520, Math.round(PX.LW * vh / vw))); PX.GY = Math.round(PX.LH * 0.34); const spread = clamp(Math.round(PX.LH * 0.3), 80, 130), bot = PX.LH - 62; ROWY = [bot - spread, bot - spread / 2, bot];
   PX.low = document.createElement('canvas'); PX.low.width = PX.LW; PX.low.height = PX.LH; PX.lg = PX.low.getContext('2d');
-  PX.pops = []; PX.shots = []; PX.rings = []; PX.booms = []; PX.beams = []; PX.parts = []; PX.slashes = []; PX.impacts = []; PX.pillars = []; PX.cine = null; PX.cineUntil = 0; PX.fxq = []; PX.vfx = []; PX.vq = []; PX.shk = 0; PX.stopUntil = 0; PX.bubble = null; PX.nBub = 0; PX.total = 0;
+  PX.pops = []; PX.shots = []; PX.rings = []; PX.booms = []; PX.beams = []; PX.parts = []; PX.slashes = []; PX.impacts = []; PX.pillars = []; PX.cine = null; PX.focus = null; PX.cineUntil = 0; PX.fxq = []; PX.vfx = []; PX.vq = []; PX.shk = 0; PX.stopUntil = 0; PX.bubble = null; PX.nBub = 0; PX.total = 0;
   pxResize();
 }
 function pxResize() {
@@ -4083,6 +4086,12 @@ function pxDraw(now) {
       drawOne(cu, cp);
     }
   } else if (PX.cine) PX.cine = null;
+  // 立繪退場後、大招還沒打完：畫面維持微暗，放招的人亮亮地畫在上面，焦點不離開他
+  if (!cn && PX.focus && now < PX.focus.until && PX.focus.u.alive) {
+    const fu = PX.focus.u, left = PX.focus.until - now, a = Math.min(1, left / 0.2);
+    g.fillStyle = `rgba(0,0,0,${(0.38 * a).toFixed(3)})`; g.fillRect(0, 0, PX.cv.width, PX.cv.height);
+    const fp = posOf(fu); if (fp) drawOne(fu, fp);
+  } else if (PX.focus && now >= PX.focus.until) PX.focus = null;
   // 刀光、粒子
   PX.slashes = PX.slashes.filter(q => now - q.t0 < 0.18);
   for (const q of PX.slashes) { const t = (now - q.t0) / 0.18, r = (q.c ? 22 : 16) * k; g.save(); g.globalCompositeOperation = 'lighter'; g.globalAlpha = 1 - t; g.strokeStyle = q.col || (q.c ? '#ffe680' : '#ffffff'); g.lineWidth = (q.c ? 4.5 : 3.2) * k * (1 - t * 0.5); g.beginPath(); const a0 = q.dir > 0 ? -2.3 : -0.85, sweep = 1.6 * Math.min(1, t * 2.5); g.arc(q.x * k - q.dir * 3 * k, q.y * k, r, q.dir > 0 ? a0 : a0 - sweep + 1.6, q.dir > 0 ? a0 + sweep : a0 + 1.6, false); g.stroke(); g.restore(); }
@@ -4898,7 +4907,7 @@ function buildCells() {
   const boss = B.foes.find(u => u.big); if (boss) { const d = Object.assign(document.createElement('div'), { className: 'vp boss' }); d.appendChild(portrait(boss, 30)); $('#vsr').prepend(d); }
 }
 // 大招演出時（畫面變暗、招式名出現）先把後面的效果留著，演出完才炸開
-function drawFx() { const q = (PX.fxq || []).concat(B.fx); B.fx.length = 0; const now = performance.now() / 1000; let i = 0; for (; i < q.length; i++) { if (PX.cineUntil > now) break; pxEvent(q[i]); } PX.fxq = q.slice(i); }
+function drawFx() { const q = (PX.fxq || []).concat(B.fx); B.fx.length = 0; const now = performance.now() / 1000; let i = 0; for (; i < q.length; i++) { if (PX.cineUntil > now) break; if (q[i].k === 'ult' && PX.focus && now < PX.focus.until) break; pxEvent(q[i]); } PX.fxq = q.slice(i); }
 function drawBat() {
   if ((B.wbuilt !== B.wi && B.gap <= 0) || B.rebuild) { B.rebuild = 0; buildCells(); }
   drawFx(); pxDraw(performance.now() / 1000);
