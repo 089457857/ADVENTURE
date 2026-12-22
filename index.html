@@ -238,10 +238,10 @@ button,div,span{touch-action:manipulation}
 .bsub .stg{color:#fff;text-shadow:0 0 3px #000,0 1px 2px #000}
 .bbot .tdmg{text-shadow:0 0 3px #000,0 0 2px #000,0 1px 3px #000}
 /* 村莊插畫首頁：整張圖可以上下捲，建築上有名牌 */
-.vmap{position:relative;margin:10px -12px 0;line-height:0;user-select:none;-webkit-user-select:none}
+.vmap{position:relative;margin:10px -12px -30px;line-height:0;user-select:none;-webkit-user-select:none}
 .vmap img{width:100%;display:block;pointer-events:none}
 .vbld{position:absolute;cursor:pointer;-webkit-tap-highlight-color:transparent}
-.vbld:active{background:#ffffff26;border-radius:10px}
+.vbld:active .vplate{transform:translateX(-50%) scale(.92);filter:brightness(1.25)}
 .vplate{position:absolute;left:50%;bottom:4%;transform:translateX(-50%);white-space:nowrap;line-height:1.2;font-size:13px;font-weight:700;color:#fff;background:#2a1d10d9;border:1.5px solid #e8c37a;border-radius:12px;padding:3px 10px;box-shadow:0 2px 4px #0006}
 .vplate small{display:block;font-size:10px;font-weight:400;color:#d8c8a8;text-align:center}
 .vbld.off .vplate{border-color:#8a8a8a;color:#cfcfcf}
@@ -279,8 +279,9 @@ button,div,span{touch-action:manipulation}
 .tcard{background:var(--card);border:1.5px solid var(--line);border-radius:6px;padding:9px 11px;cursor:pointer}
 .tcard.off{opacity:.5}
 .row.dim{opacity:.45}
+.vtip{font-size:12.5px;text-align:center;color:var(--sub);margin-top:8px;cursor:pointer}
 </style></head><body><div id="vnew"></div><div id="net"></div><div id="busy"><div class="bx">處理中…</div></div><div id="app"></div><div class="tabs"></div><div id="bat"></div><div id="sheet"><div class="in"></div></div><div id="toast"></div><div id="dlg"></div><div id="tut"></div><script>
-const BUILD = '1797926719';
+const BUILD = '1797927975';
 // 冒險這件小事 — 遊戲資料
 const JOBS = {
   adv:  { n: '冒險家', row: 'front', atk: 'p', base: { hp: 120, pa: 14, ma: 10, pd: 8, md: 8, spd: 100, agi: 10, hit: 95 } },
@@ -3324,9 +3325,8 @@ function vVillage() {
     ${rankDot('hero') ? `<div class="red" style="font-size:12px;margin-top:4px">可以升階了！去${jobReady() ? '轉職所' : '「英雄」點主角'}看看吧。</div>` : ''}
     <div class="row sub mt" style="font-size:12.5px"><span>金幣 ${fmt(S.cur.gold)}</span><span>寶石 ${fmt(S.cur.gem)}</span><span>勳章 ${S.cur.medal}</span><span ${on(settingsSheet)} style="padding:0 4px">⚙︎</span></div>
   </div>
+  ${tip ? `<div class="vtip" ${on(() => goBld('guild'))}>${tip} ›</div>` : ''}
   ${vMap()}
-  ${tip ? `<div class="sub mt2" style="font-size:12.5px;text-align:center" ${on(() => goBld('guild'))}>${tip} ›</div>` : ''}
-  <div style="height:16px"></div>
   <button class="pri gofab" id="b_gate" ${on(() => stageSheet(nx[0], nx[1]))}><b>出發</b><small>${REGIONS[nx[0]].n.slice(0, 2)} ${nx[1]}</small></button>`;
 }
 function vMap() {
