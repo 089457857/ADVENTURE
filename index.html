@@ -290,7 +290,7 @@ html:has(#sheet.on),html:has(#dlg.on){overflow:hidden}html:has(#sheet.on) body,h
 @keyframes ubin{0%{transform:translateX(60%);opacity:0}20%{transform:translateX(0);opacity:1}75%{transform:translateX(0);opacity:1}100%{transform:translateX(-40%);opacity:0}}
 #bat .batflash{position:absolute;inset:0;z-index:4;pointer-events:none;opacity:.35;animation:bfl .35s ease-out forwards}@keyframes bfl{to{opacity:0}}
 </style></head><body><div id="vnew"></div><div id="net"></div><div id="busy"><div class="bx">處理中…</div></div><div id="app"></div><div class="tabs"></div><div id="bat"></div><div id="sheet"><div class="in"></div></div><div id="toast"></div><div id="dlg"></div><div id="tut"></div><script>
-const BUILD = '1797939759';
+const BUILD = '1797939906';
 // 冒險這件小事 — 遊戲資料
 const JOBS = {
   adv:  { n: '冒險家', row: 'front', atk: 'p', base: { hp: 120, pa: 14, ma: 10, pd: 8, md: 8, spd: 100, agi: 10, hit: 95 } },
@@ -3064,7 +3064,8 @@ function drawScene() {
 // ---------- 位置 ----------
 // 九宮格位置：排 0 前、1 中、2 後；路 0 上、1 中、2 下。頭目站中排中路
 let ROWY = [214, 254, 294];
-const LUNGE = 0.34;   // 攻擊動作時間：蓄力（往後縮）→ 出手（往前衝）→ 收回
+const LUNGE = 0.34;
+const MVWALK = {};   // 走路 4 格畫得夠自然的角色（例如 { leo: 1 }）；沒列的走路用程式動作   // 攻擊動作時間：蓄力（往後縮）→ 出手（往前衝）→ 收回
 // 引擎座標 → 畫面座標：上下拉開（三路之間的距離只在畫面上放大，不影響戰鬥計算），
 // 再依高度左右錯開一點（上面的往右、下面的往左），看起來是斜線站位，前後排不會完全疊在一起
 const SKEW = 0.14;
@@ -3229,11 +3230,11 @@ function pxDraw(now) {
     else { const c = Math.sin(now * 2.6 + ph); sy = 1 + 0.022 * c; sx = 1 - 0.012 * c; }   // 待機：呼吸
     g.translate(p.x * k, p.y * k + oy); g.rotate(rot); g.scale(sx, sy);
     if (u.side === 1 && u.alive && (u.elite || (u.charge > 0 && Math.floor(PX.frame / 4) % 2))) { g.shadowColor = u.charge > 0 ? '#ff3a2a' : '#ffd23f'; g.shadowBlur = 3 * k; }
-    // 有多張動作圖（art/<名字>_mv.png：走路 4 格＋攻擊 4 格）就用它，沒有就用原本的三格圖
+    // 有多張動作圖（art/<名字>_mv.png：走路 4 格＋攻擊 4 格）就用它，沒有就用原本的三格圖；走路要確認畫得自然才列進 MVWALK
     let sIm = im, sFr = fr; const mv = SPR[sprKey(u) + '_mv'];
     if (mv && mv.complete && mv.naturalWidth && u.alive && hurtT >= 0.22) {
       if (p.atk) { const t = (now - u._lunge) / LUNGE; sIm = mv; sFr = t < 0.28 ? 4 : t < 0.5 ? 5 : t < 0.78 ? 6 : 7; }
-      else if (p.walk) { sIm = mv; sFr = Math.floor(now * 7 + ph) % 4; }
+      else if (p.walk && MVWALK[sprKey(u)]) { sIm = mv; sFr = Math.floor(now * 7 + ph) % 4; }
     }
     if (p.atk === 1 && isMelee(u) && u.alive) { const t = (now - u._lunge) / LUNGE; g.globalAlpha = 0.28 * Math.max(0, 1 - (t - 0.28) / 0.4); g.drawImage(sIm, sFr * FW, 0, FW, FH, -w / 2 - f * 5 * k, -h, w, h); g.globalAlpha = u.alive ? 1 : 0.4 * fade; }   // 殘影
     g.drawImage(sIm, sFr * FW, 0, FW, FH, -w / 2, -h, w, h);
