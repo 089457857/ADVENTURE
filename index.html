@@ -309,7 +309,7 @@ html:has(#sheet.on),html:has(#dlg.on){overflow:hidden}html:has(#sheet.on) body,h
 .ftag{display:inline-block;color:#fff;font-size:11px;line-height:1;padding:3px 6px;border-radius:8px;vertical-align:2px;margin-left:4px}
 .fdot{display:inline-block;width:8px;height:8px;border-radius:50%;vertical-align:0}
 </style></head><body><div id="vnew"></div><div id="net"></div><div id="busy"><div class="bx">處理中…</div></div><div id="app"></div><div class="tabs"></div><div id="bat"></div><div id="sheet"><div class="in"></div></div><div id="toast"></div><div id="dlg"></div><div id="tut"></div><script>
-const BUILD = '1798041203';
+const BUILD = '1798041211';
 // 冒險這件小事 — 遊戲資料
 const JOBS = {
   adv:  { n: '冒險家', row: 'front', atk: 'p', base: { hp: 120, pa: 14, ma: 10, pd: 8, md: 8, spd: 100, agi: 10, hit: 95 } },
@@ -4310,7 +4310,7 @@ function pxInit(wrap) {
   PX.cv = wrap.querySelector('canvas'); PX.g = PX.cv.getContext('2d');
   const vw = wrap.clientWidth || innerWidth, vh = wrap.clientHeight || innerHeight; PX.LH = Math.max(300, Math.min(520, Math.round(PX.LW * vh / vw))); PX.GY = Math.round(PX.LH * 0.34); const spread = clamp(Math.round(PX.LH * 0.3), 80, 130), bot = PX.LH - 62; ROWY = [bot - spread, bot - spread / 2, bot];
   PX.low = document.createElement('canvas'); PX.low.width = PX.LW; PX.low.height = PX.LH; PX.lg = PX.low.getContext('2d');
-  PX.pops = []; PX.shots = []; PX.rings = []; PX.booms = []; PX.beams = []; PX.parts = []; PX.slashes = []; PX.impacts = []; PX.pillars = []; PX.cine = null; PX.focus = null; PX.cineUntil = 0; PX.fxq = []; PX.vfx = []; PX.vq = []; PX.shk = 0; PX.stopUntil = 0; PX.bubble = null; PX.nBub = 0; PX.total = 0;
+  PX.pops = []; PX.shots = []; PX.rings = []; PX.booms = []; PX.beams = []; PX.parts = []; PX.slashes = []; PX.impacts = []; PX.pillars = []; PX.cine = null; PX.focus = null; PX.cineUntil = 0; PX.fxq = []; PX.vfx = []; PX.vq = []; PX.shk = 0; PX.stopUntil = 0; PX.bubble = null; PX.nBub = 0; PX.total = 0; PX.skipUg = {}; PX.lgx = [];
   pxResize();
 }
 function pxResize() {
