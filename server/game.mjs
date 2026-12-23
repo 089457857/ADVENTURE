@@ -30,7 +30,7 @@ const RAR = { R: { n: 'R', g: 1.0 }, SR: { n: 'SR', g: 1.15 }, SSR: { n: 'SSR', 
 // 階級：21 階，F1～S3
 const TIERS = ['F', 'E', 'D', 'C', 'B', 'A', 'S'];
 const RANKN = []; TIERS.forEach(t => [1, 2, 3].forEach(n => RANKN.push(t + n)));
-const capOfRank = i => i >= 19 ? 100 : 5 * (i + 1);
+const capOfRank = i => i >= 19 ? REGIONS.length * 15 : 5 * (i + 1);   // 每一階的等級上限（最後一階＝最高等級）
 // 升到下一階需要的碎片（index = 目前階級）
 // 升階碎片需求（2026-12 砍半：原本一個角色升滿要 1036 個，太難拿）
 const RANKSHARD = [0, 0, 0, 4, 4, 15, 8, 8, 25, 12, 12, 45, 20, 20, 75, 30, 30, 110, 50, 50, 0];
@@ -348,16 +348,18 @@ function jobName(id) {
   const h = S.hero; if (h.job === 'adv') return '冒險家';
   return (h.awak ? '覺醒・' : '') + JOBTIER[h.job][Math.min(4, h.jt - 1)];
 }
-const MAXLV = 100;
-// 帳號等級：打仗自動拿經驗；所有角色（含主角）的等級都不能超過帳號等級
+// 等級上限跟著內容走：每個區域 15 級（7 區＝105 級），開新區域上限自動提高
+const MAXLV = REGIONS.length * 15;
+// 帳號等級：打仗自動拿經驗，用來開放玩法；不再卡角色等級
 const acctLv = () => (S.acct && S.acct.lv) || (S.hero && S.hero.lv) || 1;
-const capOf = id => Math.min(MAXLV, acctLv());
-function addAcct(e) { const A = S.acct; let up = 0; if (A.lv >= MAXLV) return 0; A.exp += e; while (A.lv < MAXLV && A.exp >= needExp(A.lv)) { A.exp -= needExp(A.lv); A.lv++; up++; } if (A.lv >= MAXLV) A.exp = 0; return up; }
+// 角色的等級上限照階級決定（升階才能繼續升級）
+const capOf = id => Math.min(MAXLV, capOfRank(charOf(id).rank));
+function addAcct(e) { const A = S.acct; let up = 0; if (A.lv >= MAXLV) return 0; A.exp += e; while (A.lv < MAXLV && A.exp >= needAcct(A.lv)) { A.exp -= needAcct(A.lv); A.lv++; up++; } if (A.lv >= MAXLV) A.exp = 0; return up; }
 // 角色經驗池：打仗拿到的經驗先放進池子，玩家自己分給想升級的角色（升級只花經驗，不花金幣）
 function poolNeed(id, n) { const c = charOf(id), cap = capOf(id); let need = 0, lv = c.lv, ex = c.exp, k = 0; while (lv < cap && k < n) { need += needExp(lv) - ex; ex = 0; lv++; k++; } return { need, lv, k }; }
 function poolLevel(id, n) {
   if (id !== 'hero' && !S.comps[id]) return '沒有這個角色';
-  const c = charOf(id), cap = capOf(id); if (c.lv >= cap) return id === 'hero' ? '主角的等級不能超過帳號等級' : '等級不能超過帳號等級';
+  const c = charOf(id), cap = capOf(id); if (c.lv >= cap) return c.lv >= MAXLV ? '已經是最高等級' : '已達這一階的等級上限，先升階才能繼續升級';
   n = n === 'max' ? 999 : Math.max(1, Math.min(999, n | 0));
   let k = 0; while (k < n && c.lv < cap) { const need = needExp(c.lv) - c.exp; if (S.xpool < need) break; S.xpool -= need; c.exp = 0; c.lv++; k++; }
   if (!k) return '經驗池不夠升 1 級';
@@ -365,25 +367,13 @@ function poolLevel(id, n) {
   return { up: k };
 }
 const reqLvOf = r => capOfRank(r);   // 升階需要的等級
-// 角色重置：降回 1 級，用掉的經驗 100% 退回經驗池（階級、資質、裝備不動）。每天免費 1 次，之後每次花寶石。主角不能重置
-const RESET_GEM = 50;
-function resetInfo(id) {
-  if (id === 'hero') return { no: '主角不能重置' };
-  const c = S.comps[id]; if (!c) return { no: '沒有這個角色' }; if (c.lv <= 1) return { no: '已經是 1 級了' };
-  let exp = c.exp || 0; for (let l = 1; l < c.lv; l++) exp += needExp(l);
-  const free = !(S.rst && S.rst.d === today() && S.rst.n > 0);
-  return { exp, free, gem: free ? 0 : RESET_GEM };
-}
-function charReset(id) {
-  const i = resetInfo(id); if (i.no) return i.no;
-  if (!i.free && S.cur.gem < RESET_GEM) return '寶石不足';
-  if (!i.free) S.cur.gem -= RESET_GEM;
-  if (!S.rst || S.rst.d !== today()) S.rst = { d: today(), n: 0 };
-  S.rst.n++; S.xpool = (S.xpool || 0) + i.exp; const c = S.comps[id]; c.lv = 1; c.exp = 0;
-  return '';
-}
 const NEEDEXP = [0,40,88,152,229,318,417,525,643,768,902,1043,1192,1347,1509,1678,1853,2034,2221,2414,2612,2816,3026,3241,3461,3686,3916,4151,4391,4635,4884,5138,5397,5660,5927,6199,6475,6755,7039,7328,7621,7917,8218,8523,8831,9144,9460,9780,10104,10432,10763,11098,11437,11779,12125,12475,12827,13184,13544,13907,14274,14644,15017,15394,15774,16157,16543,16933,17326,17722,18122,18524,18930,19339,19751,20165,20583,21004,21428,21855,22285,22718,23154,23593,24035,24480,24927,25378,25831,26287,26746,27208,27672,28140,28610,29083,29558,30037,30518,31002,31488,31977,32469,32964,33461,33961,34463,34968,35476,35986,36499,37014,37532,38052,38575,39101,39629,40160,40693,41228,41766,42307,42850,43395,43943,44494,45046,45601,46159,46719,47281];
-const needExp = lv => NEEDEXP[lv] || Math.round(25 * Math.pow(lv, 1.55) + 15);
+// 經驗倍率：10 等前不變（第一次上線很快）、30 等 ×9（約 2 天）、60 等 ×15（約 2 週）、105 等 ×17（約 7 週；已算進離線收益）
+const EXPLERP = (a, b, t) => a + (b - a) * Math.max(0, Math.min(1, t));
+const EXPMUL = lv => lv <= 10 ? 1 : lv <= 30 ? EXPLERP(1, 9, (lv - 10) / 20) : lv <= 60 ? EXPLERP(9, 15, (lv - 30) / 30) : EXPLERP(15, 17, (lv - 60) / 45);
+const needExp = lv => Math.round((NEEDEXP[lv] || Math.round(25 * Math.pow(lv, 1.55) + 15)) * EXPMUL(lv));
+// 帳號等級用原本的曲線（不跟角色一起變慢，免得功能解鎖被拖慢）
+const needAcct = lv => Math.round((NEEDEXP[lv] || Math.round(25 * Math.pow(lv, 1.55) + 15)) * (1 + 1.5 * Math.max(0, Math.min(1, (lv - 10) / 20))));
 const GROW = { hp: 0.13, pa: 0.11, ma: 0.11, pd: 0.10, md: 0.10, spd: 0.006, agi: 0.012, hit: 0.006 };
 const MAINK = { hp: 1, pa: 1, ma: 1, pd: 1, md: 1 };
 function baseStats(job, lv, rar, rank, apt, extra) {
@@ -533,9 +523,9 @@ function spend(g) { S.cur.gold -= g; reqEvent('spend', g); }
 // ---------- 招募 ----------
 const POOLN = COMP.filter(c => !c.task && c.r !== 'SSR');
 const POOLP = COMP.filter(c => !c.task && c.r !== 'R' && !c.lim);   // 高級招募（常駐池）：只出 SR、SSR，限定角色不在裡面
-// 高級招募規則：SSR 10%、SR 90%；常駐池 60 抽保底 SSR。
-// 活動池（新角色、復刻）：一樣 10%／90%、60 抽保底 SSR（兩種活動池共用）；抽到 SSR 時 50% 是活動角色，每歪一次 +5%；累積 100 抽必出活動角色。進度換活動也保留
-const GACHA = { ssr: 0.10, pity: 60, featPity: 100, feat0: 0.5, featStep: 0.05 };
+// 高級招募規則：SSR 5%、SR 95%；常駐池 50 抽保底 SSR（2026-12 從 10%／60 抽調整）。
+// 活動池（新角色、復刻）：一樣 5%／95%、50 抽保底 SSR（兩種活動池共用）；抽到 SSR 時 50% 是活動角色，每歪一次 +5%；累積 100 抽必出活動角色。進度換活動也保留
+const GACHA = { ssr: 0.05, pity: 50, featPity: 100, feat0: 0.5, featStep: 0.05 };
 // 活動：{ id, n: 名稱, feat: 角色 id（限定角色在 COMP 標 lim）, from, to（毫秒）, rerun: 是否復刻 }
 const EVENTS = [];
 const evLive = () => EVENTS.filter(e => NOW() >= e.from && NOW() < e.to && CMAP[e.feat]);
@@ -551,7 +541,7 @@ function rollOne(premium, guarantee) {
   return premium ? flat[flat.length - 1][0] : pick(pool.filter(c => c.r === 'R')).id;
 }
 function rollTen(premium) { const a = []; for (let i = 0; i < 10; i++) a.push(rollOne(premium, false)); if (premium && !a.some(id => CMAP[id].r !== 'R')) a[9] = rollOne(true, true); return a; }
-// 常駐池一抽（含 60 抽保底）
+// 常駐池一抽（含 50 抽保底）
 function rollPerm() {
   const P = pityS(); P.p++;
   if (P.p >= GACHA.pity) { P.p = 0; const rates = pullRates(1).SSR, tot = rates.reduce((a, v) => a + v[1], 0); let x = rand01() * tot; for (const [id, w] of rates) if ((x -= w) < 0) return id; return rates[rates.length - 1][0]; }
@@ -723,6 +713,18 @@ function stageWaves(r, s) { return seeded('w' + r + '-' + s + '-' + ((S && S.rs)
 // 小怪數量：蘑菇森林 2→3→4→5；其他區 第 1～6 關 4 隻、7～13 關 5 隻、14～19 關 6 隻（第 5 區以後 5 隻：後期 6 隻火力太強）；菁英關（5、15）少 1 隻
 // 組合：這一批怪輪流出場；補師（sag）最多 1 隻（多了會變成打不死、拖到時間到）；菁英由這批最硬的（坦克＞戰士）擔任，站最前面
 // 頭目關：小弟固定（蘑菇森林第 10 關 1 隻，其他 2 隻）
+// 怪物強度倍率：每區 7 個數字＝[第 1～4 關這批, 5～8, 9～12, 13～16, 17～20 這批（一般關和菁英關）, 中頭目, 區域頭目]
+// 用「標準隊伍」模擬校準（一般關約 85%、中頭目約 60%、區域頭目約 50% 勝率）。血量只加 0.6 次方、攻擊加 1.25 次方：戰鬥不會拖到時間到
+const MDIFF = [[1.5,2.1,1.6,1.7,1.6,2.3,1.3],[3.95,2.78,2.42,1.89,2.27,3.77,2.15],[2.66,1.77,1.75,1.35,1.45,2.15,1.78],[2.42,1.65,1.69,1.51,1.49,1.87,1.76],[1.94,1.57,1.53,1.31,1.7,2.47,1.48],[1.71,1.41,1.49,1.32,1.44,2.39,1.89],[1.72,1.46,1.36,1.34,1.5,2.29,1.44]];
+const mdiff = (r, k) => (MDIFF[r] || MDIFF[MDIFF.length - 1])[k];
+const mMul = v => ({ hpMul: +Math.pow(v, 0.6).toFixed(3), atMul: +Math.pow(v, 1.25).toFixed(3) });
+// 區域頭目：血量少加一點、攻擊多加一點，避免拖到時間到
+const bMul = v => ({ hpMul: +Math.pow(v, 0.4).toFixed(3), atMul: +Math.pow(v, 1.45).toFixed(3) });
+// 推薦戰力：標準隊伍在這一關的戰力（菁英 ×1.1、中頭目 ×1.2、區域頭目 ×1.3）；第一區用新手隊伍算
+const RECPOW = [[350,370,400,420,920,870,870,940,980,1520,1270,1320,1370,1460,1600,1510,1560,1610,1610,2160],[3280,3370,3370,3430,3910,3610,3600,3770,3860,4710,3940,3990,4080,4260,4720,4350,4460,4530,4560,6040],[5600,5680,5660,5780,6470,5980,5960,6150,6300,7670,6370,6500,6530,6850,7530,6890,7030,7100,7130,9510],[8450,8580,8610,8640,9630,8860,8840,9150,9340,11330,9470,9500,9670,9920,10900,10100,10200,10310,10260,13740],[11830,12020,12010,12120,13440,12340,12330,12780,12860,15710,13020,13120,13280,13650,15030,13830,13960,14070,14110,18420],[15700,15860,15770,15910,17760,16270,16270,16710,16830,20380,16850,17050,17340,17730,19420,17890,18040,18200,18120,23710],[20100,20130,20170,20290,22450,20680,20540,21030,21120,25720,21500,21610,21790,22000,24060,22100,22340,22380,22440,29380]];
+const recPower = (r, s) => (RECPOW[r] || [])[s - 1] || 0;
+// 戰力夠不夠：2 = 足夠、1 = 有點吃力、0 = 偏弱
+const powTier = (r, s) => { const p = teamPower(), q = recPower(r, s); return !q || p >= q ? 2 : p >= q * 0.85 ? 1 : 0; };
 const STAGEFIX = {};   // '區-關': { n: 隻數 } 或 { m: [怪名...] }：模擬後個別調整用
 function stageMobCount(r, s) {
   if (s === MIDS || s === NSTG) return r === 0 && s === MIDS ? 1 : 2;
@@ -748,9 +750,10 @@ function stageWaves0(r, s) {
   const lv = stageLv(r, s), names = stageMobs(r, s);
   if (s === MIDS || s === NSTG) {   // 頭目關：頭目＋固定的小弟
     const big = s === NSTG ? 2 : 1, boss = big === 2 ? REGIONS[r].boss : REGIONS[r].mid;
-    return [{ boss: { n: boss, lv: lv + 1, big }, mobs: names.map(n => ({ n, lv })) }];
+    const lay = Math.min(4, Math.floor((s - 1) / 4)), bm = big === 2 ? bMul(mdiff(r, 6)) : mMul(mdiff(r, 5)), nm = mMul(mdiff(r, lay));
+    return [{ boss: { n: boss, lv: lv + 1, big, ...bm }, mobs: names.map(n => ({ n, lv, ...nm })) }];
   }
-  const ms = names.map(n => ({ n, lv }));
+  const nm = mMul(mdiff(r, Math.min(4, Math.floor((s - 1) / 4)))), ms = names.map(n => ({ n, lv, ...nm }));
   if (s % 5 === 0) {   // 菁英關：這批最硬的當菁英，站最前面
     const rank = m => { const j = monStats({ n: m.n, lv: 1 }, 0).job; return j === 'kni' ? 0 : j === 'war' ? 1 : 2; };
     let bi = 0; ms.forEach((m, i) => { if (rank(m) < rank(ms[bi])) bi = i; });
@@ -781,6 +784,17 @@ function monStats(m, boss) {
 // 過關獎勵（實際戰鬥或掃蕩）
 // 關卡掉的碎片：六種職業平均給
 function shardJob() { return pick(JOBKEYS); }
+// 拉平後這一關該給的金幣：第 1 關至少等於上一區頭目關，之後在區內平均往上加
+function stageGoldWant(r, s) { const base = stageGoldBase(r, s); if (r === 0) return base; const lo = stageGoldBase(r - 1, NSTG), hi = stageGoldBase(r, NSTG); return Math.max(base, lo + (hi - lo) * (s - 1) / (NSTG - 1)); }
+// 一關的基本經驗（不含加成）
+function stageExpBase(r, s) { let e = 0; for (const w of stageWaves0(r, s)) { for (const m of w.mobs) e += (6 + m.lv * 2.2) * (m.elite ? 3 : 1) * STGMUL; if (w.boss) e += (6 + w.boss.lv * 2.2) * (w.boss.big === 2 ? 25 : 15); } return e; }
+// 一關的基本金幣（不含加成）：拿來算金幣曲線
+const GOLDB = {};
+function stageGoldBase(r, s) {
+  const k = r + '-' + s; if (GOLDB[k] != null) return GOLDB[k];
+  let g = 0; for (const w of stageWaves0(r, s)) { for (const m of w.mobs) g += (5 + m.lv * 3) * (m.elite ? 3 : 1) * STGMUL; if (w.boss) g += (5 + w.boss.lv * 3) * (w.boss.big === 2 ? 25 : 15); }
+  return (GOLDB[k] = g);
+}
 function stageReward(r, s, info) {
   const lv = stageLv(r, s), g = { exp: 0, gold: 0, stone: 0, shard: {}, gshard: 0, gem: 0, gear: [], qitem: 0, pot: 0, medal: 0 };
   const waves = info.waves; let kills = 0;
@@ -788,6 +802,8 @@ function stageReward(r, s, info) {
     for (const m of w.mobs) { kills++; const mul = (m.elite ? 3 : 1) * STGMUL; g.exp += (6 + m.lv * 2.2) * mul; g.gold += (5 + m.lv * 3) * mul; }
     if (w.boss) { const mul = w.boss.big === 2 ? 25 : 15; g.exp += (6 + w.boss.lv * 2.2) * mul; g.gold += (5 + w.boss.lv * 3) * mul; }
   }
+  // 金幣曲線拉平：進到新區域收入不會掉。第 1 關至少等於上一區頭目關，之後在區內平均往上加到這區頭目關
+  { const base = stageGoldBase(r, s), want = stageGoldWant(r, s); if (base > 0 && base < want) g.gold *= want / base; }
   const bonusGold = teamIds().some(id => id !== 'hero' && CMAP[id].trait === 'goldBonus') ? 1.15 : 1;
   const bonusDrop = teamIds().some(id => id !== 'hero' && CMAP[id].trait === 'dropBonus') ? 1.25 : 1;
   g.exp = Math.round(g.exp); g.gold = Math.round(g.gold * bonusGold);
@@ -912,7 +928,7 @@ function claimDaily(k, week) {
   const Q = week ? S.q.weekly : S.q.daily, L = week ? WEEKLY : DAILY, q = L.find(x => x.k === k);
   if (!q || Q.got[k] || (Q.p[k] || 0) < q.v) return '';
   Q.got[k] = 1; const give = week ? WEEKGIVE : DAILYGIVE; giveBundle(give); if (!week) passGain('daily');
-  const ax = Math.round(needExp(acctLv()) * (week ? 0.3 : 0.06)); addAcct(ax);
+  const ax = Math.round(needAcct(acctLv()) * (week ? 0.3 : 0.06)); addAcct(ax);
   let t = bundleText(give) + `、帳號經驗 ${ax}`;
   if (!Q.all && L.every(x => Q.got[x.k] || (x.k === 'trial' && !trialUnlocked()))) { Q.all = 1; const b = week ? { gem: 300, gshard: 3, medal: 10 } : { gem: 60, medal: 2 }; giveBundle(b); t += '；全部完成獎勵：' + bundleText(b); }
   return t;
@@ -1330,13 +1346,14 @@ const skinJob = k => (/^skin\d+_(\w+)$/.exec(k) || [])[1];
 // 頭目 big=1（中頭目）/2（區域頭目）固定站中排中路（pos 4），算整個中排、每一路都打得到
 let B = null;
 const WAVE_T = 90;
+// 怪物的攻擊倍率 atMul 乘在物攻、魔攻上（原本寫成不存在的 at，從來沒生效）
 function mkUnit(side, id, pos) {
   let st, job, n, rar = 'R', trait = null, ult = null, beast = false, big = 0, elite = 0, line = '';
   if (side === 0) {
     st = charStats(id); job = jobOf(id); n = nameOf(id); rar = rarOf(id);
     if (id !== 'hero') { const c = CMAP[id]; ult = c.ult || JOBULT[job]; line = c.line; } else ult = JOBULT[job];   // 夥伴的特色、大招改由技能（skill.js）處理
   } else {
-    const m = id; const r = monStats(m, m.big || 0); st = r.o; if (m.hpMul) st.hp = Math.round(st.hp * m.hpMul); if (m.atMul) st.at = Math.round(st.at * m.atMul); job = r.job; n = m.n; beast = isBeast(m.n); big = m.big || 0; elite = m.elite || 0;
+    const m = id; const r = monStats(m, m.big || 0); st = r.o; if (m.hpMul) st.hp = Math.round(st.hp * m.hpMul); if (m.atMul) { st.pa = Math.round(st.pa * m.atMul); st.ma = Math.round(st.ma * m.atMul); } job = r.job; n = m.n; beast = isBeast(m.n); big = m.big || 0; elite = m.elite || 0;
     ult = big ? 'bossBlast' : JOBULT[job];
   }
   const u = {
@@ -1353,7 +1370,7 @@ function mkUnit(side, id, pos) {
 const TICK = 0.05;
 const ENERGY_SEC = 5, ENERGY_SEC_BOSS = 4, ENERGY_HIT = 2;   // 大招能量：每秒、每次出手   // 戰鬥固定每步 0.05 秒（手機卡頓也不會跳步，伺服器重播才會一樣）
 function startBattle(r, s, seed, tr) {
-  const waves = tr ? trialWaves(tr.k, tr.lv) : stageWaves(r, s);
+  const waves = tr && tr.k === 'arena' ? [{ mobs: [] }] : tr ? trialWaves(tr.k, tr.lv) : stageWaves(r, s);
   B = {
     rs: seed != null ? seed >>> 0 : (rand01() * 4294967296) >>> 0, tick: 0, inp: [], acc: 0,
     r, s, waves, wi: 0, t: 0, wt: 0, over: 0, win: 0, log: [], last: '', hl: {}, gcd: {}, gUsed: 0, spd: S.set.spd || 1,
@@ -1366,6 +1383,7 @@ function startBattle(r, s, seed, tr) {
   for (const u of B.heroes) skRun(u, 'start');   // 開場被動
   bondApply(); facApply();
   spawnWave();
+  if (tr && tr.k === 'arena') { B.tl = ARENA_T; arenaFoes(tr.snap); }
   return B;
 }
 // 敵人自動排位：耐打的放前排、遠程和法術放後排、盜賊放中排；同一排先放中路
@@ -1646,7 +1664,7 @@ function step(dt) {
     if (B.wi >= B.waves.length - 1) return end(1, '過關！');
     B.wi++; B.gap = 1.3; logp(`第 ${B.wi + 1} 波敵人來了！`, 1); return;
   }
-  if (B.wt >= B.tl) return B.trial && DMGMODE[B.trial.k] ? end(1, '時間到！結算傷害。') : end(0, '時間到，撤退了。');
+  if (B.wt >= B.tl) return B.trial && B.trial.k === 'arena' ? end(arenaHpRatio(B.heroes) > arenaHpRatio(B.foes) ? 1 : 0, '時間到！比剩餘血量。') : B.trial && DMGMODE[B.trial.k] ? end(1, '時間到！結算傷害。') : end(0, '時間到，撤退了。');
 }
 function end(win, msg) { B.over = 1; B.win = win; logp(msg, 1); }
 // MVP：傷害 + 治療 × 1.5（補師的數字通常比較小，加權後才有機會）
@@ -1678,7 +1696,7 @@ function act(u) {
   if (!skRun(u, 'normalAtk', t)) attack(u, t, 1);
   skRun(u, 'normal', t);
 }
-function countMulti(u, n) { if (u.id === 'hero' && n >= 3) B.hero.multiHit++; }
+function countMulti(u, n) { if (u.id === 'hero' && u.side === 0 && n >= 3) B.hero.multiHit++; }
 function attack(u, t, mul, o) {
   o = o || {};
   if (!t || !t.alive || t._shd) return 0;
@@ -1707,7 +1725,7 @@ function attack(u, t, mul, o) {
   if (u.side === 0 && u.job === 'war') d *= 1 + 0.04 * Math.min(9, Math.floor((1 - u.hp / u.mhp) * 10));
   let critC = 0.05 + (u.job === 'arc' ? 0.1 : 0) + 0.15 * (u.st.fx.crit || 0) + (u.st.fx.jobfx.arc && u.job === 'arc' ? 0.1 : 0) + bval(u, 'crit') + (u.skh ? skSum(u, 'crit', t) : 0);
   const crit = o.crit || (u._nextCrit && !o.ex) || brnd() < critC; if (u._nextCrit && !o.ex) u._nextCrit = 0;
-  if (crit) { d *= 1.6 + (u.skh ? skSum(u, 'critDmg') : 0); if (u.id === 'hero') { B.hero.crit++; S.st.crit++; } }
+  if (crit) { d *= 1.6 + (u.skh ? skSum(u, 'critDmg') : 0); if (u.id === 'hero' && u.side === 0) { B.hero.crit++; S.st.crit++; } }
   const dealt = hurt(t, d, u);
   fx('hit', t, dealt, crit);
   tauntHit(u, t);
@@ -1742,7 +1760,7 @@ function hurt(t, d, src, isDot) {
   if (B.intro && t.hp < 1 && (t.side === 0 || B.phase < 4)) t.hp = 1;
   if (src && src.side === 0) src.dmgT = (src.dmgT || 0) + d;
   if (src && src.side === 0 && src.id === 'hero') B.hero.dealt += d;
-  if (t.id === 'hero') B.hero.taken += d;
+  if (t.id === 'hero' && t.side === 0) B.hero.taken += d;
   if (t.hp <= 0 && bval(t, 'insure') > 0) t.hp = 1;   // 保險理賠：留 1 滴血
   if (src && bval(t, 'reflect') > 0 && src.alive) { const rf = Math.round(d * Math.min(1, bval(t, 'reflect'))); src.hp -= rf; if (src.hp <= 0) kill(src, t); }
   if (t.hp <= 0) kill(t, src);
@@ -1757,7 +1775,7 @@ function kill(t, src) {
     if (t.aff === 'split') splitSpawn(t);
     B.kills++; if (t.beast) B.beasts++; if (t.elite) B.eliteKilled++;
     if (t.big) { B.bossKilled = 1; logp(`${t.n}被打倒了！`, 1); } else logp(`${t.n}被打倒了。`);
-    if (src && src.id === 'hero' && colOf(t) > 0 && B.wt <= 10) { B.hero.backKill++; S.st.backKill++; }
+    if (src && src.id === 'hero' && src.side === 0 && colOf(t) > 0 && B.wt <= 10) { B.hero.backKill++; S.st.backKill++; }
     // 小怪全倒，頭目站出來
     const boss = B.foes.find(x => x.alive && x.big);
     if (boss && !B.bossAlone && !B.foes.some(x => x.alive && !x.big)) { B.bossAlone = 1; logp(`${boss.n}：「沒用的東西，還是得靠我自己！」`, 1); }
@@ -1770,7 +1788,7 @@ function heal(t, v, src, quiet) {
   v = Math.round(v); const real = Math.min(v, t.mhp - t.hp); t.hp += real;
   if (src && src.skh && v > real && quiet !== 2) skRun(src, 'over', t, v - real);
   if (src && src.side === 0) src.healT = (src.healT || 0) + real;
-  if (src && src.id === 'hero') B.hero.healed += real;
+  if (src && src.id === 'hero' && src.side === 0) B.hero.healed += real;
   if (quiet !== 2 && real > 0) fx('heal', t, real);
   return real;
 }
@@ -1822,6 +1840,7 @@ const POT_CD = 10, POT_MAX = 5;
 const potLeft = () => (S.cur.hpL || 0) + (S.cur.hpS || 0);
 const potReady = () => B && !B.over && !B.intro && B.gap <= 0 && B.potCd <= 0 && B.potUsed < POT_MAX && potLeft() > 0;
 function usePot() {
+  if (B && B.trial && B.trial.k === 'arena') return '';
   if (!potReady()) return '';
   if (B.inp && !B.replay) B.inp.push([B.tick, 'p']);
   const big = (S.cur.hpL || 0) > 0, k = big ? 'hpL' : 'hpS', r = big ? 0.35 : 0.15;
@@ -1831,6 +1850,7 @@ function usePot() {
   return k;
 }
 function useGsk(k) {
+  if (B && B.trial && B.trial.k === 'arena') return;
   if (!B || B.over || !gskReady(k)) return;
   if (B.inp && !B.replay) B.inp.push([B.tick, 'g', k]);
   const my = alive(B.heroes), op = alive(B.foes), hero = B.heroes.find(x => x.id === 'hero');
@@ -1967,7 +1987,7 @@ const TRIALREW = {
 };
 const TRIAL_FREE = 3, TRIAL_BUY = [50, 100], TRIAL_MAX = 10, TRIAL_GOLD_T = 60, TRIAL_GOLD_MIN = 0.3;
 const DAYN = ['日', '一', '二', '三', '四', '五', '六'];
-const trialUnlocked = () => !!(S.prog && S.prog.clear[stageKey(0, NSTG)]);
+const trialUnlocked = () => !!(S.prog && S.prog.clear[stageKey(0, MIDS)]);   // 打完蘑菇森林第 10 關就開放
 const trialOpen = k => TRIALDAY[wday()].includes(k);
 const trialDays = k => [1, 2, 3, 4, 5, 6, 0].filter(d => TRIALDAY[d].includes(k));
 function trialSt() { if (!S.trial) S.trial = { d: '', n: {}, b: {}, best: {}, gr: {}, job: 'kni' }; return S.trial; }
@@ -1983,6 +2003,7 @@ const trialBest = k => trialSt().best[k] || 0;
 function trialStage(lv) { const n = lv * 14; return [Math.floor((n - 1) / NSTG), (n - 1) % NSTG + 1]; }
 const DMGMODE = { gold: 1, gboss: 1 };   // 打傷害的戰鬥：時間到或全倒都算打完，看造成多少傷害
 function trialWaves(k, lv) {
+  if (k === 'tower') return towerWaves(lv);
   if (k === 'gboss') return [{ boss: { n: gbossName(), lv: gbossLv(lv), big: 2, hpMul: 400, atMul: 0.8 }, mobs: [] }];
   const [r, s] = trialStage(lv);
   return seeded(`t-${k}-${lv}`, () => {
@@ -2002,7 +2023,7 @@ function trialWaves(k, lv) {
 // 能不能打這一級（伺服器也用同一套檢查）
 function trialCheck(k, lv, sweep) {
   if (!TRIALS[k]) return '沒有這個試煉';
-  if (!trialUnlocked()) return '打完蘑菇森林第 20 關才開放';
+  if (!trialUnlocked()) return '打完蘑菇森林第 10 關才開放';
   trialReset();
   if (!trialOpen(k)) return `${TRIALS[k].n}今天沒開`;
   if (!(lv >= 1 && lv <= TRIAL_MAX && lv === Math.floor(lv))) return '級數不對';
@@ -2054,7 +2075,7 @@ function trialBestSweepLv(k) {
   return best;
 }
 function trialSweepAll(job) {
-  if (!trialUnlocked()) return { err: '打完蘑菇森林第 20 關才開放' };
+  if (!trialUnlocked()) return { err: '打完蘑菇森林第 10 關才開放' };
   trialReset(); const out = [];
   for (const k of TRIALK) {
     if (!trialOpen(k)) continue;
@@ -2065,9 +2086,48 @@ function trialSweepAll(job) {
   if (!out.length) return { err: '沒有可以掃蕩的試煉' };
   return { list: out };
 }
+// ================= 試煉之塔 =================
+// 一層一場，沒有次數限制、打輸沒有懲罰；每層第一次過關給獎勵，每 10 層有寶石
+const TOWER_MAX = 140;
+function towerSt() { if (!S.tower) S.tower = { f: 0 }; return S.tower; }
+const towerBest = () => towerSt().f;
+// 第 f 層的強度：主線第 f+5 關的怪等級；一般層再強一點（血 ×1.05、攻 ×1.1），頭目層用第 f 關那一區的頭目（原本的等級 +2）、不另外加強
+// 超過最後一關之後每層再加 1.5%
+function towerStage(f) { const n = Math.min(REGIONS.length * NSTG, f + 5); return [Math.floor((n - 1) / NSTG), (n - 1) % NSTG + 1]; }
+function towerWaves(f) {
+  const boss = !(f % 10), [r0, s] = towerStage(f), r = boss ? Math.min(REGIONS.length - 1, Math.floor((f - 1) / NSTG)) : r0, lv = boss ? stageLv(r, f % 20 ? MIDS : NSTG) + 2 : stageLv(r, s), over = 1 + 0.015 * Math.max(0, f + 5 - REGIONS.length * NSTG);
+  const hm = boss ? 1 : 1.05 * over, am = boss ? 1 : 1.1 * over;
+  return seeded(`tw-${f}`, () => {
+    const ns = s === MIDS || s === NSTG ? s - 1 : s, src = boss ? stageWaves0(r, f % 20 ? MIDS : NSTG) : stageWaves0(r, ns);
+    const up = m => Object.assign({}, m, { lv: m.big ? lv + 1 : lv, hpMul: +((m.hpMul || 1) * hm).toFixed(3), atMul: +((m.atMul || 1) * am).toFixed(3) });
+    return src.map(w => Object.assign({}, w, { mobs: w.mobs.map(up) }, w.boss ? { boss: up(w.boss) } : {}));
+  });
+}
+function towerCheck(f) {
+  if (!trialUnlocked()) return '打完蘑菇森林第 10 關才開放';
+  if (!(f >= 1 && f <= TOWER_MAX && f === Math.floor(f))) return '層數不對';
+  if (f <= towerBest()) return '這一層已經打過了';
+  if (f > towerBest() + 1) return '要先打過上一層';
+  return '';
+}
+const towerRew = f => { const [r, s] = towerStage(f); return { gold: Math.round(stageGoldWant(r, s) * 3 / 10) * 10, stone: 10 + Math.floor(f / 2), gem: f % 10 ? 0 : 100 }; };
+function finishTower() {
+  const f = B.trial.lv, res = { win: B.win, tower: f };
+  if (!B.win) { save(); return res; }
+  const e = towerCheck(f); if (e) { res.win = 0; res.err = e; save(); return res; }
+  const g = towerRew(f); S.cur.gold += g.gold; S.cur.stone += g.stone; S.cur.gem += g.gem; towerSt().f = f;
+  res.g = g; passGain('win'); save(); return res;
+}
+function towerDone(f, inp) {
+  const e = towerCheck(f); if (e) return { err: e };
+  if (!teamIds().includes('hero')) return { err: '主角要在隊伍裡' };
+  const [r, s] = towerStage(f);
+  simBattle(r, s, undefined, Array.isArray(inp) ? inp.slice(0, 600) : [], undefined, { k: 'tower', lv: f });
+  return finishTower();
+}
 function trialBuy(k) {
   if (!TRIALS[k]) return '沒有這個試煉';
-  if (!trialUnlocked()) return '打完蘑菇森林第 20 關才開放';
+  if (!trialUnlocked()) return '打完蘑菇森林第 10 關才開放';
   trialReset(); if (!trialOpen(k)) return `${TRIALS[k].n}今天沒開`;
   const T = trialSt(), b = T.b[k] || 0; if (b >= TRIAL_BUY.length) return '今天已經買滿了';
   if (S.cur.gem < TRIAL_BUY[b]) return '寶石不足';
@@ -2580,7 +2640,7 @@ function legEmerge(u) {
 }
 
 // ---------- 等級、解鎖 ----------
-const SK_LV3 = 30, SK_LV4 = 60;   // 第 3、第 4 個技能的解鎖等級
+const SK_LV3 = 15, SK_LV4 = 30;   // 第 3、第 4 個技能的解鎖等級（技能早點開，後期成長交給技能等級、裝備、升階）
 const skKey = id => id === 'hero' ? 'h_' + (S.hero.jt > 0 ? S.hero.job : 'adv') : id;
 // ---------- 依稀有度整理招式 ----------
 // R：大招＋被動｜SR：大招＋被動＋技能（Lv30）｜SSR、主角：大招＋被動＋技能（Lv30）＋被動（Lv60）
@@ -2815,12 +2875,28 @@ function bondApply() {
 // ---------- 動作清單：手機和伺服器共用 ----------
 // 會改存檔的事情都叫「動作」。手機按下去先自己算（畫面立刻有反應），同時把動作送伺服器；
 // 伺服器用同一份規則再算一次，結果以伺服器為準。伺服器只接受這裡列出來的動作。
-const ACTS = ['poolLevel', 'aptUp', 'autoEquip', 'autoTeam', 'buyCrys', 'buyGem', 'buyN', 'buyPack', 'buyShop', 'buySweep', 'claimAch', 'claimDaily', 'claimGuild', 'claimMain', 'claimNewbie', 'claimReq', 'claimStarRew', 'crysToG', 'dealBuy', 'dealFree', 'dealRefresh', 'dismantle', 'equip', 'gDown', 'gUp', 'monthCardClaim', 'passBuyLv', 'passClaim', 'rankUp', 'charReset', 'rename', 'rerollGuild', 'shardToG', 'ssrToHcrys', 'sweep', 'synth', 'transferGear', 'unequipAll', 'unequipSlot', 'dexClaim', 'setPrefs', 'introFinish', 'battleDone', 'trialDone', 'trialSweep', 'trialSweepAll', 'trialBuy'];
+const ACTS = ['poolLevel', 'aptUp', 'autoEquip', 'autoTeam', 'buyCrys', 'buyGem', 'buyN', 'buyPack', 'buyShop', 'buySweep', 'claimAch', 'claimDaily', 'claimGuild', 'claimMain', 'claimNewbie', 'claimReq', 'claimStarRew', 'crysToG', 'dealBuy', 'dealFree', 'dealRefresh', 'dismantle', 'equip', 'gDown', 'gUp', 'monthCardClaim', 'passBuyLv', 'passClaim', 'rankUp', 'charReset', 'rename', 'rerollGuild', 'shardToG', 'ssrToHcrys', 'sweep', 'synth', 'transferGear', 'unequipAll', 'unequipSlot', 'dexClaim', 'setPrefs', 'introFinish', 'battleDone', 'trialDone', 'towerDone', 'trialSweep', 'trialSweepAll', 'trialBuy'];
 // 靠運氣、結果要保密的：只由伺服器決定（手機等伺服器回應才知道結果）
 const SECRET = ['pull', 'firstRoll', 'gearPull', 'enhance'];
 
 // 每次動作前的例行公事（跨日重置、補協會任務、檢查禮包、每日特價）。兩邊都在動作前跑，結果才一樣
 function housekeep() { if (!S) return; upgradeSave(); socialUpgrade(); if (!S.introDone) return; resetPeriodic(); guildFill(); packCheck(); deals(); mailClean(); }
+
+// ---------- 離線收益：不在線也會累積，最多 12 小時 ----------
+// 每小時＝目前打過的最高關卡打 6 場的獎勵（金幣、經驗池、帳號經驗、強化石）。每天上線領一次，大約等於在線玩 50 分鐘
+const IDLE_MAX_H = 12, IDLE_PER_H = 6;
+function idleBest() { let b = [0, 1]; for (let r = 0; r < REGIONS.length; r++) for (let s = 1; s <= NSTG; s++) if (S.prog.clear[stageKey(r, s)]) b = [r, s]; return b; }
+function idleInfo() {
+  const t0 = (S.idle && S.idle.t) || NOW(), h = Math.max(0, Math.min(IDLE_MAX_H, (NOW() - t0) / 3600000)), [r, s] = idleBest(), n = h * IDLE_PER_H;
+  const cs = s === MIDS || s === NSTG ? s - 1 : s, e = stageExpBase(r, cs);   // 頭目關的獎勵特別多，用前一關（一般關）來算
+  return { h, r, s, full: h >= IDLE_MAX_H, gold: Math.floor(stageGoldWant(r, cs) * n), pool: Math.floor(e * 6 * n), acct: Math.floor(e * 1.5 * n), stone: Math.floor(2 * (1 + r * 0.3) * n) };
+}
+function idleClaim() {
+  const i = idleInfo(); if (i.h < 0.05) return '還沒累積到收益（至少要 3 分鐘）';
+  S.cur.gold += i.gold; S.xpool = (S.xpool || 0) + i.pool; addAcct(i.acct); S.cur.stone += i.stone; S.idle = { t: NOW() };
+  return '';
+}
+ACTS.push('idleClaim');
 
 // 圖鑑收集獎勵
 const DEXREW = [[10, { gem: 150 }], [20, { gem: 300 }], [30, { gem: 500 }], [40, { gem: 800 }], [50, { gem: 1500 }]];
@@ -2885,10 +2961,9 @@ function pickSRGrant(id) {
   S.comps[id] = { lv: 1, exp: 0, rank: 0, apt: 0, gear: {} }; return '';
 }
 ACTS.push('pickSRGrant');
-ACTS.push('charReset');   // 角色重置
 
 // 帳號等級／經驗池上線前的存檔：帳號等級 = 現在主角的等級，經驗池從 0 開始
-function upgradeSave() { if (!S.acct) S.acct = { lv: (S.hero && S.hero.lv) || 1, exp: 0 }; if (S.xpool == null) S.xpool = 0; if (S.cur.pot > 0) { S.xpool += Math.round(needExp(acctLv()) * 0.8) * S.cur.pot; S.cur.pot = 0; } }
+function upgradeSave() { if (!S.idle) S.idle = { t: NOW() }; if (!S.acct) S.acct = { lv: (S.hero && S.hero.lv) || 1, exp: 0 }; if (S.xpool == null) S.xpool = 0; if (S.cur.pot > 0) { S.xpool += Math.round(needExp(acctLv()) * 0.8) * S.cur.pot; S.cur.pot = 0; } }
 // 存檔補齊欄位（舊存檔第一次交給伺服器、或手機讀到舊格式時）
 function fixSave() {
   if (S.team && S.team.length === 6) { const t = Array(9).fill(null); S.team.forEach((id, i) => { if (id) t[i < 3 ? i : i + 3] = id; }); S.team = t; }
@@ -2912,6 +2987,60 @@ ACTS.push('gmPut');
 // 一封信：{ id, t 寄出時間, n 標題, d 內容, g 附件（giveAny 的格式）, k 特殊項目（儲值、月卡…）, x 特殊項目的資料, exp 過期時間（0＝不會過期） }
 // GM 發的東西、儲值、公會頭目週結算都寄到信箱，玩家自己領
 const MAILDAYS = 30, DAYMS2 = 864e5;
+// ================= 競技場：非同步對戰（打別人存在伺服器上的防守隊伍，對方不用在線） =================
+// 每天 5 次免費挑戰；全自動、不能用守護技能和藥水；90 秒時間到比剩餘血量。積分照雙方高低加減，每週照名次發寶石
+const ARENA_FREE = 5, ARENA_T = 90, ARENA_PTS0 = 1000;
+const ARENA_WKREW = [[1, 500], [3, 400], [10, 300], [50, 200], [1e9, 100]];   // [名次上限, 寶石]
+const arenaSt = () => { const A = S.arena = S.arena || { d: '', n: 0, w: 0, l: 0 }; if (A.d !== today()) { A.d = today(); A.n = 0; } return A; };
+const arenaLeft = () => Math.max(0, ARENA_FREE - arenaSt().n);
+const arenaHpRatio = l => { const m = l.reduce((a, u) => a + u.mhp, 0); return m ? l.reduce((a, u) => a + (u.alive ? Math.max(0, u.hp) : 0), 0) / m : 0; };
+const arenaWkGem = rank => ARENA_WKREW.find(([n]) => rank <= n)[1];
+// 積分：贏了加、輸了扣，打比自己強的人贏了加比較多（防守方扣一樣多）
+const arenaDelta = (me, op, win) => Math.round(32 * ((win ? 1 : 0) - 1 / (1 + Math.pow(10, (op - me) / 400))));
+// 防守快照：別人打你時用的資料（整份存檔，裝備只留隊伍身上穿的、拿掉對戰用不到的大東西）
+function arenaSnap() {
+  const d = JSON.parse(JSON.stringify(S)), keep = new Set(), ids = teamIds();
+  for (const id of ids) { const c = charOf(id); for (const sl in c.gear) keep.add(c.gear[sl]); }
+  d.items = Object.fromEntries(Object.entries(S.items || {}).filter(([k]) => keep.has(k)));
+  d.comps = Object.fromEntries(ids.filter(id => id !== 'hero').map(id => [id, S.comps[id]]));
+  for (const k of ['mail', 'q', 'buy', 'packs', 'acts']) delete d[k];
+  d.power = teamPower();
+  return d;
+}
+// 設定防守隊伍：伺服器收到後把快照存起來
+function arenaSetDef() { if (!teamIds().length) return '隊伍裡沒有人'; S.arenaDef = 1; return { snap: arenaSnap(), power: teamPower(), name: S.name }; }
+// 電腦對手：真人不夠時補上，強度照挑戰者調整
+const ARENA_BOTN = ['見習騎士團', '流浪傭兵團', '森林守望者', '黑市拳館', '白塔學徒會', '港口水手幫', '沙漠商隊', '北境獵團'];
+function arenaBot(k, lv) {
+  let h = 2166136261; for (const ch of String(k)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0;
+  const rnd = () => { h = Math.imul(h ^ (h >>> 15), 2246822507) >>> 0; h = Math.imul(h ^ (h >>> 13), 3266489909) >>> 0; return (h >>> 0) / 4294967296; };
+  const d = newState(ARENA_BOTN[Math.floor(rnd() * ARENA_BOTN.length)]); d.introDone = 1;
+  const L = Math.max(1, Math.min(MAXLV, lv)), rk = Math.min(19, Math.max(0, Math.ceil(L / 5) - 1));
+  const pool = COMP.filter(c => c.id !== 'legend').map(c => c.id), ids = [];
+  while (ids.length < 5) { const id = pool[Math.floor(rnd() * pool.length)]; if (!ids.includes(id)) ids.push(id); }
+  d.hero.lv = L; d.hero.rank = rk; d.hero.job = L >= 15 ? JOBKEYS[Math.floor(rnd() * JOBKEYS.length)] : 'adv'; d.hero.jt = Math.max(0, Math.min(4, Math.floor((L - 15) / 15) + 1));
+  for (const id of ids) d.comps[id] = { lv: L, exp: 0, rank: rk, apt: 1, gear: {} };
+  d.team = ['hero', ids[0], ids[1], null, ids[2], null, ids[3], null, ids[4]]; d.acct = { lv: L, exp: 0 }; d.bot = 1;
+  return d;
+}
+// 把對手快照變成敵人：暫時切到對手的存檔建立角色、套上對手的羈絆和陣營，再翻到敵方
+function arenaFoes(snap) {
+  const me = S, myH = B.heroes, foes = [];
+  try {
+    S = snap; B.heroes = foes;
+    snap.team.forEach((id, i) => { if (id && (id === 'hero' || snap.comps[id])) { const u = mkUnit(0, id, i); if (id === 'hero' && typeof heroArtKey === 'function') u.artK = heroArtKey(); foes.push(u); } });
+    for (const u of foes) skRun(u, 'start');
+    bondApply(); facApply();
+  } finally { S = me; B.heroes = myH; }
+  for (const u of foes) { u.side = 1; u.x = null; u.y = null; u.tgt = null; }
+  B.foes = foes; B.arenaName = snap.name;
+}
+// 跑一場競技場（伺服器決定勝負，手機用同一個種子重播）
+function arenaSim(snap, seed) { simBattle(highestRegion(), 1, seed, [], undefined, { k: 'arena', lv: 1, snap }); return B; }
+// 打完：記次數、勝敗（積分存在伺服器）
+function arenaDone(win) { const A = arenaSt(); A.n++; if (win) A.w = (A.w || 0) + 1; else A.l = (A.l || 0) + 1; qDaily('arena', 1); return ''; }
+ACTS.push('arenaSetDef');
+
 const GRANTMAIL = {
   gem: d => ({ n: 'GM 的禮物', d: d.note || '', g: { gem: d.n || 0 } }),
   topup: d => ({ n: '儲值到帳', d: (TOPUP.find(t => t.id === d.id) || {}).n || '', k: 'topup', keep: 1 }),
@@ -2984,7 +3113,7 @@ ACTS.push('buyMShop', 'trialTix');
 
 // ================= 公會（存檔裡只放：公會快照 S.guild、公會幣 S.cur.gc、頭目次數 S.gb） =================
 // 公會本身（成員、等級、申請）放在伺服器的資料表；S.guild 是伺服器每次同步時寫進來的快照
-const GUILD_LV = 20, GUILD_COST = 500, GUILD_MAXLV = 10;
+const GUILD_LV = 10, GUILD_COST = 500, GUILD_MAXLV = 10;
 const GLVEXP = [0, 300, 800, 1600, 2800, 4500, 7000, 10500, 15000, 21000];   // 升到第 i+1 級要累積的經驗
 const gCap = lv => 20 + 2 * (lv - 1);
 const GRANKN = ['會長', '副會長', '幹部', '成員'], GRANKMAX = [1, 2, 5, 99];
@@ -3079,5 +3208,5 @@ function stageUpgrade() {
 }
 const gmFlag = k => !!(GMX && S && S.gm && S.gm[k]);
 const FN = {}; for (const n of [...ACTS, ...SECRET]) FN[n] = eval(n);
-return { R: { weekId, today, gbTier, GBTIERREW, GLVEXP, GSIGN, GDON, GDON_MAX, GUILD_LV, GUILD_COST, GUILD_MAXLV, gCap, GRANKMAX, GRANKN, acctLv: () => acctLv() }, getS: () => S, setS: v => { S = v; }, setGm: v => { GMX = v; }, setRng: f => { RNGF = f; }, getB: () => B, simBattle, newState, housekeep, fixSave, applyGrant, FN, ACTS, SECRET };
+return { R: { weekId, today, arenaSim, arenaBot, arenaDone, arenaLeft, arenaDelta, arenaWkGem, ARENA_PTS0, ARENA_FREE, gbTier, GBTIERREW, GLVEXP, GSIGN, GDON, GDON_MAX, GUILD_LV, GUILD_COST, GUILD_MAXLV, gCap, GRANKMAX, GRANKN, acctLv: () => acctLv() }, getS: () => S, setS: v => { S = v; }, setGm: v => { GMX = v; }, setRng: f => { RNGF = f; }, getB: () => B, simBattle, newState, housekeep, fixSave, applyGrant, FN, ACTS, SECRET };
 }
