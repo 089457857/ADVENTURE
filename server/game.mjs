@@ -87,6 +87,8 @@ const COMP = [
   ['mira', '米拉', 'R', 'sag', '見習修女，心地善良', '單體補血', 'steady', null, '「請不要受傷了……」', 1],
   ['ade', '阿德', 'R', 'sag', '見習僧侶，唸經唸到自己睡著', '補血量隨機，有時很多有時很少', 'randHeal', null, '「南無……zzz……」'],
   ['susan', '蘇珊', 'R', 'sag', '鄰居大嬸，用雞湯幫大家補血', '補血量少，但會解除異常狀態', 'cleanseHeal', null, '「來，喝碗雞湯就好了。」'],
+  // 特別夥伴：主線最終頭目「L」，通關後加入（不在招募池、不能用結晶合成）
+  ['legend', 'L', 'SSR', 'war', '前任最強冒險家，打遍天下無敵手，無聊到想把世界拆了', '四種型態：赤手、騎士、戰士、盜賊。放完大招就依戰況切換型態', null, 'legend', '「終於……來了個像樣的。」', 1],
 ].map(a => ({ id: a[0], n: a[1], r: a[2], job: a[3], desc: a[4], feat: a[5], trait: a[6], ult: a[7], line: a[8], task: !!a[9] }));
 const CMAP = {}; COMP.forEach(c => CMAP[c.id] = c);
 
@@ -340,6 +342,7 @@ const jobOf = id => id === 'hero' ? S.hero.job : CMAP[id].job;
 const nameOf = id => id === 'hero' ? S.name : CMAP[id].n;
 const rarOf = id => id === 'hero' ? 'SSR' : CMAP[id].r;
 function jobName(id) {
+  if (id === 'legend') return '鬥氣・四型態';
   if (id !== 'hero') return JOBS[CMAP[id].job].n;
   const h = S.hero; if (h.job === 'adv') return '冒險家';
   return (h.awak ? '覺醒・' : '') + JOBTIER[h.job][Math.min(4, h.jt - 1)];
@@ -609,13 +612,14 @@ function gearLine(it) {
 }
 function canWear(id, it) {
   const job = jobOf(id);
+  if (id === 'legend') return Math.floor(charOf(id).rank / 3) >= it.tier;   // L：什麼裝備都能穿（含各職業專屬）
   if (it.job && job !== 'adv' && it.job !== job) return false;
   if (it.slot === 'wpn' && job !== 'adv' && it.job !== job) return false;
   return Math.floor(charOf(id).rank / 3) >= it.tier;
 }
 function wearWhy(id, it) {
   const job = jobOf(id);
-  if ((it.job || it.slot === 'wpn') && job !== 'adv' && it.job !== job) return `${JOBS[it.job].n}專屬`;
+  if (id !== 'legend' && (it.job || it.slot === 'wpn') && job !== 'adv' && it.job !== job) return `${JOBS[it.job].n}專屬`;
   if (Math.floor(charOf(id).rank / 3) < it.tier) return `需要 ${TIERS[it.tier]} 階`;
   return '';
 }
@@ -1410,6 +1414,7 @@ function chooseTarget(u) {
   const al = alive(opTeam(u)); if (!al.length) return null;
   const forced = al.filter(x => bval(x, 'taunt') > 0);
   if (forced.length) return pickNear(u, forced);                      // 主動嘲諷：一定被拉去，不管有沒有空位
+  if (u.form === 'bare' && u.lsk) { const k = legStrong(u); if (k) return k; }   // L 赤手（渴戰）：專挑最強的打
   const passive = al.filter(passiveTaunter);
   if (passive.length && brnd() < 0.6) { const k = pickNear(u, passive); if (!isMelee(u) || freeSlot(u, k) >= 0) return k; }
   const melee = isMelee(u), open = x => !melee || freeSlot(u, x) >= 0;
@@ -1673,6 +1678,8 @@ function hurt(t, d, src, isDot) {
   d *= 1 - Math.min(0.9, bval(t, 'guard'));
   // 不動要塞：替隊友承受
   if (t.side === 0 && !isDot) { const fort = B.heroes.find(x => x.alive && x !== t && bval(x, 'fortress') > 0); if (fort) { t = fort; d *= 0.5; } }
+  // L 騎士型態（硬接）：隊友血量低於 30% 時替他承受 40%
+  if (t.side === 0 && !isDot && !t.lsk && t.hp < t.mhp * 0.3) { const L = B.heroes.find(x => x.alive && x.lsk && x.form === 'kni'); if (L) { const part = d * 0.4; d -= part; fx('hit', L, hurt(L, part * skMul(L, 'inc', src, {}), src, 2)); } }
   d = Math.max(1, Math.round(d));
   if (t.side === 0 && d === 1 && !isDot) S.st.oneDmg++;
   let rest = d;
@@ -1723,7 +1730,7 @@ function bossBlast(u) {
 }
 function ultimate(u) {
   const my = u.side === 0 ? B.heroes : B.foes, op = u.side === 0 ? B.foes : B.heroes;
-  if (u.skU) { logp(`${u.n}施放了「${u.ultN}」！` + (u.line && brnd() < 0.6 ? ' ' + u.line : ''), 1); fx('ult', u); B._fxs = { u, lv: 2, n: u.ultN }; skUlt(u); B._fxs = null; return; }
+  if (u.skU) { logp(`${u.n}施放了「${u.ultN}」！` + (u.line && brnd() < 0.6 ? ' ' + u.line : ''), 1); fx('ult', u, u.ultN); B._fxs = { u, lv: 2, n: u.ultN }; skUlt(u); B._fxs = null; return; }
   const name = ULTN[u.ult] || '大招';
   if (u.ult === 'bossBlast') { u.charge = 2.5; logp(`${u.n}正在蓄力${u.ultN ? '「' + u.ultN + '」' : ''}……（快用閃光彈或無敵瞬間！）`, 1); return; }
   logp(`${u.n}施放了「${name}」！` + (u.line && brnd() < 0.6 ? ' ' + u.line : ''), 1); fx('ult', u);
@@ -2429,6 +2436,88 @@ SK.susan = [
   SKP('守望相助', '補前排隊友 +#0%', [[15, 25]], { healOut: (u, V, t) => t && colOf(t) === 0 ? 1 + pct(V[0]) : 1 }),
 ];
 
+// ================= L（四型態：赤手、騎士、戰士、盜賊） =================
+// 開場赤手；每次放完大招就換成別的型態（這一輪還沒出現過的），四種都出現過一輪就得到「頂點」（全數值提升，最多 2 層）
+const LFORM = { bare: { n: '赤手', job: 'adv', col: '#ffd86a' }, kni: { n: '騎士', job: 'kni', col: '#fff0a8' }, war: { n: '戰士', job: 'war', col: '#ff7a3a' }, rog: { n: '盜賊', job: 'rog', col: '#c08aff' } };
+const LFORMS = ['bare', 'kni', 'war', 'rog'];
+const lf = (fm, d) => Object.assign(d, { fm: LFORM[fm].n, lfm: fm });
+// 最強的敵人：頭目 → 菁英 → 血量上限最高
+function legStrong(u) { const l = skE(u); if (!l.length) return null; const b = l.filter(x => x.big); if (b.length) return b[0]; const e = l.filter(x => x.elite), p = e.length ? e : l; return p.reduce((a, x) => x.mhp > a.mhp ? x : a, p[0]); }
+SK.legend = [
+  SKP('鬥氣化形', '放完大招就依戰況換成別的型態（四種輪過一遍才會重複），換型態時鬥氣爆發對附近敵人 #0 倍、回 #1% 血；四種型態都用過一輪得到「頂點」：全數值 +#2%（最多 2 層）', [[1, 1.2], [5, 7], [15, 18]],
+    { stat: (u, V) => 1 + (u._apex || 0) * pct(V[2]), ultDone: (u, V) => legSwitch(u, V) }),
+  lf('bare', SKU('天破拳', '衝到最強的敵人面前連打 12 拳共 #0 倍，最後一拳的衝擊波貫穿後面整排，每人 #1 倍', [[6, 7, 8], [2, 2.4, 2.8]], (u, V) => {
+    const t = legStrong(u); if (!t) return; u._lt = t;
+    for (let i = 0; i < 12; i++) uh(u, t, V[0] / 12, { sure: 1 });
+    const ts = lineMates(opTeam(u), t, u).filter(x => x !== t); ts.forEach(x => uh(u, x, V[1], { sure: 1 })); countMulti(u, ts.length + 1);
+  })),
+  lf('bare', SKP('渴戰', '赤手時專挑最強的敵人打（頭目優先），對頭目和菁英傷害 +#0%', [[25, 35]], { out: (u, V, t) => t && (t.big || t.elite) ? 1 + pct(V[0]) : 1 })),
+  lf('bare', SKA('崩拳', 8, '連打 3 拳各 #0 倍，最後一拳破架：防禦 -20% 5 秒', [[0.8, 1]], (u, V, t) => { for (let i = 0; i < 3; i++) ah(u, t, V[0]); stA(t, 'brk', 5, u, 0.2); })),
+  lf('kni', SKU('天穹盾擊', '舉鬥氣塔盾衝進敵方前排，每人 #0 倍並暈 1.5 秒；之後撐起穹頂，全隊受傷 -#1% 8 秒，期間 L 被打會反擊 0.5 倍', [[3, 3.5, 4], [30, 35, 40]], (u, V) => {
+    const fr = skFront(u); fr.forEach(x => { uh(u, x, V[0]); stA(x, 'stun', 1.5, u); }); countMulti(u, fr.length);
+    skAl(u).forEach(x => bf(x, 'guard', pct(V[1]), 8)); bf(u, 'ldome', 1, 8);
+  })),
+  lf('kni', SKP('硬接', '受傷 -#0%；每被打一下得 1 層戰意（最多 5 層），下一次攻擊每層 +#1%；隊友血量低於 30% 時替他承受 40% 傷害', [[25, 30], [6, 8]], {
+    inc: (u, V) => 1 - pct(V[0]),
+    hurt: (u, V, src, d, o) => { u._lst = Math.min(5, (u._lst || 0) + 1); if (bval(u, 'ldome') > 0 && src && src.alive && !(o && o.ex) && B.t - (u._lct || -9) > 0.3) { u._lct = B.t; attack(u, src, 0.5, { ex: 1 }); } },
+    out: (u, V, t, o) => { const n = u._lst || 0; if (!n || (o && o.ex)) return 1; u._lst = 0; return 1 + n * pct(V[1]); },
+  })),
+  lf('kni', SKA('鬥氣壁', 10, '全隊護盾（L 血量 #0%），自己嘲諷 3 秒', [[8, 10]], (u, V) => { skAl(u).forEach(x => { x.shield += u.mhp * pct(V[0]); }); bf(u, 'taunt', 1, 3); }, 1)),
+  lf('war', SKU('天斷・迴旋', '鬥氣大劍迴旋 3 圈，每圈對全體 #0 倍；再跳起重砸全體 #1 倍並擊倒 1 秒；每打到一個敵人回 3% 血', [[1.2, 1.4, 1.6], [1.5, 1.8, 2.1]], (u, V) => {
+    const n = skE(u).length; for (let i = 0; i < 3; i++) skE(u).forEach(x => uh(u, x, V[0]));
+    skE(u).forEach(x => { uh(u, x, V[1]); stA(x, 'stun', 1, u); }); healPct(u, u, 0.03 * n); countMulti(u, n);
+  })),
+  lf('war', SKP('群戰', '附近每有 1 個敵人物攻 +#0%（最多 5 個）；普攻順便砍到旁邊一個敵人 #1%', [[5, 6], [50, 60]], {
+    stat: (u, V, k) => k === 'pa' && B ? 1 + Math.min(5, skE(u).filter(x => dist(u, x) <= 30).length) * pct(V[0]) : 1,
+    normal: (u, V, t) => { if (!t) return; const n = nearMates(opTeam(u), t, 22).filter(x => x !== t)[0]; if (n) attack(u, n, pct(V[1]), { ex: 1 }); },
+  })),
+  lf('war', SKA('裂地斬', 9, '劈出一道直線地裂，路上的敵人 #0 倍並減速 3 秒', [[1.6, 1.9]], (u, V, t) => { if (!t) return; const ts = lineMates(opTeam(u), t, u); fx('lane', u, t); ts.forEach(x => { ah(u, x, V[0]); stA(x, 'slow', 3, u); }); })),
+  lf('rog', SKU('千影連殺', '閃身連斬 8 次各 #0 倍（先砍血少的），每殺一個多閃 1 次（最多 +4）；最後十字斬再砍一次所有被砍過的敵人', [[1, 1.2, 1.4]], (u, V) => {
+    let n = 8, ex = 0; const hit = [];
+    for (let i = 0; i < n; i++) { const x = lowR(skE(u)); if (!x) break; uh(u, x, V[0]); if (!hit.includes(x)) hit.push(x); if (!x.alive && ex < 4) { ex++; n++; } }
+    hit.filter(x => x.alive).forEach(x => uh(u, x, V[0])); countMulti(u, hit.length);
+  })),
+  lf('rog', SKP('疾影', '速度 +#0%、閃避 +#1%；殺掉敵人時馬上攻擊最近的另一個敵人（每秒最多 1 次）', [[25, 30], [10, 12]], {
+    stat: (u, V, k) => k === 'spd' ? 1 + pct(V[0]) : 1, dodge: (u, V) => pct(V[1]),
+    kill: (u, V) => { if (B.t - (u._lka || -9) < 1) return; u._lka = B.t; const l = skE(u); if (!l.length) return; const n = l.reduce((a, x) => dist(u, x) < dist(u, a) ? x : a, l[0]); attack(u, n, 1, { ex: 1 }); },
+  })),
+  lf('rog', SKA('瞬刃', 7, '閃到血量比例最低的敵人背後連刺 2 下各 #0 倍；目標血量低於 30% 時必定爆擊', [[1, 1.2]], (u, V) => {
+    const x = lowR(skE(u)); if (!x) return; const c = x.hp / x.mhp < 0.3;
+    u.x = clamp(posX(x) + (u.side === 0 ? 10 : -10), 8, 192); u.y = posY(x); setTgt(u, x);
+    for (let i = 0; i < 2; i++) ah(u, x, V[0], c ? { crit: 1 } : {});
+  })),
+];
+// 換型態：把目前型態的大招、技能、被動換掉（共用的被動、羈絆、陣營加成都保留）
+function legSetForm(u, fm, init) {
+  for (const [h, e] of u._fh || []) { const l = u.skh[h]; if (l) { const i = l.indexOf(e); if (i >= 0) l.splice(i, 1); } }
+  u._fh = []; const L = u.lsk[fm];
+  if (L.P) for (const h in L.P.d.h) { const e = [L.P.d.h[h], L.P.V]; (u.skh[h] = u.skh[h] || []).push(e); u._fh.push([h, e]); }
+  u.skU = L.U; u.ultN = L.U ? L.U.d.n : null;
+  u.ska = L.A ? [{ d: L.A.d, V: L.A.V, cd: init ? L.A.d.cd * brange(0.35, 0.7) : L.A.d.cd * 0.4 }] : [];
+  u.form = fm; u.job = LFORM[fm].job;
+  if (!init) { fx('lform', u, fm); const t = chooseTarget(u); if (t) setTgt(u, t); }
+}
+function legSwitch(u, V) {
+  if (!u.alive || !u.lsk) return;
+  let used = u._lused || (u._lused = [u.form]);
+  let cand = LFORMS.filter(f => f !== u.form && !used.includes(f));
+  if (!cand.length) { used = u._lused = []; cand = LFORMS.filter(f => f !== u.form); }
+  const al = skAl(u), en = skE(u), avg = en.length ? en.reduce((a, x) => a + x.mhp, 0) / en.length : 0;
+  const cond = [
+    ['kni', al.some(x => x !== u && x.hp / x.mhp < 0.35)],                                        // 隊友危險 → 騎士
+    ['bare', en.some(x => x.big || x.elite) || (en.length >= 2 && en.some(x => x.mhp > avg * 2))],   // 硬目標 → 赤手
+    ['rog', en.some(x => x.hp / x.mhp < 0.35)],                                                    // 有快死的 → 盜賊
+    ['war', en.length >= 3],                                                                       // 敵人多 → 戰士
+  ];
+  let fm = (cond.find(([f, ok]) => ok && cand.includes(f)) || [])[0];
+  if (!fm) { const rf = ['kni', 'war', 'rog'][colOf(u)]; fm = cand.includes(rf) ? rf : ['kni', 'war', 'rog', 'bare'].find(f => cand.includes(f)); }
+  legSetForm(u, fm); used.push(fm);
+  logp(`${u.n}的鬥氣化成了${LFORM[fm].n}的型態！`);
+  if (used.length === 4 && (u._apex || 0) < 2) { u._apex = (u._apex || 0) + 1; fx('lapex', u, u._apex); logp(`${u.n}進入了「頂點」！`, 1); }
+  skE(u).filter(x => dist(u, x) <= 32).forEach(x => attack(u, x, V[0], { sk: 1, ex: 1 }));
+  healPct(u, u, pct(V[1]));
+}
+
 // ---------- 等級、解鎖 ----------
 const SK_LV3 = 30, SK_LV4 = 60;   // 第 3、第 4 個技能的解鎖等級
 const skKey = id => id === 'hero' ? 'h_' + (S.hero.jt > 0 ? S.hero.job : 'adv') : id;
@@ -2476,6 +2565,7 @@ function skLevels(id) {
     return { lv: [h.awak ? 3 : jt >= 4 ? 2 : 1, two, h.lv >= SK_LV3 ? two : 0, h.lv >= SK_LV4 ? two : 0], need: ['', '', `Lv ${SK_LV3} 解鎖`, `Lv ${SK_LV4} 解鎖`], up: '三轉：全部 Lv2；覺醒：大招 Lv3' };
   }
   const c = charOf(id), apt = c.apt || 0, r = c.rank || 0, two = apt >= 4 ? 2 : 1;
+  if (id === 'legend') { const uL = apt >= 5 ? 3 : apt >= 2 ? 2 : 1; return { lv: SK.legend.map(d => d.k === 'U' ? uL : d.k === 'A' ? (c.lv >= SK_LV3 ? two : 0) : two), need: SK.legend.map(d => d.k === 'A' ? `Lv ${SK_LV3} 解鎖` : ''), up: '資質 +2：大招 Lv2；+4：其他 Lv2；+5：大招 Lv3' }; }
   return { lv: [apt >= 5 ? 3 : apt >= 2 ? 2 : 1, two, c.lv >= SK_LV3 ? two : 0, c.lv >= SK_LV4 ? two : 0], need: ['', '', `Lv ${SK_LV3} 解鎖`, `Lv ${SK_LV4} 解鎖`], up: '資質 +2：大招 Lv2；+4：其他 Lv2；+5：大招 Lv3' };
 }
 const skVals = (d, L) => (d.v || []).map(a => a[Math.min(L, a.length) - 1]);
@@ -2493,6 +2583,11 @@ function skInit(u) {
   if (u.side !== 0 || !u.id) return;
   const defs = skDefs(u.id), { lv } = skLevels(u.id);
   u.ska = []; u.skh = {}; u.skU = null;
+  if (u.id === 'legend') {   // L：先把四個型態的招式整理好，共用被動先掛上，再換成赤手
+    u.lsk = { bare: {}, kni: {}, war: {}, rog: {} };
+    defs.forEach((d, i) => { const L = lv[i]; if (!L) return; const V = skVals(d, L); if (d.lfm) u.lsk[d.lfm][d.k] = { d, V }; else for (const h in d.h) (u.skh[h] = u.skh[h] || []).push([d.h[h], V]); });
+    u._lused = ['bare']; legSetForm(u, 'bare', 1); return;
+  }
   defs.forEach((d, i) => {
     const L = lv[i]; if (!L) return;
     const V = skVals(d, L);
@@ -2597,7 +2692,7 @@ function splitSpawn(t) {
 // ================= 羈絆 =================
 // 特定夥伴一起上陣（lane：要站同一路）就有加成；開戰時套用
 // ================= 陣營 =================
-// 王國 → 荒野 → 森林 → 暗影 → 王國（前一個剋後一個）；聖光 ⇄ 深淵 互剋。主角是萬用：不剋也不被剋，但算進任何陣營的人數
+// 王國 → 荒野 → 森林 → 暗影 → 王國（前一個剋後一個）；聖光 ⇄ 深淵 互剋。主角和 L 是「神」（萬用）：不剋也不被剋，但算進任何陣營的人數
 const FAC = { king: { n: '王國', c: '#4a8cff' }, wild: { n: '荒野', c: '#e0782a' }, forest: { n: '森林', c: '#3fb05a' }, shadow: { n: '暗影', c: '#9a5ad8' }, light: { n: '聖光', c: '#f0c840' }, abyss: { n: '深淵', c: '#c83a5a' } };
 const FACBEAT = { king: 'wild', wild: 'forest', forest: 'shadow', shadow: 'king', light: 'abyss', abyss: 'light' };
 const FAC_UP = 0.25, FAC_DOWN = 0.15;   // 克制：傷害 +25%；被克制的一方打過去 -15%
@@ -2607,7 +2702,7 @@ const CFAC = {
   sylvie: 'forest', bard: 'forest', augus: 'forest', gugu: 'forest', bibi: 'forest', brown: 'forest', cici: 'forest', lily: 'forest', wood: 'forest', fatty: 'forest', granny: 'forest', ade: 'forest', susan: 'forest',
   night: 'shadow', lilith: 'shadow', karen: 'shadow', fox: 'shadow', mouth: 'shadow', twins: 'shadow', can: 'shadow', fireguy: 'shadow', rat: 'shadow', afei: 'shadow', knife: 'shadow', tom: 'shadow',
 };
-const facOf = id => id === 'hero' ? 'any' : CFAC[id] || null;
+const facOf = id => id === 'hero' || id === 'legend' ? 'any' : CFAC[id] || null;   // 主角、L：陣營「神」（萬用）
 // 地區的主要陣營（約 7 成怪物和頭目）；虛空是混合
 const REGFAC = ['forest', 'wild', 'shadow', 'king', 'light', 'abyss', null];
 const FACKEYS = Object.keys(FAC);
@@ -2763,6 +2858,7 @@ const GRANTMAIL = {
   newbie: () => ({ n: '新手禮包', d: '寶石 600、金幣 20,000、自選 SR 夥伴 1 隻', k: 'newbie', keep: 1 }),
   bind: d => ({ n: '綁定帳號福利', d: '謝謝你綁定帳號！', g: { gem: d.n || 0 } }),
   mail: d => ({ n: d.n || '通知', d: d.d || '', g: d.g || {}, days: d.days }),
+  comp: d => ({ n: d.n || '特別夥伴', d: d.d || '', k: 'comp', x: { id: d.id }, keep: 1 }),   // GM 送夥伴（例如測試用的 L）
 };
 function mailAdd(m) {
   S.mail = S.mail || []; S.mailN = (S.mailN || 0) + 1;
@@ -2789,6 +2885,7 @@ function mailClaimAll() {
 // 儲值、月卡這些特殊項目（原本 GM 直接發，現在領信才生效）
 function mailSpecial(k, d) {
   if (k === 'topup') return topupGrant(d.id) ? '寶石已入帳（首次購買雙倍）' : '寶石已入帳';
+  if (k === 'comp') { const id = d.id; if (!CMAP[id]) return ''; if (S.comps[id]) return `${CMAP[id].n}已經在隊伍名單裡了`; S.comps[id] = { lv: Math.max(1, acctLv()), exp: 0, rank: S.hero.rank || 0, apt: 0, gear: {} }; if (typeof achCheck === 'function') achCheck(); return `${CMAP[id].n}加入了！`; }
   if (k === 'mcard') { monthCardGrant(); return '月卡開通了'; }
   if (k === 'passprem') { pass().prem = 1; return '通行證進階線開通了'; }
   if (k === 'newbie') { S.packs = S.packs || {}; S.packs.newbie = Object.assign(S.packs.newbie || {}, { got: 1 }); S.cur.gem += 600; S.cur.gold += 20000; S.pendSR = (S.pendSR || 0) + 1; return '寶石 600、金幣 20,000'; }
