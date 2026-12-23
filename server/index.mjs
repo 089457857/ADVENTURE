@@ -55,6 +55,9 @@ function init() {
     await q(`create index if not exists gmem_gid_ix on adv.gmem(gid)`);
     await q(`create table if not exists adv.gapp (gid int not null references adv.guilds(id) on delete cascade, uid int not null references adv.users(id) on delete cascade, at timestamptz not null default now(), primary key (gid, uid))`);
     await q(`alter table adv.users add column if not exists gleft_at timestamptz`);
+    // 競技場：每個玩家的積分和防守快照；arena_wk 記錄哪幾週已經結算過
+    await q(`create table if not exists adv.arena (uid int primary key references adv.users(id) on delete cascade, name text not null default '', power int not null default 0, pts int not null default 1000, w int not null default 0, l int not null default 0, snap jsonb, updated_at timestamptz not null default now())`);
+    await q(`create table if not exists adv.arena_wk (wk text primary key, at timestamptz not null default now())`);
     // 一次性：送 L 給 booy1102 試玩（已經送過就不會再送）
     await q(`insert into adv.grants(uid, kind, data, note) select u.id, 'comp', '{"id":"legend","n":"特別夥伴：L","d":"試玩用的特別夥伴"}'::jsonb, 'L 試玩' from adv.users u
       where u.acc_l = 'booy1102' and not exists (select 1 from adv.grants g where g.uid = u.id and g.kind = 'comp' and g.data->>'id' = 'legend')`);
@@ -131,6 +134,16 @@ async function applyGrants(G, c, u, out) {
   for (const g of gs) out.push({ kind: g.kind, data: g.data, note: g.note, extra: gApply(G, g.kind, g.data) });
 }
 const gApply = (G, k, d) => { try { return G.applyGrant(k, d) || ''; } catch (e) { return ''; } };
+// 競技場每週結算：新的一週第一次有人進競技場時，照積分名次寄寶石，積分往 1000 拉回一半
+async function arenaSettle(c) {
+  const wk = GR.weekId(), ins = (await c.query('insert into adv.arena_wk(wk) values($1) on conflict do nothing returning wk', [wk])).rows[0];
+  if (!ins) return;
+  const first = +(await c.query('select count(*) from adv.arena_wk')).rows[0].count === 1;
+  if (first) return;   // 第一次開張：沒有上一週可以結算
+  const rows = (await c.query('select uid, pts from adv.arena where w + l > 0 order by pts desc, uid')).rows;
+  for (let i = 0; i < rows.length; i++) await c.query(`insert into adv.grants(uid, kind, data, note) values($1, 'mail', $2, '競技場週獎勵')`, [rows[i].uid, JSON.stringify({ n: '競技場週獎勵', d: `上週名次：第 ${i + 1} 名`, g: { gem: GR.arenaWkGem(i + 1) } })]);
+  await c.query('update adv.arena set pts = 1000 + (pts - 1000) / 2, w = 0, l = 0');
+}
 async function tx(fn) { const c = await pool.connect(); try { await c.query('begin'); const r = await fn(c); await c.query('commit'); return r; } catch (e) { await c.query('rollback').catch(() => { }); throw e; } finally { c.release(); } }
 const randU32 = () => crypto.randomBytes(4).readUInt32LE(0);
 const secretRng = () => crypto.randomBytes(4).readUInt32LE(0) / 4294967296;
@@ -331,6 +344,10 @@ const R = {
         finally { G.setRng(null); }
       }
       if (out.r === undefined) out.r = null;
+      if (fn === 'arenaSetDef' && out.r && out.r.snap) {   // 競技場：存防守快照（積分不動）
+        await c.query(`insert into adv.arena(uid, name, power, snap) values($1,$2,$3,$4) on conflict (uid) do update set name=$2, power=$3, snap=$4, updated_at=now()`, [u.id, String(out.r.name || '').slice(0, 20), Math.round(out.r.power || 0), JSON.stringify(out.r.snap)]);
+        out.r = { ok: 1, power: out.r.power };
+      }
       if (fn === 'gbossDone' && out.r && out.r.dmg > 0 && d.guild) {   // 公會頭目：傷害記到公會（換週先結算）
         const g = await lockGuild(c, d.guild.id); if (g) { await gSettle(c, g); const wk = GR.weekId();
           await c.query('update adv.guilds set boss_dmg=boss_dmg+$2 where id=$1', [g.id, out.r.dmg]);
@@ -343,6 +360,38 @@ const R = {
     await c.query('delete from adv.acts where uid=$1 and at < now() - interval \'3 days\'', [u.id]);
     const ver = s.ver + 1; await writeSave(c, u, G.getS(), ver);
     return { S: G.getS(), ver, res, grants, now: Date.now() };
+  }),
+  // ---------- 競技場 ----------
+  // 名單：我的積分、名次，3 個對手（積分接近的真人，不夠補電腦），前 10 名
+  'POST /arena/list': async (b, ctx, u) => tx(async c => {
+    await arenaSettle(c);
+    const me = (await c.query('select pts, w, l, snap is not null as def, power from adv.arena where uid=$1', [u.id])).rows[0] || { pts: 1000, w: 0, l: 0, def: false, power: 0 };
+    const rank = +(await c.query('select count(*) from adv.arena where pts > $1', [me.pts])).rows[0].count + 1;
+    const real = (await c.query('select uid, name, power, pts from adv.arena where uid<>$1 and snap is not null order by abs(pts-$2), random() limit 3', [u.id, me.pts])).rows.map(r => ({ id: 'u' + r.uid, name: r.name, power: r.power, pts: r.pts }));
+    const s = await lockSave(c, u), lv = Math.max(1, +(s.data.hero && s.data.hero.lv) || 1), wk = GR.weekId(), day = new Date().toISOString().slice(0, 10);
+    const bots = [-2, 0, 2].map((dl, i) => ({ id: `b${day}:${u.id}:${i}:${Math.max(1, lv + dl)}`, bot: 1, lv: Math.max(1, lv + dl), pts: me.pts + dl * 15 }));
+    const opps = real.concat(bots).slice(0, 3);
+    const top = (await c.query('select name, pts, power from adv.arena order by pts desc limit 10')).rows;
+    return { me: { ...me, rank }, opps, top, wk };
+  }),
+  // 挑戰：伺服器用同一份規則打完，回傳種子讓手機重播
+  'POST /arena/fight': async (b, ctx, u) => tx(async c => {
+    await arenaSettle(c);
+    const G = makeGame(), s = await lockSave(c, u), d = s.data;
+    G.setS(d); if (!s.srv) G.fixSave(); d.guild = await gsnap(c, u.id); if (d.introDone) G.housekeep();
+    if (G.R.arenaLeft() < 1) throw new E(400, '今天的挑戰次數用完了');
+    const id = String(b.opp || ''); let snap, oppUid = 0, oppPts;
+    if (id[0] === 'b') { const lv = +id.split(':').pop() || 1; snap = G.R.arenaBot(id, lv); }
+    else { oppUid = +id.slice(1); if (!oppUid || oppUid === u.id) throw new E(400, '對手不存在'); const r = (await c.query('select snap, pts from adv.arena where uid=$1 for update', [oppUid])).rows[0]; if (!r || !r.snap) throw new E(400, '對手不存在'); snap = r.snap; oppPts = r.pts; }
+    const seed = randU32(), B = G.R.arenaSim(snap, seed), win = !!B.win;
+    await c.query('insert into adv.arena(uid, name) values($1,$2) on conflict do nothing', [u.id, String(d.name || '').slice(0, 20)]);
+    const mine = (await c.query('select pts from adv.arena where uid=$1 for update', [u.id])).rows[0].pts;
+    const op = oppPts != null ? oppPts : mine, delta = G.R.arenaDelta(mine, op, win);
+    await c.query(`update adv.arena set pts=greatest(0, pts+$2), w=w+$3, l=l+$4, name=$5, updated_at=now() where uid=$1`, [u.id, delta, win ? 1 : 0, win ? 0 : 1, String(d.name || '').slice(0, 20)]);
+    if (oppUid) await c.query('update adv.arena set pts=greatest(0, pts-$2) where uid=$1', [oppUid, delta]);
+    G.R.arenaDone(win);
+    const ver = s.ver + 1; await writeSave(c, u, G.getS(), ver);
+    return { win, seed, snap, delta, pts: mine + delta, S: G.getS(), ver, now: Date.now() };
   }),
   // ---------- 公會 ----------
   'POST /guild/me': async (b, ctx, u) => tx(c => gInfo(c, u)),
@@ -493,7 +542,7 @@ const R = {
     return { ver: r.rows[0].ver, at: +new Date(r.rows[0].updated_at) };
   },
 };
-const NEEDUSER = new Set(['POST /guild/me', 'POST /guild/list', 'POST /guild/create', 'POST /guild/apply', 'POST /guild/cancel', 'POST /guild/review', 'POST /guild/kick', 'POST /guild/rank', 'POST /guild/transfer', 'POST /guild/notice', 'POST /guild/leave', 'POST /guild/sign', 'POST /guild/donate', 'POST /bind', 'POST /delete', 'POST /undelete', 'POST /state', 'POST /migrate', 'POST /act', 'POST /me', 'POST /password', 'POST /reccode', 'POST /logins', 'POST /load', 'POST /save', 'POST /claim', 'POST /gm/find', 'POST /gm/grant', 'POST /gm/freeze']);
+const NEEDUSER = new Set(['POST /arena/list', 'POST /arena/fight', 'POST /guild/me', 'POST /guild/list', 'POST /guild/create', 'POST /guild/apply', 'POST /guild/cancel', 'POST /guild/review', 'POST /guild/kick', 'POST /guild/rank', 'POST /guild/transfer', 'POST /guild/notice', 'POST /guild/leave', 'POST /guild/sign', 'POST /guild/donate', 'POST /bind', 'POST /delete', 'POST /undelete', 'POST /state', 'POST /migrate', 'POST /act', 'POST /me', 'POST /password', 'POST /reccode', 'POST /logins', 'POST /load', 'POST /save', 'POST /claim', 'POST /gm/find', 'POST /gm/grant', 'POST /gm/freeze']);
 const NEEDGM = new Set(['POST /gm/find', 'POST /gm/grant', 'POST /gm/freeze']);
 // GM 能發的東西：寶石、儲值方案（照首購雙倍規則）、月卡、通行證進階線、新手禮包
 const GRANTK = new Set(['gem', 'topup', 'mcard', 'passprem', 'newbie', 'mail', 'comp']);

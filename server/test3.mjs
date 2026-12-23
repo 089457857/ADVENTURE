@@ -7,8 +7,8 @@ async function user(lv, gem) {
   d.comps.leo = { lv: 30, exp: 0, rank: 6, apt: 0, gear: {} }; d.team = [null, 'hero', null, null, 'leo', null, null, null, null]; d.hero.lv = 30;
   await call('/migrate', { token: g.token, data: d }); const s = await call('/state', { token: g.token }); return { t: g.token, S: s.j.S };
 }
-const A = await user(25, 1000), Bu = await user(25, 0), C = await user(10, 0), D = await user(30, 600);
-let r = await call('/guild/create', { token: C.t, name: '低等' }); ok(r.st === 400 && /Lv20/.test(r.j.error), '等級不夠不能建 ' + r.j.error);
+const A = await user(25, 1000), Bu = await user(25, 0), C = await user(5, 0), D = await user(30, 600);
+let r = await call('/guild/create', { token: C.t, name: '低等' }); ok(r.st === 400 && /Lv10/.test(r.j.error), '等級不夠不能建 ' + r.j.error);
 r = await call('/guild/create', { token: Bu.t, name: '沒錢' }); ok(r.st === 400 && /寶石/.test(r.j.error), '寶石不夠');
 r = await call('/guild/create', { token: A.t, name: '屁眼騎士團' }); ok(r.st === 200 && r.j.S.cur.gem === 500 && r.j.S.guild && r.j.S.guild.rank === 0, '建立公會扣 500、快照');
 r = await call('/guild/create', { token: D.t, name: '屁眼騎士團' }); ok(r.st === 400 && /有人用/.test(r.j.error), '名稱重複');
