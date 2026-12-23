@@ -309,7 +309,7 @@ html:has(#sheet.on),html:has(#dlg.on){overflow:hidden}html:has(#sheet.on) body,h
 .ftag{display:inline-block;color:#fff;font-size:11px;line-height:1;padding:3px 6px;border-radius:8px;vertical-align:2px;margin-left:4px}
 .fdot{display:inline-block;width:8px;height:8px;border-radius:50%;vertical-align:0}
 </style></head><body><div id="vnew"></div><div id="net"></div><div id="busy"><div class="bx">處理中…</div></div><div id="app"></div><div class="tabs"></div><div id="bat"></div><div id="sheet"><div class="in"></div></div><div id="toast"></div><div id="dlg"></div><div id="tut"></div><script>
-const BUILD = '1798056835';
+const BUILD = '1798057790';
 // 冒險這件小事 — 遊戲資料
 const JOBS = {
   adv:  { n: '冒險家', row: 'front', atk: 'p', base: { hp: 120, pa: 14, ma: 10, pd: 8, md: 8, spd: 100, agi: 10, hit: 95 } },
@@ -1026,23 +1026,44 @@ function starConds(r, s) {
   return ['clear', a, b];
 }
 function stageWaves(r, s) { return seeded('w' + r + '-' + s + '-' + ((S && S.rs) >>> 0), () => stageWaves0(r, s)); }
-function stageWaves0(r, s) {
-  const L = REGIONS[r].L, lv = stageLv(r, s), waves = [];
-  const lay = Math.min(4, Math.floor((s - 1) / 4));
-  const mobs = L[lay];
-  if (s === MIDS || s === NSTG) {   // 頭目關：頭目加幾隻小怪
-    const big = s === NSTG ? 2 : 1, boss = big === 2 ? REGIONS[r].boss : REGIONS[r].mid;
-    const nm = r === 0 && s === MIDS ? 1 : ri(1, 3) + (big === 2 ? 0 : -1);
-    const minions = []; for (let i = 0; i < Math.max(0, Math.min(3, nm)); i++) minions.push({ n: pick(mobs), lv });
-    waves.push({ boss: { n: boss, lv: lv + 1, big }, mobs: minions });
-  } else {
-    // 一關一波：新手區少一點，之後 4～6 隻
-    const cnt = r === 0 ? (s <= 2 ? 2 : s <= 5 ? 3 : s <= 13 ? 4 : 5) : Math.min(6, 4 + Math.floor(s / 7));
-    const ms = []; for (let i = 0; i < cnt; i++) ms.push({ n: pick(mobs), lv });
-    waves.push({ mobs: ms });
-    if (rand01() < 0.45) ms[0].elite = 1;   // 菁英怪：有機會出現 1 隻
+// ---------- 關卡編排：每一關的敵人固定（每個玩家都一樣），用規則排好，再用 STAGEFIX 個別調整 ----------
+// 小怪數量：蘑菇森林 2→3→4→5；其他區 第 1～6 關 4 隻、7～13 關 5 隻、14～19 關 6 隻（第 5 區以後 5 隻：後期 6 隻火力太強）；菁英關（5、15）少 1 隻
+// 組合：這一批怪輪流出場；補師（sag）最多 1 隻（多了會變成打不死、拖到時間到）；菁英由這批最硬的（坦克＞戰士）擔任，站最前面
+// 頭目關：小弟固定（蘑菇森林第 10 關 1 隻，其他 2 隻）
+const STAGEFIX = {};   // '區-關': { n: 隻數 } 或 { m: [怪名...] }：模擬後個別調整用
+function stageMobCount(r, s) {
+  if (s === MIDS || s === NSTG) return r === 0 && s === MIDS ? 1 : 2;
+  const c = r === 0 ? (s <= 2 ? 2 : s <= 5 ? 3 : s <= 13 ? 4 : 5) : (s <= 6 ? 4 : s <= 13 ? 5 : r >= 4 ? 5 : 6);
+  return s % 5 === 0 ? c - 1 : c;
+}
+function stageMobs(r, s) {
+  const fx = STAGEFIX[(r + 1) + '-' + s] || {};
+  if (fx.m) return fx.m.slice();
+  const lay = Math.min(4, Math.floor((s - 1) / 4)), pool = REGIONS[r].L[lay], n = fx.n || stageMobCount(r, s);
+  const jobOfM = name => monStats({ n: name, lv: 1 }, 0).job, isHeal = name => jobOfM(name) === 'sag';
+  const healMax = 1, out = [];
+  // 從關卡編號決定起點，同一批的四關組合不會一模一樣
+  for (let i = 0, k = s; out.length < n && i < n * 4; i++, k++) {
+    const name = pool[k % pool.length];
+    if (isHeal(name) && out.filter(isHeal).length >= healMax) continue;
+    out.push(name);
   }
-  return waves;
+  while (out.length < n) out.push(pool.find(x => !isHeal(x)) || pool[0]);
+  return out;
+}
+function stageWaves0(r, s) {
+  const lv = stageLv(r, s), names = stageMobs(r, s);
+  if (s === MIDS || s === NSTG) {   // 頭目關：頭目＋固定的小弟
+    const big = s === NSTG ? 2 : 1, boss = big === 2 ? REGIONS[r].boss : REGIONS[r].mid;
+    return [{ boss: { n: boss, lv: lv + 1, big }, mobs: names.map(n => ({ n, lv })) }];
+  }
+  const ms = names.map(n => ({ n, lv }));
+  if (s % 5 === 0) {   // 菁英關：這批最硬的當菁英，站最前面
+    const rank = m => { const j = monStats({ n: m.n, lv: 1 }, 0).job; return j === 'kni' ? 0 : j === 'war' ? 1 : 2; };
+    let bi = 0; ms.forEach((m, i) => { if (rank(m) < rank(ms[bi])) bi = i; });
+    const [e] = ms.splice(bi, 1); e.elite = 1; ms.unshift(e);
+  }
+  return [{ mobs: ms }];
 }
 const SCALE = { a: 0.009, d: 0.006 }, MRK = 0.075;
 const MONMUL = { hp: 1.8, at: 1.1 };   // 怪物整體強度（平衡用）
