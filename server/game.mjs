@@ -1339,7 +1339,7 @@ function spawnWave() {
     B.foes.push(mkUnit(1, w.boss, 4));
     logp(`${w.boss.n}出現了！`, 1);
   } else autoPlace(w.mobs).forEach(([m, p]) => B.foes.push(mkUnit(1, m, p)));
-  for (const h of B.heroes) { h.buffs = h.buffs.filter(b => b.aura); h.next = brange(0.2, 1.2); h.charge = 0; h.stun = h.freeze = h.confuse = 0; }
+  for (const h of B.heroes) { h.buffs = h.buffs.filter(b => b.aura); h.next = brange(0.2, 1.2); h.charge = 0; h.stun = h.freeze = h.confuse = 0; h._shd = 0; }
 }
 const alive = a => a.filter(u => u.alive);
 const colOf = u => u.big ? 1 : Math.floor(u.pos / 3);   // 開場的格子（只用在統計）
@@ -1401,6 +1401,7 @@ function homeE(u) {
 }
 const MOVESPD = 55;
 const reachOf = t => t.big ? 30 : 19;          // 近戰站在目標旁邊多遠
+const reachU = (u, t) => reachOf(t) + (u.lsk && u.form === 'kni' ? 12 : 0);   // L 騎士型態：長矛搆得比較遠
 const ringCap = t => t.big || bval(t, 'taunt') > 0 ? 4 : 2;   // 一隻目標最多幾個近戰圍（一般 2 個；頭目、主動嘲諷中 4 個），其他人去找別的敵人，不會全部擠在一起
 // 站位：都站在目標「靠我方的那一側」——正前、上斜、下斜（頭目多兩個外側）
 const RING = [[0, 0], [-3, -17], [-3, 17], [6, -30], [6, 30]];
@@ -1411,7 +1412,7 @@ function freeSlot(u, t) { const used = new Set(meleeOn(t, u).map(x => x.slot)); 
 function setTgt(u, t) { u._queued = 0; u._to = null; u.tgt = t; u.mode = 'walk'; u.slot = t && isMelee(u) ? freeSlot(u, t) : 0; u.waitT = 0; u._stall = 0; u._dSpot = null; }
 // 選目標（只在需要換目標時呼叫）
 function chooseTarget(u) {
-  const al = alive(opTeam(u)); if (!al.length) return null;
+  const al = alive(opTeam(u)).filter(x => !x._shd); if (!al.length) return null;
   const forced = al.filter(x => bval(x, 'taunt') > 0);
   if (forced.length) return pickNear(u, forced);                      // 主動嘲諷：一定被拉去，不管有沒有空位
   if (u.form === 'bare' && u.lsk) { const k = legStrong(u); if (k) return k; }   // L 赤手（渴戰）：專挑最強的打
@@ -1437,7 +1438,7 @@ function chooseTarget(u) {
 function advLimit(u) { const m = alive(myTeam(u)).filter(isMelee); if (!m.length) return u.side === 0 ? 192 : 8; const L = u.side === 0 ? Math.max(...m.map(posX)) - 12 : Math.min(...m.map(posX)) + 12; return L; }
 function rangedReach(u, t) { const lim = advLimit(u), x = u.side === 0 ? Math.min(Math.max(posX(u), posX(t) - rangeOf(u)), lim) : Math.max(Math.min(posX(u), posX(t) + rangeOf(u)), lim); return hyp(posX(t) - x, posY(t) - posY(u)) <= rangeOf(u) * 1.05 || hyp(posX(t) - lim, posY(t) - posY(u)) <= rangeOf(u); }
 function needNew(u) {
-  if (!u.tgt || !u.tgt.alive) return u._why = 'dead';
+  if (!u.tgt || !u.tgt.alive || u.tgt._shd) return u._why = 'dead';
   const forced = alive(opTeam(u)).filter(x => bval(x, 'taunt') > 0);
   if (forced.length && !forced.includes(u.tgt)) return u._why = 'taunt';
   if (u.mode === 'wait' && u.waitT >= 2) return u._why = 'wait';
@@ -1472,14 +1473,15 @@ function moveU(u, dt) {
   u.inR = 0;
   if (!u.alive) return;
   if (u.big) { u.inR = 1; u.walk = 0; return; }                     // 頭目不移動
+  if (u._shd) { u.walk = 0; return; }                                 // L 影遁中：不動
   if (u.stun > 0 || u.freeze > 0 || u.charge > 0 || (u.side === 1 && B.timeStop > 0)) { u.walk = 0; return; }
   if (!alive(opTeam(u)).length) { u.tgt = null; const h = homeE(u); stepToward(u, h.x, h.y, dt); return; }
   if (needNew(u)) setTgt(u, chooseTarget(u));
   const t = u.tgt; if (!t) { u.walk = 0; return; }
   u.waitT += dt;
-  if (u._to) { if (settle(u, dt)) { u.mode = isMelee(u) ? (u.mode === 'wait' ? 'wait' : 'fight') : 'stand'; u.inR = u.mode !== 'wait' && dist(u, t) <= (isMelee(u) ? reachOf(t) + (t.big ? 30 : 16) : rangeOf(u) * 1.1) ? 1 : 0; if (!u.inR && u.mode !== 'wait') u.mode = 'walk'; } return; }
+  if (u._to) { if (settle(u, dt)) { u.mode = isMelee(u) ? (u.mode === 'wait' ? 'wait' : 'fight') : 'stand'; u.inR = u.mode !== 'wait' && dist(u, t) <= (isMelee(u) ? reachU(u, t) + (t.big ? 30 : 16) : rangeOf(u) * 1.1) ? 1 : 0; if (!u.inR && u.mode !== 'wait') u.mode = 'walk'; } return; }
   if (isMelee(u)) {
-    const reach = reachOf(t), d = dist(u, t);
+    const reach = reachU(u, t), d = dist(u, t);
     // 站定：已經貼到目標旁邊（不必剛好在格子上）就站住開打，不會再移動、也不會被推
     if (u.mode === 'fight' && d <= reach + (t.big ? 30 : 16)) { u.inR = 1; u.walk = 0; return; }
     const crowded = () => crowdedAt(u, u.x, u.y);
@@ -1578,6 +1580,7 @@ function step(dt) {
   for (const u of all) {
     if (!u.alive || B.over) continue;
     if (u.side === 1 && B.timeStop > 0) continue;
+    if (u._shd) { if (B.t >= u._shd) legEmerge(u); continue; }   // L 影遁：時間到就冒出來
     if (u.stun > 0 || u.freeze > 0) continue;
     if (u.charge > 0) { u.charge -= dt; if (u.charge <= 0) bossBlast(u); continue; }
     u.next -= dt;
@@ -1627,7 +1630,7 @@ function act(u) {
 function countMulti(u, n) { if (u.id === 'hero' && n >= 3) B.hero.multiHit++; }
 function attack(u, t, mul, o) {
   o = o || {};
-  if (!t || !t.alive) return 0;
+  if (!t || !t.alive || t._shd) return 0;
   const magic = JOBS[u.job].atk === 'm';
   fx('strike', u, t);
   o.m = magic;
@@ -1672,7 +1675,7 @@ function attack(u, t, mul, o) {
 }
 function addDot(t, dps, dur, k) { if (t.immDot) return; const ex = t.dot.find(d => d.k === k); if (ex) { ex.t = dur; ex.dps = Math.max(ex.dps, dps); } else t.dot.push({ k, dps, t: dur, acc: 0 }); }
 function hurt(t, d, src, isDot) {
-  if (!t.alive) return 0;
+  if (!t.alive || t._shd) return 0;   // L 影遁：沉在影子裡，什麼都打不到
   if (typeof gmFlag === 'function') { if (t.side === 0 && gmFlag('god')) return 0; if (t.side === 1 && src && src.side === 0 && gmFlag('ohk')) d = Math.max(d, t.hp + 1e6); }   // GM：無敵、一擊必殺
   if (t.side === 0 && B.invul > B.t) return 0;
   d *= 1 - Math.min(0.9, bval(t, 'guard'));
@@ -2028,7 +2031,7 @@ const SKA = (n, cd, d, v, f, self) => ({ k: 'A', n, cd, d, v, f, self: !!self })
 const SKP = (n, d, v, h) => ({ k: 'P', n, d, v, h });
 
 // ---------- 小工具 ----------
-const skE = u => alive(opTeam(u)), skAl = u => alive(myTeam(u));
+const skE = u => alive(opTeam(u)).filter(x => !x._shd), skAl = u => alive(myTeam(u));
 const skFront = u => { const f = frontOf(opTeam(u)); return f.length ? f : skE(u); };
 const skBack = u => { const b = backOf(opTeam(u)); return b.length ? b : skE(u); };
 const skNear = (u, t, r) => t ? nearMates(opTeam(u), t, r) : [];
@@ -2453,7 +2456,7 @@ SK.legend = [
   })),
   lf('bare', SKP('渴戰', '赤手時專挑最強的敵人打（頭目優先），對頭目和菁英傷害 +#0%', [[25, 35]], { out: (u, V, t) => t && (t.big || t.elite) ? 1 + pct(V[0]) : 1 })),
   lf('bare', SKA('崩拳', 8, '連打 3 拳各 #0 倍，最後一拳破架：防禦 -20% 5 秒', [[0.8, 1]], (u, V, t) => { for (let i = 0; i < 3; i++) ah(u, t, V[0]); stA(t, 'brk', 5, u, 0.2); })),
-  lf('kni', SKU('天穹盾擊', '舉鬥氣塔盾衝進敵方前排，每人 #0 倍並暈 1.5 秒；之後撐起穹頂，全隊受傷 -#1% 8 秒，期間 L 被打會反擊 0.5 倍', [[3, 3.5, 4], [30, 35, 40]], (u, V) => {
+  lf('kni', SKU('聖槍・天穹', '舉盾衝進敵方前排、再一槍刺穿，每人 #0 倍並暈 1.5 秒；之後撐起聖光穹頂，全隊受傷 -#1% 8 秒，期間 L 被打會反擊 0.5 倍', [[3, 3.5, 4], [30, 35, 40]], (u, V) => {
     const fr = skFront(u); fr.forEach(x => { uh(u, x, V[0]); stA(x, 'stun', 1.5, u); }); countMulti(u, fr.length);
     skAl(u).forEach(x => bf(x, 'guard', pct(V[1]), 8)); bf(u, 'ldome', 1, 8);
   })),
@@ -2463,7 +2466,7 @@ SK.legend = [
     out: (u, V, t, o) => { const n = u._lst || 0; if (!n || (o && o.ex)) return 1; u._lst = 0; return 1 + n * pct(V[1]); },
   })),
   lf('kni', SKA('鬥氣壁', 10, '全隊護盾（L 血量 #0%），自己嘲諷 3 秒', [[8, 10]], (u, V) => { skAl(u).forEach(x => { x.shield += u.mhp * pct(V[0]); }); bf(u, 'taunt', 1, 3); }, 1)),
-  lf('war', SKU('天斷・迴旋', '鬥氣大劍迴旋 3 圈，每圈對全體 #0 倍；再跳起重砸全體 #1 倍並擊倒 1 秒；每打到一個敵人回 3% 血', [[1.2, 1.4, 1.6], [1.5, 1.8, 2.1]], (u, V) => {
+  lf('war', SKU('天斷・赤翼', '機械翼噴射衝上天空，從空中連斬 3 次，每次對全體 #0 倍；再從天而降重砸全體 #1 倍並擊倒 1 秒；每打到一個敵人回 3% 血', [[1.2, 1.4, 1.6], [1.5, 1.8, 2.1]], (u, V) => {
     const n = skE(u).length; for (let i = 0; i < 3; i++) skE(u).forEach(x => uh(u, x, V[0]));
     skE(u).forEach(x => { uh(u, x, V[1]); stA(x, 'stun', 1, u); }); healPct(u, u, 0.03 * n); countMulti(u, n);
   })),
@@ -2471,8 +2474,8 @@ SK.legend = [
     stat: (u, V, k) => k === 'pa' && B ? 1 + Math.min(5, skE(u).filter(x => dist(u, x) <= 30).length) * pct(V[0]) : 1,
     normal: (u, V, t) => { if (!t) return; const n = nearMates(opTeam(u), t, 22).filter(x => x !== t)[0]; if (n) attack(u, n, pct(V[1]), { ex: 1 }); },
   })),
-  lf('war', SKA('裂地斬', 9, '劈出一道直線地裂，路上的敵人 #0 倍並減速 3 秒', [[1.6, 1.9]], (u, V, t) => { if (!t) return; const ts = lineMates(opTeam(u), t, u); fx('lane', u, t); ts.forEach(x => { ah(u, x, V[0]); stA(x, 'slow', 3, u); }); })),
-  lf('rog', SKU('千影連殺', '閃身連斬 8 次各 #0 倍（先砍血少的），每殺一個多閃 1 次（最多 +4）；最後十字斬再砍一次所有被砍過的敵人', [[1, 1.2, 1.4]], (u, V) => {
+  lf('war', SKA('推進斬', 9, '機械翼噴射，沿著一直線衝刺斬過去，路上的敵人 #0 倍並減速 3 秒', [[1.6, 1.9]], (u, V, t) => { if (!t) return; const ts = lineMates(opTeam(u), t, u); fx('lane', u, t); ts.forEach(x => { ah(u, x, V[0]); stA(x, 'slow', 3, u); }); })),
+  lf('rog', SKU('千影・鎖獄', '化成殘影閃身連斬 8 次各 #0 倍（先砍血少的），每殺一個多閃 1 次（最多 +4）；最後鎖鐮 X 字斬再砍一次所有被砍過的敵人', [[1, 1.2, 1.4]], (u, V) => {
     let n = 8, ex = 0; const hit = [];
     for (let i = 0; i < n; i++) { const x = lowR(skE(u)); if (!x) break; uh(u, x, V[0]); if (!hit.includes(x)) hit.push(x); if (!x.alive && ex < 4) { ex++; n++; } }
     hit.filter(x => x.alive).forEach(x => uh(u, x, V[0])); countMulti(u, hit.length);
@@ -2481,10 +2484,8 @@ SK.legend = [
     stat: (u, V, k) => k === 'spd' ? 1 + pct(V[0]) : 1, dodge: (u, V) => pct(V[1]),
     kill: (u, V) => { if (B.t - (u._lka || -9) < 1) return; u._lka = B.t; const l = skE(u); if (!l.length) return; const n = l.reduce((a, x) => dist(u, x) < dist(u, a) ? x : a, l[0]); attack(u, n, 1, { ex: 1 }); },
   })),
-  lf('rog', SKA('瞬刃', 7, '閃到血量比例最低的敵人背後連刺 2 下各 #0 倍；目標血量低於 30% 時必定爆擊', [[1, 1.2]], (u, V) => {
-    const x = lowR(skE(u)); if (!x) return; const c = x.hp / x.mhp < 0.3;
-    u.x = clamp(posX(x) + (u.side === 0 ? 10 : -10), 8, 192); u.y = posY(x); setTgt(u, x);
-    for (let i = 0; i < 2; i++) ah(u, x, V[0], c ? { crit: 1 } : {});
+  lf('rog', SKA('影遁', 7, '沉進影子裡消失 1 秒（完全無敵、不會被選為目標，範圍攻擊也打不到），再從血量比例最低的敵人背後冒出來連斬 2 下各 #0 倍；目標血量低於 30% 時必定爆擊', [[1, 1.2]], (u, V) => {
+    if (u._shd) return; u._shd = B.t + 1; u._shdV = V[0]; fx('lsink', u);
   })),
 ];
 // 換型態：把目前型態的大招、技能、被動換掉（共用的被動、羈絆、陣營加成都保留）
@@ -2516,6 +2517,14 @@ function legSwitch(u, V) {
   if (used.length === 4 && (u._apex || 0) < 2) { u._apex = (u._apex || 0) + 1; fx('lapex', u, u._apex); logp(`${u.n}進入了「頂點」！`, 1); }
   skE(u).filter(x => dist(u, x) <= 32).forEach(x => attack(u, x, V[0], { sk: 1, ex: 1 }));
   healPct(u, u, pct(V[1]));
+}
+
+// 影遁：1 秒後從血量比例最低的敵人背後冒出來連斬 2 下
+function legEmerge(u) {
+  const V0 = u._shdV || 1; u._shd = 0;
+  const x = lowR(skE(u)); fx('lemerge', u, x); if (!x) return; const c = x.hp / x.mhp < 0.3;
+  u.x = clamp(posX(x) + (u.side === 0 ? 10 : -10), 8, 192); u.y = posY(x); setTgt(u, x);
+  for (let i = 0; i < 2; i++) ah(u, x, V0, c ? { crit: 1 } : {});
 }
 
 // ---------- 等級、解鎖 ----------
