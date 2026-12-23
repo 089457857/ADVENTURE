@@ -481,6 +481,26 @@ function rankUp(id, pickJob) {
   if (id === 'hero') { gskSlotsFix(); qEvent('rank'); }
   return '';
 }
+// 角色重置：加錯經驗、養錯人可以反悔（主角不能重置）
+// 變回 1 級、階級歸零；經驗、升階碎片、升階金幣退 80%；手續費＝目前進度區域打 5 場的金幣；資質不退；穿不了的裝備自動卸下
+const RESET_BACK = 0.8, RESET_FIGHTS = 5;
+function resetInfo(id) {
+  if (id === 'hero') return { no: '主角不能重置' };
+  const c = S.comps[id]; if (!c) return { no: '沒有這個角色' };
+  if (c.lv <= 1 && !c.exp && !c.rank) return { no: '這個角色還沒培養，不用重置' };
+  let exp = c.exp || 0; for (let l = 1; l < c.lv; l++) exp += needExp(l);
+  let shard = 0, gold = 0; for (let r = 0; r < c.rank; r++) { shard += RANKSHARD[r]; gold += rankGold(r); }
+  return { job: jobOf(id), fee: Math.round(battleGold(curRegion()) * RESET_FIGHTS / 10) * 10, exp: Math.floor(exp * RESET_BACK), shard: Math.floor(shard * RESET_BACK), gold: Math.floor(gold * RESET_BACK / 10) * 10 };
+}
+function charReset(id) {
+  const i = resetInfo(id); if (i.no) return i.no;
+  if (S.cur.gold < i.fee) return '金幣不足';
+  spend(i.fee);
+  const c = S.comps[id]; c.lv = 1; c.exp = 0; c.rank = 0;
+  S.xpool += i.exp; S.shard[i.job] += i.shard; S.cur.gold += i.gold;
+  for (const sl of SLOTS) { const it = c.gear[sl] && S.items[c.gear[sl]]; if (it && !canWear(id, it)) unequipSlot(id, sl); }
+  return '';
+}
 const gskSlots = () => S.hero.rank >= 9 ? 3 : S.hero.rank >= 3 ? 2 : 1;
 function gskSlotsFix() { while (S.gsk.eq.length > gskSlots()) S.gsk.eq.pop(); }
 
@@ -2844,6 +2864,7 @@ function pickSRGrant(id) {
   S.comps[id] = { lv: 1, exp: 0, rank: 0, apt: 0, gear: {} }; return '';
 }
 ACTS.push('pickSRGrant');
+ACTS.push('charReset');   // 角色重置
 
 // 帳號等級／經驗池上線前的存檔：帳號等級 = 現在主角的等級，經驗池從 0 開始
 function upgradeSave() { if (!S.acct) S.acct = { lv: (S.hero && S.hero.lv) || 1, exp: 0 }; if (S.xpool == null) S.xpool = 0; if (S.cur.pot > 0) { S.xpool += Math.round(needExp(acctLv()) * 0.8) * S.cur.pot; S.cur.pot = 0; } }

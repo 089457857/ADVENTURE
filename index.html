@@ -309,7 +309,7 @@ html:has(#sheet.on),html:has(#dlg.on){overflow:hidden}html:has(#sheet.on) body,h
 .ftag{display:inline-block;color:#fff;font-size:11px;line-height:1;padding:3px 6px;border-radius:8px;vertical-align:2px;margin-left:4px}
 .fdot{display:inline-block;width:8px;height:8px;border-radius:50%;vertical-align:0}
 </style></head><body><div id="vnew"></div><div id="net"></div><div id="busy"><div class="bx">處理中…</div></div><div id="app"></div><div class="tabs"></div><div id="bat"></div><div id="sheet"><div class="in"></div></div><div id="toast"></div><div id="dlg"></div><div id="tut"></div><script>
-const BUILD = '1798056373';
+const BUILD = '1798056835';
 // 冒險這件小事 — 遊戲資料
 const JOBS = {
   adv:  { n: '冒險家', row: 'front', atk: 'p', base: { hp: 120, pa: 14, ma: 10, pd: 8, md: 8, spd: 100, agi: 10, hit: 95 } },
@@ -786,6 +786,26 @@ function rankUp(id, pickJob) {
   c.rank++;
   if (inf.job) for (const sl of SLOTS) { const it = S.hero.gear[sl] && S.items[S.hero.gear[sl]]; if (it && !canWear('hero', it)) unequipSlot('hero', sl); }
   if (id === 'hero') { gskSlotsFix(); qEvent('rank'); }
+  return '';
+}
+// 角色重置：加錯經驗、養錯人可以反悔（主角不能重置）
+// 變回 1 級、階級歸零；經驗、升階碎片、升階金幣退 80%；手續費＝目前進度區域打 5 場的金幣；資質不退；穿不了的裝備自動卸下
+const RESET_BACK = 0.8, RESET_FIGHTS = 5;
+function resetInfo(id) {
+  if (id === 'hero') return { no: '主角不能重置' };
+  const c = S.comps[id]; if (!c) return { no: '沒有這個角色' };
+  if (c.lv <= 1 && !c.exp && !c.rank) return { no: '這個角色還沒培養，不用重置' };
+  let exp = c.exp || 0; for (let l = 1; l < c.lv; l++) exp += needExp(l);
+  let shard = 0, gold = 0; for (let r = 0; r < c.rank; r++) { shard += RANKSHARD[r]; gold += rankGold(r); }
+  return { job: jobOf(id), fee: Math.round(battleGold(curRegion()) * RESET_FIGHTS / 10) * 10, exp: Math.floor(exp * RESET_BACK), shard: Math.floor(shard * RESET_BACK), gold: Math.floor(gold * RESET_BACK / 10) * 10 };
+}
+function charReset(id) {
+  const i = resetInfo(id); if (i.no) return i.no;
+  if (S.cur.gold < i.fee) return '金幣不足';
+  spend(i.fee);
+  const c = S.comps[id]; c.lv = 1; c.exp = 0; c.rank = 0;
+  S.xpool += i.exp; S.shard[i.job] += i.shard; S.cur.gold += i.gold;
+  for (const sl of SLOTS) { const it = c.gear[sl] && S.items[c.gear[sl]]; if (it && !canWear(id, it)) unequipSlot(id, sl); }
   return '';
 }
 const gskSlots = () => S.hero.rank >= 9 ? 3 : S.hero.rank >= 3 ? 2 : 1;
@@ -3151,6 +3171,7 @@ function pickSRGrant(id) {
   S.comps[id] = { lv: 1, exp: 0, rank: 0, apt: 0, gear: {} }; return '';
 }
 ACTS.push('pickSRGrant');
+ACTS.push('charReset');   // 角色重置
 
 // 帳號等級／經驗池上線前的存檔：帳號等級 = 現在主角的等級，經驗池從 0 開始
 function upgradeSave() { if (!S.acct) S.acct = { lv: (S.hero && S.hero.lv) || 1, exp: 0 }; if (S.xpool == null) S.xpool = 0; if (S.cur.pot > 0) { S.xpool += Math.round(needExp(acctLv()) * 0.8) * S.cur.pot; S.cur.pot = 0; } }
@@ -5492,9 +5513,16 @@ function charSheet(id) {
   // 裝備
   h += `<h3>裝備</h3><div class="box list" style="padding:2px 8px">${SLOTS.map(s => { const it = c.gear[s] && S.items[c.gear[s]]; return `<div class="row" ${on(() => gearPick(id, s))}><span><span class="sub">${SLOTN[s]}</span>　${it ? `${gname(it)}<br><span class="sub" style="font-size:12px">${gearLine(it)}</span>` : '<span class="sub">空</span>'}</span><span class="sub">›</span></div>`; }).join('')}</div>
   <div class="btns mt"><button id="autoeq" ${on(() => { const n = autoEquip(id); toast(n ? `換上了 ${n} 件更好的裝備` : '目前已經是最好的了'); save(); charSheet(id); render(); })}>自動裝備</button><button ${on(() => { unequipAll(id); save(); charSheet(id); render(); })}>一鍵脫裝</button></div>`;
-  if (isH) h += skinBlock();
+  if (isH) h += skinBlock(); else h += resetBlock(id);
   if (FORM) { sheet(h); return; }   // 出發前布陣視窗裡點角色：維持小視窗
   cpOpen(id, h);
+}
+// 重置角色：加錯經驗、養錯人可以反悔
+function resetBlock(id) {
+  const i = resetInfo(id); if (i.no) return '';
+  const back = [i.exp ? `經驗 ${fmt(i.exp)}（回到經驗池）` : '', i.shard ? `${JOBS[i.job].n}碎片 ${fmt(i.shard)}` : '', i.gold ? `金幣 ${fmt(i.gold)}` : ''].filter(Boolean).join('、');
+  return `<h3>重置角色</h3><div class="sub" style="font-size:12.5px">變回 1 級、階級歸零，培養用掉的經驗、碎片、金幣退回 80%。資質不退，穿不了的裝備會自動卸下。</div>
+  <button class="mt" style="width:100%" ${on(() => ask(`確定要重置「${esc(nameOf(id))}」嗎？<br><br>會退回：${back || '無'}<br>手續費：金幣 ${fmt(i.fee)}<br><br>重置後變回 1 級、階級歸零，不能復原。`, '重置', () => { const e = charReset(id); toast(e || '重置完成，資源已退回'); save(); charSheet(id); render(); }))}>重置角色（手續費 金幣 ${fmt(i.fee)}）</button>`;
 }
 function gearPick(id, slot) {
   const c = charOf(id), cur = c.gear[slot] && S.items[c.gear[slot]];
