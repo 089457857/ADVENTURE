@@ -309,7 +309,7 @@ html:has(#sheet.on),html:has(#dlg.on){overflow:hidden}html:has(#sheet.on) body,h
 .ftag{display:inline-block;color:#fff;font-size:11px;line-height:1;padding:3px 6px;border-radius:8px;vertical-align:2px;margin-left:4px}
 .fdot{display:inline-block;width:8px;height:8px;border-radius:50%;vertical-align:0}
 </style></head><body><div id="vnew"></div><div id="net"></div><div id="busy"><div class="bx">處理中…</div></div><div id="app"></div><div class="tabs"></div><div id="bat"></div><div id="sheet"><div class="in"></div></div><div id="toast"></div><div id="dlg"></div><div id="tut"></div><script>
-const BUILD = '1798040727';
+const BUILD = '1798040890';
 // 冒險這件小事 — 遊戲資料
 const JOBS = {
   adv:  { n: '冒險家', row: 'front', atk: 'p', base: { hp: 120, pa: 14, ma: 10, pd: 8, md: 8, spd: 100, agi: 10, hit: 95 } },
@@ -4774,7 +4774,7 @@ function legUltF(u, e, fm) {
     plan = { dur: XS + 1.35, dx: last.x - c.x, dy: last.y - c.y, fxp: { x: last.tx, y: last.ty - 16 }, hit0: B0 + 0.06, schedEnd: XS + 0.5, sched: pts.map((_, j) => B0 + j * BL + 0.06), ph };
     at(0.05, () => { PX.rings.push({ u, t0: PX.now, col: '#c08aff' }); burst(c.x, c.y - 14, 22, ['#8a4aff', '#c08aff', '#2a1040'], 35, 0.6, 2, 10); });
     pts.forEach((pt, j) => at(B0 + j * BL + 0.05, () => { lgFx({ k: 'strip', im: j % 2 ? 'vfx_lg_rslashB' : 'vfx_lg_rslashA', n: 9, dur: 0.3, x: pt.tx, y: pt.ty - 15, w: 72 }); burst(pt.tx, pt.ty - 15, 7, ['#c08aff', '#ffffff'], 45, 0.3, 1.8); shake(1.5); sfx('hit', 0.03); lgImpact(u, [ord[j % Math.max(1, ord.length)]]); }));
-    at(XS + 0.5, () => { const ls = lgFoes(); (ls.length ? ls : ord).forEach(x => { const q = P(x); lgFx({ k: 'xmark', dur: 0.7, x: q.x, y: q.y - 15, s: 20, col: '#b070ff' }); }); lgImpact(u, ls.length ? ls : ord, 1); if (typeof flashBat === 'function') flashBat('#8a4aff'); sfx('crit', 0.06); });
+    at(XS + 0.5, () => { const ls = lgFoes(); (ls.length ? ls : ord).forEach(x => { const q = P(x); lgFx({ k: 'strip', im: 'vfx_lg_rslashA', n: 9, dur: 0.45, x: q.x, y: q.y - 15, w: 90, rot: 0.5 }); lgFx({ k: 'strip', im: 'vfx_lg_rslashA', n: 9, dur: 0.45, t0: PX.now + 0.1, x: q.x, y: q.y - 15, w: 90, rot: -0.5, flip: 1 }); lgFx({ k: 'xmark', dur: 0.5, t0: PX.now + 0.15, x: q.x, y: q.y - 15, s: 14, col: '#b070ff' }); }); lgImpact(u, ls.length ? ls : ord, 1); if (typeof flashBat === 'function') flashBat('#8a4aff'); sfx('crit', 0.06); });
   }
   const end = cd + plan.dur * sc + 0.1 * sc;
   u._mv = { k: 'lu', fm, t0: T0, dur: plan.dur * sc, sc, x0: c.x, y0: c.y, dx: plan.dx, dy: plan.dy, plan };
@@ -4808,7 +4808,7 @@ function lgDrawFx(g, k, now) {
     const t = (now - e.t0) / e.dur; if (t < 0) continue;
     g.save(); g.globalCompositeOperation = 'lighter'; g.lineCap = 'round';
     if (e.k === 'strip') {   // GR 特效影片切成的橫條（黑底，發光疊加）
-      const im = SPR[e.im]; if (im && im.complete && im.naturalWidth) { const fw = im.naturalWidth / e.n, fh = im.naturalHeight, f0 = e.f0 || 0, fn = e.fn || e.n, fi = f0 + Math.min(fn - 1, Math.floor(t * fn)), W = e.w, H = W * fh / fw; g.globalAlpha = e.a == null ? 1 : e.a; g.drawImage(im, fi * fw, 0, fw, fh, (e.x - W * (e.ax ?? 0.5)) * k, (e.y - H * (e.ay ?? 0.5)) * k, W * k, H * k); }
+      const im = SPR[e.im]; if (im && im.complete && im.naturalWidth) { const fw = im.naturalWidth / e.n, fh = im.naturalHeight, f0 = e.f0 || 0, fn = e.fn || e.n, fi = f0 + Math.min(fn - 1, Math.floor(t * fn)), W = e.w, H = W * fh / fw; g.globalAlpha = e.a == null ? 1 : e.a; if (e.flip || e.rot) { g.translate(e.x * k, e.y * k); if (e.rot) g.rotate(e.rot); if (e.flip) g.scale(-1, 1); g.drawImage(im, fi * fw, 0, fw, fh, -W * (e.ax ?? 0.5) * k, -H * (e.ay ?? 0.5) * k, W * k, H * k); } else g.drawImage(im, fi * fw, 0, fw, fh, (e.x - W * (e.ax ?? 0.5)) * k, (e.y - H * (e.ay ?? 0.5)) * k, W * k, H * k); }
     } else if (e.k === 'dome') {
       const im = SPR.vfx_kdome; if (im && im.complete && im.naturalWidth) { const n = 26, fw = im.naturalWidth / n, fh = im.naturalHeight, fi = Math.min(n - 1, Math.floor(t * n)), W = e.w, H = W * fh / fw; g.globalAlpha = 0.9; g.drawImage(im, fi * fw, 0, fw, fh, (e.x - W / 2) * k, (e.y - H) * k, W * k, H * k); }
     } else {
