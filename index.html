@@ -309,7 +309,7 @@ html:has(#sheet.on),html:has(#dlg.on){overflow:hidden}html:has(#sheet.on) body,h
 .ftag{display:inline-block;color:#fff;font-size:11px;line-height:1;padding:3px 6px;border-radius:8px;vertical-align:2px;margin-left:4px}
 .fdot{display:inline-block;width:8px;height:8px;border-radius:50%;vertical-align:0}
 </style></head><body><div id="vnew"></div><div id="net"></div><div id="busy"><div class="bx">處理中…</div></div><div id="app"></div><div class="tabs"></div><div id="bat"></div><div id="sheet"><div class="in"></div></div><div id="toast"></div><div id="dlg"></div><div id="tut"></div><script>
-const BUILD = '1798052294';
+const BUILD = '1798052602';
 // 冒險這件小事 — 遊戲資料
 const JOBS = {
   adv:  { n: '冒險家', row: 'front', atk: 'p', base: { hp: 120, pa: 14, ma: 10, pd: 8, md: 8, spd: 100, agi: 10, hit: 95 } },
@@ -4308,7 +4308,7 @@ const hOf = u => u.side === 0 ? (sprOf(u) ? Math.round(28 * sprScale(u) + (artDi
 
 // ---------- 每一幀 ----------
 function pxInit(wrap) {
-  PX.fth = []; PX.halo = null;
+  PX.fth = []; PX.halo = null; PX.tfSeen = {};
   PX.cv = wrap.querySelector('canvas'); PX.g = PX.cv.getContext('2d');
   const vw = wrap.clientWidth || innerWidth, vh = wrap.clientHeight || innerHeight; PX.LH = Math.max(300, Math.min(520, Math.round(PX.LW * vh / vw))); PX.GY = Math.round(PX.LH * 0.34); const spread = clamp(Math.round(PX.LH * 0.3), 80, 130), bot = PX.LH - 62; ROWY = [bot - spread, bot - spread / 2, bot];
   PX.low = document.createElement('canvas'); PX.low.width = PX.LW; PX.low.height = PX.LH; PX.lg = PX.low.getContext('2d');
@@ -4447,7 +4447,7 @@ function pxDraw(now) {
   };
   for (const { u, p } of all) drawOne(u, p);
   lgDrawFx(g, k, now);   // L 的招式特效（長矛光、刀光、衝擊波、聖光穹頂）
-  if (PX.tf && now < PX.tf.end) {   // 變身：背景變暗，L 和光柱畫在暗幕上面
+  if (PX.tf && now < PX.tf.end && !PX.tf.short) {   // 變身：背景變暗，L 和光柱畫在暗幕上面（短版不壓暗）
     const T = PX.tf, t = (now - T.t0) / T.sc, a = Math.min(1, t / 0.15, (T.end - now) / (0.25 * T.sc));
     PX.tfA = Math.max(0, a);
     if (a > 0) { g.save(); g.fillStyle = `rgba(0,0,0,${(0.5 * a).toFixed(3)})`; g.fillRect(-PX.cv.width, -PX.cv.height, PX.cv.width * 3, PX.cv.height * 3); g.restore(); }
@@ -4885,29 +4885,41 @@ const TF_DUR = 1.3, TF_SW = 0.45;
 const TF_ENTS = { rog: 1.7 }, tfEnt = fm => TF_ENTS[fm] || 1.4;
 // 有 GR 登場影片（ent）的型態：換完型態後播 1.4 秒的登場亮相，整段變長
 function tfHasEnt(fm) { return !!(LGS[fm] && LGS[fm].segs.ent) && !!lgSheet(fm); }
-function tfWhite(now) { const T = PX.tf; if (!T) return 0; const t = (now - T.t0) / T.sc; return t < 0.08 ? 0 : t < TF_SW ? (t - 0.08) / (TF_SW - 0.08) : t < TF_SW + 0.35 ? 1 - (t - TF_SW) / 0.35 : 0; }
+function tfWhite(now) { const T = PX.tf; if (!T) return 0; const t = (now - T.t0) / T.sc, sw = T.sw, a0 = T.short ? 0 : 0.08, dn = T.short ? 0.25 : 0.35; return t < a0 ? 0 : t < sw ? (t - a0) / (sw - a0) : t < sw + dn ? 1 - (t - sw) / dn : 0; }
+// 同一場戰鬥裡，每個型態第一次變身播完整版；之後再變成同一個型態播短版（約 0.9 秒：白光一閃、名字、亮相的最後姿勢，不壓暗、不拉鏡頭）
+// 進入「頂點」的那次一律播完整版
+const TF_SHORT = 0.9, TF_SSW = 0.15;
+function tfApexNext(u) { const q = PX._q || [], i = PX._qi || 0; for (let j = i + 1; j < Math.min(q.length, i + 8); j++) if (q[j] && q[j].k === 'lapex' && q[j].u === u) return true; return false; }
 function legTransform(u, e, now) {
-  const fm = e.v, f = LFORM[fm], sc = 1 / Math.max(1, (B && B.spd) || 1), ent = tfHasEnt(fm), dur = (ent ? TF_SW + tfEnt(fm) : TF_DUR) * sc;
-  PX.tf = { u, fm, t0: now, sc, end: now + dur, pim: 'vfx_lgp_' + fm, name: f.n + '型態', col: f.col, apex: 0, nameAt: 0 };
-  hitStop(dur);
-  PX.focus = { u, until: now + dur, gap: 0.15 * sc, cutEnd: now, chgEnd: now + dur, hitAt: now + dur, sc, ug: e.ug, cam: 1, tf: 1 };
-  PX.cineUntil = Math.max(PX.cineUntil || 0, now + dur * 0.9);
-  sfx('ult', 0.08); shake(1.5);
-  if (lgDF(u) !== 'bare' && lgSheet(lgDF(u))) u._an = { fm: lgDF(u), seg: 'uchg', t0: now, fps: lgn(lgDF(u), 'uchg') / TF_SW / sc };   // 舊型態蓄力
-  PX.vq.push({ at: now + TF_SW * sc, fn: () => {   // 最亮的一刻：換成新型態
+  const fm = e.v, f = LFORM[fm], sc = 1 / Math.max(1, (B && B.spd) || 1), ent = tfHasEnt(fm);
+  PX.tfSeen = PX.tfSeen || {};
+  const short = !!PX.tfSeen[fm] && !tfApexNext(u); PX.tfSeen[fm] = 1;
+  const sw = short ? TF_SSW : TF_SW, dur = (short ? TF_SHORT : ent ? TF_SW + tfEnt(fm) : TF_DUR) * sc;
+  PX.tf = { u, fm, t0: now, sc, sw, short, end: now + dur, pim: 'vfx_lgp_' + fm, name: f.n + '型態', col: f.col, apex: 0, nameAt: 0 };
+  if (short) hitStop(0.3 * sc);
+  else {
+    hitStop(dur);
+    PX.focus = { u, until: now + dur, gap: 0.15 * sc, cutEnd: now, chgEnd: now + dur, hitAt: now + dur, sc, ug: e.ug, cam: 1, tf: 1 };
+    PX.cineUntil = Math.max(PX.cineUntil || 0, now + dur * 0.9);
+  }
+  sfx('ult', 0.08); shake(short ? 0.8 : 1.5);
+  if (!short && lgDF(u) !== 'bare' && lgSheet(lgDF(u))) u._an = { fm: lgDF(u), seg: 'uchg', t0: now, fps: lgn(lgDF(u), 'uchg') / TF_SW / sc };   // 舊型態蓄力
+  PX.vq.push({ at: now + sw * sc, fn: () => {   // 最亮的一刻：換成新型態
     const T = PX.tf; u._df = fm; u._wf = PX.now; const p = curPos(u);
-    if (ent) u._an = { fm, s: 1, seg: 'ent', t0: PX.now, fps: lgn(fm, 'ent') / tfEnt(fm) / sc };
+    // 短版：只播登場動作的後 45%（擺出亮相姿勢那段）
+    if (ent && short) { const n = lgn(fm, 'ent'), k0 = Math.floor(n * 0.55), d = TF_SHORT - TF_SSW; u._an = { fm, s: 1, seg: 'ent', t0: PX.now - k0 / ((n - k0) / d / sc), fps: (n - k0) / d / sc }; }
+    else if (ent) u._an = { fm, s: 1, seg: 'ent', t0: PX.now, fps: lgn(fm, 'ent') / tfEnt(fm) / sc };
     else if (fm !== 'bare' && lgSheet(fm)) u._an = { fm, seg: 'uchg', t0: PX.now, fps: lgn(fm, 'uchg') / 0.75 / sc }; else u._an = { seg: 'burst', t0: PX.now, fps: 10 / 0.75 / sc };
-    if (ent && fm === 'kni') PX.vq.push({ at: PX.now + 0.85 * sc, fn: () => {   // 翅膀張到最開：光環亮一下、羽毛飄下來
+    if (ent && fm === 'kni' && !short) PX.vq.push({ at: PX.now + 0.85 * sc, fn: () => {   // 翅膀張到最開：光環亮一下、羽毛飄下來
       const p = posOf(u), hh = hOf(u); PX.halo = { u, t0: PX.now, dur: 0.6 * sc }; PX.fth = PX.fth || [];
       for (let i = 0; i < 9; i++) { const sd = i % 2 ? 1 : -1; PX.fth.push({ x: p.x + sd * hh * (0.3 + Math.random() * 0.6), y: p.y - hh * (0.55 + Math.random() * 0.4), vx: sd * (4 + Math.random() * 8), vy: 8 + Math.random() * 10, w: 3 + Math.random() * 2, ph: Math.random() * 6, r: sd * (0.6 + Math.random() * 0.8), s: 6 + Math.random() * 3, t0: PX.now + i * 0.06 * sc, life: 1.4 + Math.random() * 0.6 }); }
     } });
     const big = T && T.apex; if (typeof flashBat === 'function') flashBat(big ? '#ffb020' : '#ffffff');
     burst(p.x, p.y - hOf(u) * 0.5, big ? 60 : 34, big ? ['#ffb020', '#ff4a2a', '#ffffff'] : [f.col, '#ffffff'], big ? 95 : 70, 0.8, 2.4, 15);
     PX.rings.push({ u, t0: PX.now, col: big ? '#ffb020' : f.col }); if (big) for (let i = 1; i < 3; i++) PX.vq.push({ at: PX.now + i * 0.1 * sc, fn: () => PX.rings.push({ u, t0: PX.now, col: '#ffb020' }) });
-    PX.punch = { t0: PX.now, a: big ? 0.2 : 0.12, dip: 0 }; shake(big ? 6 : 3.5); sfx('boom', 0.08);
+    PX.punch = { t0: PX.now, a: big ? 0.2 : short ? 0.06 : 0.12, dip: 0 }; shake(big ? 6 : short ? 2 : 3.5); sfx('boom', 0.08);
   } });
-  PX.vq.push({ at: now + (TF_SW + 0.3) * sc, fn: () => { if (PX.tf) PX.tf.nameAt = PX.now; } });
+  PX.vq.push({ at: now + (sw + (short ? 0.05 : 0.3)) * sc, fn: () => { if (PX.tf) PX.tf.nameAt = PX.now; } });
 }
 // 冒險這件小事 — 招式演出（只影響畫面，不影響戰鬥結果）
 // 每個招式：mv 角色動作、fx 特效圖（art/vfx_*.png，一排 n 格，黑底加亮混合）、at 特效放在哪、hit 動作做到哪裡才炸開
