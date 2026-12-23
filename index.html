@@ -309,7 +309,7 @@ html:has(#sheet.on),html:has(#dlg.on){overflow:hidden}html:has(#sheet.on) body,h
 .ftag{display:inline-block;color:#fff;font-size:11px;line-height:1;padding:3px 6px;border-radius:8px;vertical-align:2px;margin-left:4px}
 .fdot{display:inline-block;width:8px;height:8px;border-radius:50%;vertical-align:0}
 </style></head><body><div id="vnew"></div><div id="net"></div><div id="busy"><div class="bx">處理中…</div></div><div id="app"></div><div class="tabs"></div><div id="bat"></div><div id="sheet"><div class="in"></div></div><div id="toast"></div><div id="dlg"></div><div id="tut"></div><script>
-const BUILD = '1798008225';
+const BUILD = '1798009967';
 // 冒險這件小事 — 遊戲資料
 const JOBS = {
   adv:  { n: '冒險家', row: 'front', atk: 'p', base: { hp: 120, pa: 14, ma: 10, pd: 8, md: 8, spd: 100, agi: 10, hit: 95 } },
@@ -4122,7 +4122,7 @@ function pxEvent(e) {
   if (e.k === 'hit') {
     u._hurt = now; popAdd(u, now, e.c ? 'crit' : 'hit', e.v); if (u.side === 1) PX.total += e.v;
     const by = u._by, p = curPos(u), hy = p.y - hOf(u) * 0.5, j = by ? by.job : 'war';
-    if (e.s) { const col = fxCol(e.s.u, e.s.n), own = typeof VFX !== 'undefined' && VFX[e.s.n] && SPR[VFX[e.s.n].fx], big = e.s.lv === 2 && !own; PX.impacts.push({ x: p.x, y: hy, t0: now, col, r: big ? 26 : own && e.s.lv === 2 ? 11 : 15, dur: big ? 0.5 : 0.35 }); /* 有自己特效圖的大招：命中圈縮小 */ if (e.s.lv === 2 && typeof vfxHit === 'function') vfxHit(e.s.n, p.x, hy); burst(p.x, hy, big ? 18 : 9, [col, '#ffffff'], big ? 70 : 45, big ? 0.6 : 0.4, big ? 2.6 : 2); if (big) { shake(2.5); sfx('boom', 0.06); } }
+    if (e.s) { const col = fxCol(e.s.u, e.s.n), own = typeof VFX !== 'undefined' && VFX[e.s.n] && SPR[VFX[e.s.n].fx], big = e.s.lv === 2 && !own; PX.impacts.push({ x: p.x, y: hy, t0: now, col, r: big ? 26 : own && e.s.lv === 2 ? 11 : 15, dur: big ? 0.5 : 0.35 }); /* 有自己特效圖的大招：命中圈縮小 */ if (e.s.lv === 2 && typeof vfxHit === 'function') vfxHit(e.s.n, p.x, hy, u.side); burst(p.x, hy, big ? 18 : 9, [col, '#ffffff'], big ? 70 : 45, big ? 0.6 : 0.4, big ? 2.6 : 2); if (big) { shake(2.5); sfx('boom', 0.06); } }
     u._kb = now; u._kbd = u.side === 0 ? -1 : 1;   // 被打到往後退一點
     if (by && isMelee(by)) { PX.slashes.push({ x: p.x, y: hy, dir: by.side === 0 ? 1 : -1, t0: now, c: e.c, col: e.s ? fxCol(e.s.u, e.s.n) : null }); burst(p.x, hy, e.c ? 16 : 8, ['#ffffff', '#fff3b0'], 55, 0.3, 2); }
     else if (j === 'mag') { burst(p.x, hy, e.c ? 18 : 11, ['#7ad8ff', '#c8a0ff', '#ffffff'], 45, 0.4, 2.2); PX.impacts.push({ x: p.x, y: hy, t0: now, col: '#9ad8ff', r: 9, dur: 0.25 }); }
@@ -4135,7 +4135,7 @@ function pxEvent(e) {
   if (e.k === 'heal') { popAdd(u, now, 'heal', e.v); const p = curPos(u); burst(p.x, p.y - hOf(u) * 0.5, 7, ['#7aff9a', '#d8ffd8'], 14, 0.7, 1.8, 22); if (e.s) PX.pillars.push({ x: p.x, y: p.y, h: hOf(u) + 14, t0: now, col: e.s.lv === 2 ? '#a8ffb8' : '#d8ffe0' }); sfx('heal', 0.12); }
   if (e.k === 'skill') { const own = typeof vfxPlay === 'function' && vfxPlay(u, e.v); if (own) { const d = VFX[e.v]; PX.cineUntil = Math.max(PX.cineUntil || 0, now + (MVDUR[d.mv] || 0.4) * (d.hit || 0.2)); } else popAdd(u, now, 'sk', e.v); const p = curPos(u), col = fxCol(u, e.v); PX.rings.push({ u, t0: now, col }); burst(p.x, p.y - hOf(u) * 0.5, 10, [col, '#ffffff'], 30, 0.45, 1.8, 10); sfx('magic', 0.1); }
   if (e.k === 'miss') { popAdd(u, now, 'miss', 0); sfx('miss', 0.08); }
-  if (e.k === 'block') { const im = SPR.vfx_bryn_block, p = curPos(u); if (im && im.complete && im.naturalWidth) PX.vfx.push({ im, n: 5, x: p.x + (u.side === 0 ? 6 : -6), y: p.y - hOf(u) * 0.5, sz: 58, t0: now, dur: 0.45, flip: u.side === 1 }); }   // 聖盾格擋
+  if (e.k === 'block') { const im = SPR.vfx_bryn_block, p = curPos(u); if (im && im.complete && im.naturalWidth) PX.vfx.push({ im, n: 5, x: p.x + (u.side === 0 ? 6 : -6), y: p.y - hOf(u) * 0.5, sz: 58, t0: now, dur: 0.45, flip: u.side === 1, ts: u.side }); }   // 聖盾格擋
   // 法師大招：被打的那一排一起炸開；弓手穿透：整路一道光
   if (e.k === 'col' && e.v) { e.v.forEach(t => { const p = curPos(t); PX.booms.push({ x: p.x, y: p.y - 8, t0: now, col: e.s ? fxCol(e.s.u, e.s.n) : '#ffb04a' }); burst(p.x, p.y - 10, 16, ['#ffb347', '#ff5a3a', '#ffe680'], 60, 0.55, 2.4); }); sfx('boom', 0.1); shake(3); }
   if (e.k === 'lane') { const t = e.v, up = curPos(u), tp = curPos(t); PX.beams.push({ x0: up.x, y: (t.big ? up.y : tp.y) - 10, dir: u.side === 0 ? 1 : -1, t0: now }); sfx('arrow', 0.05); shake(1.5); }
@@ -4287,9 +4287,11 @@ function pxDraw(now) {
     if (bval(u, 'mark') > 0) { g.save(); g.strokeStyle = '#ff3a3a'; g.lineWidth = Math.max(1.5, 0.6 * k); g.globalAlpha = 0.9; g.translate(cx * k, cy * k); g.rotate(now * 1.5); g.beginPath(); g.arc(0, 0, 5 * k, 0, Math.PI * 2); g.stroke(); for (let i = 0; i < 4; i++) { g.rotate(Math.PI / 2); g.beginPath(); g.moveTo(3 * k, 0); g.lineTo(7 * k, 0); g.stroke(); } g.restore(); }
   }
   // 大招演出：整個畫面變暗、施放者背後一道光、施放者亮亮地畫在暗幕上面
+  PX._dim = 0; PX._dimU = null;
   const cn = PX.cine && now - PX.cine.t0 < (PX.cine.dur || 0.95) ? PX.cine : null;
   if (cn) {
     const cD = cn.dur || 0.95, t = now - cn.t0, a = t < 0.1 ? t / 0.1 : t < cD - 0.35 ? 1 : 1 - (t - (cD - 0.35)) / 0.35;
+    PX._dim = 0.6 * a; PX._dimU = cn.u;
     g.fillStyle = `rgba(0,0,0,${(0.6 * a).toFixed(3)})`; g.fillRect(0, 0, PX.cv.width, PX.cv.height);
     const cu = cn.u, cp = posOf(cu); if (cp) {
       const gx = cp.x * k, gy = (cp.y - hOf(cu) * 0.5) * k, gr = g.createRadialGradient(gx, gy, 0, gx, gy, 46 * k);
@@ -4301,13 +4303,21 @@ function pxDraw(now) {
   // 立繪退場後、大招還沒打完：畫面維持微暗，放招的人亮亮地畫在上面，焦點不離開他
   if (!cn && PX.focus && now < PX.focus.until && PX.focus.u.alive) {
     const fu = PX.focus.u, left = PX.focus.until - now, a = Math.min(1, left / 0.2);
+    PX._dim = 0.38 * a; PX._dimU = fu;
     g.fillStyle = `rgba(0,0,0,${(0.38 * a).toFixed(3)})`; g.fillRect(0, 0, PX.cv.width, PX.cv.height);
     const fp = posOf(fu); if (fp) drawOne(fu, fp);
   } else if (PX.focus && now >= PX.focus.until + (PX.focus.gap || 0)) PX.focus = null;
   // 刀光、粒子
   PX.slashes = PX.slashes.filter(q => now - q.t0 < 0.18);
   for (const q of PX.slashes) { const t = (now - q.t0) / 0.18, r = (q.c ? 22 : 16) * k; g.save(); g.globalCompositeOperation = 'lighter'; g.globalAlpha = 1 - t; g.strokeStyle = q.col || (q.c ? '#ffe680' : '#ffffff'); g.lineWidth = (q.c ? 4.5 : 3.2) * k * (1 - t * 0.5); g.beginPath(); const a0 = q.dir > 0 ? -2.3 : -0.85, sweep = 1.6 * Math.min(1, t * 2.5); g.arc(q.x * k - q.dir * 3 * k, q.y * k, r, q.dir > 0 ? a0 : a0 - sweep + 1.6, q.dir > 0 ? a0 + sweep : a0 + 1.6, false); g.stroke(); g.restore(); }
-  if (typeof vfxDraw === 'function') vfxDraw(g, k, now);
+  if (typeof vfxDraw === 'function') {
+    vfxDraw(g, k, now, 1);   // 先畫打在敵人身上的特效
+    for (const { u } of all) if (u.side === 0 && u.alive) {   // 我方角色疊在敵方特效上面，不會被冰柱、隕石擋住
+      const dim = PX._dim > 0 && u !== PX._dimU; if (dim) { g.save(); g.filter = `brightness(${(1 - PX._dim).toFixed(3)})`; }   // 大招變暗時，隊友也跟著暗
+      drawOne(u, posOf(u)); if (dim) g.restore();
+    }
+    vfxDraw(g, k, now, 0);   // 最後畫作用在我方身上的特效（治療、增益、護盾、敵人打我方的招）
+  }
   PX.parts = PX.parts.filter(q => now - q.t0 < q.life);
   for (const q of PX.parts) { const t = (now - q.t0), a = 1 - t / q.life; q.x += q.vx * dt; q.y += q.vy * dt; if (!q.fl) q.vy += 40 * dt; g.globalAlpha = Math.max(0, a); g.fillStyle = q.col; const z = q.sz * k * (0.6 + a * 0.4); g.fillRect(q.x * k - z / 2, q.y * k - z / 2, z, z); }
   g.globalAlpha = 1;
@@ -4472,7 +4482,7 @@ const VFX = {
   '聖盾審判': { mv: 'raise', fx: 'vfx_u_bryn', at: 'caster', n: 25, dur: 2.2, sz: 105, op: 0.9, hitT: 0.6, vid: 1, ult: '#ffd86a' },   // 大招
   '審判之錘': { mv: 'hop', fx: 'vfx_bryn_hammer', at: 'target', n: 12, dur: 0.7, sz: 70, foot: 1, hit: 0.3 },
   // 卡蓮
-  '絕對零度': { mv: 'raise', fx: 'vfx_u_zero', at: 'foeteam', n: 19, dur: 2.1, sz: 135, foot: 1, hitT: 0.75, vid: 1, ult: '#8ad8ff' },   // Grok 影片逐格   // 大招
+  '絕對零度': { mv: 'raise', fx: 'vfx_u_zero', at: 'foes', n: 19, dur: 2.1, sz: 75, op: 0.8, foot: 1, foot: 1, hitT: 0.75, vid: 1, ult: '#8ad8ff' },   // Grok 影片逐格   // 大招
   '冰槍': { mv: 'hop', fx: 'vfx_icelance', at: 'target', n: 7, dur: 0.45, sz: 46, hit: 0.12 },
 };
 // 每種動作的長度（秒）
@@ -4522,7 +4532,8 @@ function vfxSpawn(u, d, t, sc) {
   if (d.also) vfxSpawn(u, d.also, t, sc);
   const im = SPR[d.fx]; if (!im || !im.complete || !im.naturalWidth) return;   // 特效圖還沒有
   if (d.ult) { shake(3.5); if (typeof flashBat === 'function') flashBat(d.ult); }
-  const now = PX.now, mk = (x, y, sz, extra) => { if (d.ult && PX.focus && PX.focus.u === u && !PX.focus.fxp) PX.focus.fxp = { x, y }; PX.vfx.push(Object.assign({ im, n: d.n, x, y, sz, t0: now, dur: d.dur * sc, flip: u.side === 1, ult: !!d.ult, vid: !!d.vid, op: d.op }, extra || {})); };
+  const tside = ['team', 'allies', 'caster'].includes(d.at) ? u.side : d.at === 'target' && t ? t.side : 1 - u.side;   // 這個特效作用在哪一邊
+  const now = PX.now, mk = (x, y, sz, extra) => { if (d.ult && PX.focus && PX.focus.u === u && !PX.focus.fxp) PX.focus.fxp = { x, y }; PX.vfx.push(Object.assign({ im, n: d.n, x, y, sz, t0: now, dur: d.dur * sc, flip: u.side === 1, ult: !!d.ult, vid: !!d.vid, op: d.op, ts: tside }, extra || {})); };
   const hh = d.sz * im.naturalHeight / (im.naturalWidth / d.n);   // 特效的高度
   const mid = x => d.foot ? { x: curPos(x).x, y: curPos(x).y - hh * 0.42 } : { x: curPos(x).x, y: curPos(x).y - hOf(x) * 0.5 };
   switch (d.at) {
@@ -4546,12 +4557,15 @@ function vfxAlpha(im) {
   x.putImageData(d, 0, 0); return (VFXA[key] = c);
 }
 // 每幀：處理排隊的特效、畫特效
-function vfxDraw(g, k, now) {
-  for (let i = PX.vq.length - 1; i >= 0; i--) if (PX.vq[i].at <= now) { const q = PX.vq.splice(i, 1)[0]; try { q.fn(); } catch (e) { } }
-  PX.vfx = PX.vfx.filter(e => now - e.t0 < e.dur);
+function vfxDraw(g, k, now, side) {   // side：只畫作用在這一邊的特效（不給就全畫）
+  if (side !== 0) {
+    for (let i = PX.vq.length - 1; i >= 0; i--) if (PX.vq[i].at <= now) { const q = PX.vq.splice(i, 1)[0]; try { q.fn(); } catch (e) { } }
+    PX.vfx = PX.vfx.filter(e => now - e.t0 < e.dur);
+  }
   if (!PX.vfx.length) return;
   g.save(); g.imageSmoothingEnabled = true;
   for (const e of PX.vfx) {
+    if (side != null && (e.ts == null ? 1 : e.ts) !== side) continue;
     const t = (now - e.t0) / e.dur, fw = e.im.naturalWidth / e.n, fh = e.im.naturalHeight;
     // 第幾格（可以是小數）：大招 = 前 22% 衝到最強那格、停到 50%、後半段慢慢消散；一般招式平均播
     const last = e.n - 1, peak = Math.min(2, last), fp = e.ult && !e.vid ? (t < 0.22 ? t / 0.22 * peak : t < 0.5 ? peak : peak + (t - 0.5) / 0.5 * (last - peak)) : t * last;
@@ -4569,9 +4583,9 @@ function vfxDraw(g, k, now) {
 const portraitKey = u => u.side !== 0 ? null : u.id === 'hero' ? 'pt_hero_' + (S.hero.job || 'adv') : 'pt_' + u.id;
 
 // 大招每打中一下，在目標身上放一個小命中特效（Grok 影片第三段）
-function vfxHit(name, x, y) {
+function vfxHit(name, x, y, side) {
   const d = VFX[name]; if (!d || !d.hfx) return false; const im = SPR[d.hfx]; if (!im || !im.complete || !im.naturalWidth) return false;
-  PX.vfx.push({ im, n: d.hn || 6, x, y, sz: 44, t0: PX.now, dur: 0.32, flip: Math.random() < 0.5 }); return true;
+  PX.vfx.push({ im, n: d.hn || 6, x, y, sz: 44, t0: PX.now, dur: 0.32, flip: Math.random() < 0.5, ts: side }); return true;
 }
 // 冒險這件小事 — 畫面
 const $ = s => document.querySelector(s);
