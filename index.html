@@ -309,7 +309,7 @@ html:has(#sheet.on),html:has(#dlg.on){overflow:hidden}html:has(#sheet.on) body,h
 .ftag{display:inline-block;color:#fff;font-size:11px;line-height:1;padding:3px 6px;border-radius:8px;vertical-align:2px;margin-left:4px}
 .fdot{display:inline-block;width:8px;height:8px;border-radius:50%;vertical-align:0}
 </style></head><body><div id="vnew"></div><div id="net"></div><div id="busy"><div class="bx">處理中…</div></div><div id="app"></div><div class="tabs"></div><div id="bat"></div><div id="sheet"><div class="in"></div></div><div id="toast"></div><div id="dlg"></div><div id="tut"></div><script>
-const BUILD = '1798061115';
+const BUILD = '1798061594';
 // 冒險這件小事 — 遊戲資料
 const JOBS = {
   adv:  { n: '冒險家', row: 'front', atk: 'p', base: { hp: 120, pa: 14, ma: 10, pd: 8, md: 8, spd: 100, agi: 10, hit: 95 } },
@@ -5382,7 +5382,6 @@ function vVillage() {
     <div class="row sub mt" style="font-size:12.5px"><span>金幣 ${fmt(S.cur.gold)}</span><span>寶石 ${fmt(S.cur.gem)}</span><span>勳章 ${S.cur.medal}</span><span ${on(settingsSheet)} style="padding:0 4px">⚙︎</span></div>
     
   </div>
-  ${idleBox()}
   ${tip ? `<div class="vtip" ${on(() => goBld('guild'))}>${tip} ›</div>` : ''}
   ${vMap()}
   <button class="pri gofab" id="b_gate" ${on(() => stageSheet(nx[0], nx[1]))}><b>出發</b><small>${REGIONS[nx[0]].n.slice(0, 2)} ${nx[1]}</small></button>`;
@@ -5391,11 +5390,11 @@ function vVillage() {
 function idleBox() {
   if (!S.introDone) return '';
   const i = idleInfo(), hh = Math.floor(i.h), mm = Math.floor((i.h - hh) * 60), ok = i.h >= 0.05;
-  return `<div class="box idlebox" style="margin-top:8px">
-    <div class="row"><span class="b">離線收益${i.full ? '<span class="red" style="font-size:12px">（已滿，快領取）</span>' : ''}</span><span class="sub" style="font-size:12px">${hh} 小時 ${mm} 分 / ${IDLE_MAX_H} 小時</span></div>
+  return `<div class="idlebox">
+    <div class="row"><span class="big" style="margin:0">離線收益${i.full ? '<span class="red" style="font-size:12px">（已滿，快領取）</span>' : ''}</span><span class="sub" style="font-size:12px">${hh} 小時 ${mm} 分 / ${IDLE_MAX_H} 小時</span></div>
     <div class="bar" style="margin:4px 0"><i style="width:${Math.min(100, i.h / IDLE_MAX_H * 100)}%"></i></div>
     <div class="row" style="font-size:12.5px"><span class="sub">金幣 ${fmt(i.gold)}・經驗 ${fmt(i.pool)}・強化石 ${fmt(i.stone)}</span>
-    <button class="sm ${ok ? 'pri' : ''}" ${ok ? '' : 'disabled'} ${on(() => { const v = idleInfo(), e = idleClaim(); toast(e || `領取了 金幣 ${fmt(v.gold)}、經驗 ${fmt(v.pool)}、強化石 ${fmt(v.stone)}`); save(); render(); })}>領取</button></div>
+    <button class="sm ${ok ? 'pri' : ''}" ${ok ? '' : 'disabled'} ${on(() => { const v = idleInfo(), e = idleClaim(); toast(e || `領取了 金幣 ${fmt(v.gold)}、經驗 ${fmt(v.pool)}、強化石 ${fmt(v.stone)}`); save(); render(); fabRender(); if (!e) closeSheet(); })}>領取</button></div>
     <div class="sub" style="font-size:11.5px">依你打過的最高關卡（${REGIONS[i.r].n} 第 ${i.s} 關）計算，推進關卡收益就會變多。</div>
   </div>`;
 }
@@ -6180,8 +6179,8 @@ function bagDot() { return false; }
 function fabRender() {
   const hide = !S || !S.introDone || $('#bat').classList.contains('on');
   if (hide) { fabEl.innerHTML = ''; return; }
-  const md = mailLive().length > 0, bd = bagDot();
-  fabEl.innerHTML = `${FABOPEN ? `<div class="fb" id="fab_mail" ${on(() => { mailSheet(); })}>📮<span>信箱</span>${md ? '<i></i>' : ''}</div><div class="fb" id="fab_bag" ${on(bagSheet)}>🎒<span>背包</span>${bd ? '<i></i>' : ''}</div>` : ''}<div class="fa" id="fab_arrow" ${on(() => { FABOPEN = !FABOPEN; try { localStorage.setItem('adv-fab', FABOPEN ? '1' : '0'); } catch (e) { } fabRender(); })}>${FABOPEN ? '›' : '‹'}${!FABOPEN && (md || bd) ? '<i></i>' : ''}</div>`;
+  const md = mailLive().length > 0, bd = bagDot(), id = !!(S && S.introDone && idleInfo().h >= IDLE_MAX_H);   // 收益滿了才在收起的箭頭上亮紅點
+  fabEl.innerHTML = `${FABOPEN ? `<div class="fb" id="fab_mail" ${on(() => { mailSheet(); })}>📮<span>信箱</span>${md ? '<i></i>' : ''}</div><div class="fb" id="fab_bag" ${on(bagSheet)}>🎒<span>背包</span>${bd ? '<i></i>' : ''}</div>${S.introDone ? `<div class="fb" id="fab_idle" ${on(idleSheet)}>⏳<span>收益</span>${idleInfo().h >= 1 ? '<i></i>' : ''}</div>` : ''}` : ''}<div class="fa" id="fab_arrow" ${on(() => { FABOPEN = !FABOPEN; try { localStorage.setItem('adv-fab', FABOPEN ? '1' : '0'); } catch (e) { } fabRender(); })}>${FABOPEN ? '›' : '‹'}${!FABOPEN && (md || bd || id) ? '<i></i>' : ''}</div>`;
 }
 function bagSheet() { sheet(`<div class="row"><span class="big">背包</span></div>` + vBag()); SHEETF = () => `<div class="row"><span class="big">背包</span></div>` + vBag(); }
 
@@ -6240,6 +6239,9 @@ function towerResult(res) {
   h += `<div class="btns mt">${nf <= TOWER_MAX ? `<button class="pri" ${on(() => { closeSheet(); towerStart(nf); })}>挑戰第 ${nf} 層</button>` : ''}<button ${on(closeSheet)}>返回</button></div>`;
   sheet(h);
 }
+
+// 離線收益：放在折疊選單裡（跟背包、信箱一起）
+function idleSheet() { sheet(idleBox()); SHEETF = () => idleBox(); }
 // 冒險這件小事 — 商店、裝備抽獎、合成、禮包、通行證、儲值的畫面
 const SHOPSEG = [['n', '一般'], ['gem', '寶石'], ['deal', '特價'], ['pack', '禮包'], ['pass', '通行證'], ['guild', '協會'], ['medal', '勳章'], ['top', '儲值']];
 let GJ = null, CF = 'SSR';   // 裝備抽獎指定的職業；結晶頁的稀有度
