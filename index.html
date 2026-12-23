@@ -309,7 +309,7 @@ html:has(#sheet.on),html:has(#dlg.on){overflow:hidden}html:has(#sheet.on) body,h
 .ftag{display:inline-block;color:#fff;font-size:11px;line-height:1;padding:3px 6px;border-radius:8px;vertical-align:2px;margin-left:4px}
 .fdot{display:inline-block;width:8px;height:8px;border-radius:50%;vertical-align:0}
 </style></head><body><div id="vnew"></div><div id="net"></div><div id="busy"><div class="bx">處理中…</div></div><div id="app"></div><div class="tabs"></div><div id="bat"></div><div id="sheet"><div class="in"></div></div><div id="toast"></div><div id="dlg"></div><div id="tut"></div><script>
-const BUILD = '1798041007';
+const BUILD = '1798041203';
 // 冒險這件小事 — 遊戲資料
 const JOBS = {
   adv:  { n: '冒險家', row: 'front', atk: 'p', base: { hp: 120, pa: 14, ma: 10, pd: 8, md: 8, spd: 100, agi: 10, hit: 95 } },
@@ -5621,6 +5621,7 @@ function drawFx() {
       PX.relAt = now + (PX.relU === e.u ? 0.13 : 0.05) * (f.sc || 1); PX.relU = e.u;
       }
     }
+    if (B.over && e.ug && (e.k === 'ult' || (PX.skipUg && PX.skipUg[e.ug]))) { if (e.k === 'ult' && !(f && f.ug === e.ug)) { (PX.skipUg || (PX.skipUg = {}))[e.ug] = 1; continue; } if (PX.skipUg && PX.skipUg[e.ug]) continue; }   // 已經打贏了：還沒開始的大招就不演了，直接進結算
     if (e.k === 'ult') {
       if (f && now < f.until) break;
       if ((f && now < f.until + (f.gap || 0)) || held.length) { held.push(e); continue; }
