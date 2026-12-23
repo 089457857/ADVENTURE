@@ -2127,7 +2127,7 @@ SK.leo = [
 SK.bryn = [
   SKU('聖盾審判', '嘲諷 5 秒，反彈受到傷害的 #0%', [[40, 50, 60]], (u, V) => { bf(u, 'reflect', pct(V[0]), 5); bf(u, 'taunt', 1, 5); }),
   SKA('勸誡', 12, '目標聽到想睡：減速 4 秒、能量 -#0', [[30, 45]], (u, V, t) => { if (!t) return; stA(t, 'slow', 4, u); if (!t.big) t.energy = Math.max(0, t.energy - V[0]); }),
-  SKP('聖盾', '被打時 #0% 機率擋下一半傷害', [[15, 25]], { inc: (u, V) => brnd() < pct(V[0]) ? 0.5 : 1 }),
+  SKP('聖盾', '被打時 #0% 機率擋下一半傷害', [[15, 25]], { inc: (u, V) => { if (brnd() < pct(V[0])) { fx('block', u); return 0.5; } return 1; } }),   // 擋下時通知畫面播聖盾格擋
   SKA('審判之錘', 14, '#0 倍，目標減速中就再暈 1 秒', [[2, 2.4]], (u, V, t) => { const s = t && stHas(t, 'slow'); ah(u, t, V[0]); if (s) stA(t, 'stun', 1, u); }),
 ];
 SK.grey = [
