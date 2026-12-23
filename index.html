@@ -309,7 +309,7 @@ html:has(#sheet.on),html:has(#dlg.on){overflow:hidden}html:has(#sheet.on) body,h
 .ftag{display:inline-block;color:#fff;font-size:11px;line-height:1;padding:3px 6px;border-radius:8px;vertical-align:2px;margin-left:4px}
 .fdot{display:inline-block;width:8px;height:8px;border-radius:50%;vertical-align:0}
 </style></head><body><div id="vnew"></div><div id="net"></div><div id="busy"><div class="bx">處理中…</div></div><div id="app"></div><div class="tabs"></div><div id="bat"></div><div id="sheet"><div class="in"></div></div><div id="toast"></div><div id="dlg"></div><div id="tut"></div><script>
-const BUILD = '1798038617';
+const BUILD = '1798039886';
 // 冒險這件小事 — 遊戲資料
 const JOBS = {
   adv:  { n: '冒險家', row: 'front', atk: 'p', base: { hp: 120, pa: 14, ma: 10, pd: 8, md: 8, spd: 100, agi: 10, hit: 95 } },
@@ -4303,6 +4303,13 @@ function camTarget(now) {
   if (!f || !f.cam || now >= f.until) return def;
   const cp = curPos(f.u), cy = cp.y - hOf(f.u) * 0.6;
   if (now < f.cutEnd - 0.25 * f.sc) return def;
+  if (f.lcam) {   // L 的大招：鏡頭一路跟著 L（看不到人時看打擊點），快結束時慢慢拉回全景
+    const mp = posOf(f.u), out = mp.a === 0 || mp.y < 30, fx = f.fxp || { x: cp.x, y: cy }, left = f.until - now;
+    if (left < 0.45 * f.sc) return { x: (mp.x + PX.LW / 2) / 2, y: (mp.y - 20 + PX.LH / 2) / 2, z: 1.12 };
+    if (out) return { x: fx.x, y: fx.y - 6, z: 1.3 };
+    const z = now < f.chgEnd ? (f.zc || 1.7) : 1.5;
+    return { x: mp.x + 12, y: mp.y - hOf(f.u) * 0.55, z };
+  }
   const zc = f.zc || 1.9, zh = f.zh || 1.5;
   if (now < f.chgEnd) return { x: cp.x, y: cy, z: zc };
   if (now < f.hitAt) { const mp = posOf(f.u) || cp; return { x: mp.x, y: mp.y - hOf(f.u) * 0.6, z: 1 + (zc - 1) * 0.85 }; }
@@ -4314,6 +4321,9 @@ function camStep(now, dt) {
   C.z += (T.z - C.z) * r; C.x += (T.x - C.x) * r; C.y += (T.y - C.y) * r;
   const hw = PX.LW / (2 * C.z), hh = PX.LH / (2 * C.z);   // 不要拍到戰場外面
   C.x = Math.max(hw, Math.min(PX.LW - hw, C.x)); C.y = Math.max(hh, Math.min(PX.LH - hh, C.y));
+  // 命中瞬間：鏡頭往前一衝（拉近一下再彈回）；重砸時鏡頭往下沉再彈回
+  const pk = PX.punch, pq = pk ? Math.max(0, 1 - (now - pk.t0) / 0.28) : 0, dy = pk && pk.dip ? Math.sin(Math.min(1, (now - pk.t0) / 0.35) * Math.PI) * pk.dip * Math.max(0, 1 - (now - pk.t0) / 0.35) : 0;
+  if (pq > 0 || dy) { const z = C.z * (1 + pk.a * pq * pq), hw2 = PX.LW / (2 * z), hh2 = PX.LH / (2 * z); return { x: Math.max(hw2, Math.min(PX.LW - hw2, C.x)), y: Math.max(hh2, Math.min(PX.LH - hh2, C.y + dy)), z }; }
   return C;
 }
 function pxDraw(now) {
@@ -4396,6 +4406,7 @@ function pxDraw(now) {
     if (p.glow) { g.shadowColor = lgGlow || fxCol(u); g.shadowBlur = 6 * k; }
     else if (lgGlow) { g.shadowColor = lgGlow; g.shadowBlur = (u._apex ? 5 + Math.sin(now * 5) * 1.5 : 3) * k; }   // L：鬥氣的顏色（頂點時赤金、會脈動）
     blit(0);
+    if (u._wf && now - u._wf < 0.1) { g.shadowBlur = 0; g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.9 * (1 - (now - u._wf) / 0.1); blit(0); blit(0); }   // 命中閃白
     if (u._hurt && now - u._hurt < 0.1) { g.globalCompositeOperation = 'source-atop'; }
     g.restore();
   };
@@ -4513,6 +4524,8 @@ function pxDraw(now) {
     const ts = t - 0.15 * (cn.sc || 1), slam = ts < 0 ? 0 : ts < 0.1 ? 2.6 - ts / 0.1 * 1.6 : 1 + 0.03 * Math.sin(ts * 8); g.translate(W / 2, cy + 6 * k); g.scale(slam, slam); g.font = `900 ${Math.round(11 * k)}px system-ui,sans-serif`; g.lineWidth = Math.max(4, 1.8 * k); g.strokeStyle = 'rgba(0,0,0,.9)'; const nn = cn.n; g.textAlign = 'center'; g.strokeText(nn, 0, 0); g.fillStyle = '#ffffff'; g.fillText(nn, 0, 0);
     g.restore();
   }
+  // L 的大招：上下黑邊（電影寬螢幕）
+  { const f = PX.focus; if (f && f.lcam && now < f.until) { const a = Math.min(1, (now - f.cutEnd) / (0.25 * f.sc), (f.until - now) / (0.3 * f.sc)); if (a > 0) { const bh = PX.cv.height * 0.075 * ease(Math.max(0, a)); g.save(); g.fillStyle = '#000'; g.fillRect(0, 0, PX.cv.width, bh); g.fillRect(0, PX.cv.height - bh, PX.cv.width, bh); g.restore(); } } }
   // 台詞泡泡
   if (PX.bubble && now - PX.bubble.t0 < 1.6 && PX.bubble.u.alive && !(PX.cam && PX.cam.z > 1.05)) {
     const b = PX.bubble, p = posOf(b.u); g.font = `600 ${Math.round(4.2 * k)}px system-ui,sans-serif`;
@@ -4615,7 +4628,7 @@ function legUlt(u, e) {
   // 連打 11 拳跟著畫面一拳一拳跳；第 12 拳和衝擊波在落地那一刻一起炸開
   const sched = []; for (let i = 0; i < 11; i++) sched.push(at('flurry') + (0.08 + i * 0.12) * sc);
   PX.cineUntil = at('flurry'); hitStop(end);
-  PX.focus = { u, until: now + end, gap: ULT_GAP * sc, cutEnd: T0, chgEnd: at('dash'), hitAt: at('flurry'), sc, ug: e.ug, cam: 1, zc: 1.6, zh: 1.25, fxp: { x: tp.x, y: tp.y - 16 }, sched, schedEnd: land };
+  PX.focus = { u, until: now + end, gap: ULT_GAP * sc, cutEnd: T0, chgEnd: at('dash'), hitAt: at('flurry'), sc, ug: e.ug, cam: 1, lcam: 1, zc: 1.7, zh: 1.25, fxp: { x: tp.x, y: tp.y - 16 }, sched, schedEnd: land };
   sfx('ult', 0.15); shake(2);
   const P = () => curPos(u);
   PX.vq.push({ at: T0, fn: () => { const p = P(); PX.rings.push({ u, t0: PX.now, col: '#ffd86a' }); burst(p.x, p.y - 14, 30, ['#ffd86a', '#ff6a2a', '#ffffff'], 50, 0.8, 2.2, 25); shake(2); } });
@@ -4623,7 +4636,7 @@ function legUlt(u, e) {
   PX.vq.push({ at: at('kick') + 0.35 * sc, fn: () => { PX.impacts.push({ x: tp.x, y: tp.y - 14, t0: PX.now, col: '#ffffff', r: 18, dur: 0.3 }); sfx('hit', 0.05); shake(2.5); } });
   PX.vq.push({ at: at('up'), fn: () => { burst(tp.x - 13, tp.y - 6, 24, ['#ffd86a', '#ffffff'], 80, 0.5, 2, -10); sfx('miss', 0.05); } });
   PX.vq.push({ at: land, fn: () => {
-    shake(6); hitStop(0.12 * sc); if (typeof flashBat === 'function') flashBat('#ffd86a'); sfx('boom', 0.1);
+    lgImpact(u, t ? [t].concat(lineMates(B.foes, t, u)) : [], 2, 7); if (typeof flashBat === 'function') flashBat('#ffd86a'); sfx('boom', 0.1);
     PX.booms.push({ x: tp.x, y: tp.y - 6, t0: PX.now, col: '#ffd86a' }); PX.impacts.push({ x: tp.x, y: tp.y - 12, t0: PX.now, col: '#ffd86a', r: 34, dur: 0.6 });
     burst(tp.x, tp.y - 6, 50, ['#ffd86a', '#ff6a2a', '#ffffff'], 90, 0.8, 2.6, 15);
     PX.beams.push({ x0: tp.x, y: tp.y - 10, dir: 1, t0: PX.now });   // 衝擊波往後貫穿整排
@@ -4664,6 +4677,13 @@ function luPhase(u, now) {
   return null;
 }
 const lgBack = (q, m) => { const k = ease(q); return { x: m.dx * (1 - k), y: m.dy * (1 - k), seg: 'walk', i: q * 16 }; };   // 演完走回原位
+// 命中的那一瞬間：打到的人和 L 閃白、鏡頭往前衝、頓一下；big 是大招最後一擊
+function lgImpact(u, ts, big, dip) {
+  const now = PX.now, sc = 1 / Math.max(1, (B && B.spd) || 1);
+  u._wf = now; (ts || []).forEach(x => { if (x) x._wf = now; });
+  PX.punch = { t0: now, a: big ? 0.16 : 0.06, dip: dip || 0 };
+  hitStop((big ? 0.16 : 0.05) * sc); if (big) shake(big === 2 ? 7 : 5);
+}
 function lgFx(o) { (PX.lgx || (PX.lgx = [])).push(Object.assign({ t0: PX.now }, o)); }
 function lgFoes() { return alive(B.foes).filter(x => !x._shd); }
 function legUltF(u, e, fm) {
@@ -4683,8 +4703,8 @@ function legUltF(u, e, fm) {
       [0.95, 1.8, (q, m) => ({ x: m.dx, y: m.dy, seg: 'uthr', i: q * 12 })],
       [1.8, 2.25, lgBack]] };
     at(0, () => { PX.rings.push({ u, t0: PX.now, col }); burst(c.x, c.y - 16, 22, [col, '#ffffff'], 40, 0.6, 2, 15); });
-    at(0.78, () => { PX.impacts.push({ x: tp.x - 8, y: tp.y - 16, t0: PX.now, col: '#ffffff', r: 16, dur: 0.3 }); burst(tp.x - 8, tp.y - 16, 18, ['#fff0a8', '#ffffff'], 60, 0.4, 2); shake(3); sfx('hit', 0.05); });
-    at(1.0, () => { lgFx({ k: 'spear', dur: 0.4, x: tx + 6, y: ty - 17, len: 95, col: '#ffe27a' }); fr.forEach(x => { const q = P(x); PX.impacts.push({ x: q.x, y: q.y - 16, t0: PX.now, col: '#fff0a8', r: 14, dur: 0.35 }); }); shake(4); hitStop(0.06 * sc); sfx('crit', 0.05); });
+    at(0.78, () => { PX.impacts.push({ x: tp.x - 8, y: tp.y - 16, t0: PX.now, col: '#ffffff', r: 16, dur: 0.3 }); burst(tp.x - 8, tp.y - 16, 18, ['#fff0a8', '#ffffff'], 60, 0.4, 2); shake(3); sfx('hit', 0.05); lgImpact(u, [t0]); });
+    at(1.0, () => { lgFx({ k: 'spear', dur: 0.4, x: tx + 6, y: ty - 17, len: 95, col: '#ffe27a' }); fr.forEach(x => { const q = P(x); PX.impacts.push({ x: q.x, y: q.y - 16, t0: PX.now, col: '#fff0a8', r: 14, dur: 0.35 }); }); lgImpact(u, fr, 1); if (typeof flashBat === 'function') flashBat('#fff0a8'); sfx('crit', 0.05); });
     at(1.15, () => { alive(B.heroes).forEach((h, j) => { const q = P(h); PX.vq.push({ at: PX.now + j * 0.06 * sc, fn: () => lgFx({ k: 'dome', dur: 2.4, x: q.x, y: q.y + 3, w: 44 }) }); }); sfx('heal', 0.1); });   // 每個隊友各罩一個聖光穹頂
     for (let i = 0; i < n; i++) plan.sched.push(1.0 + i * 0.03);
   } else if (fm === 'war') {   // 天斷・赤翼：蓄力爆氣 → 噴射衝上天 → 空中連斬 3 次 → 從天而降重砸
@@ -4699,8 +4719,8 @@ function legUltF(u, e, fm) {
       [2.95, 3.35, lgBack]] };
     at(0.1, () => { PX.rings.push({ u, t0: PX.now, col: '#ff5a3a' }); burst(c.x, c.y - 16, 26, ['#ff5a3a', '#ff9ab0', '#ffffff'], 45, 0.7, 2.2, 15); });
     at(0.9, () => { burst(c.x, c.y - 4, 30, ['#ff7a3a', '#ffd23f', '#ff9ab0'], 70, 0.5, 2.4, -20); shake(3); sfx('ult', 0.08); });
-    for (let r = 0; r < 3; r++) at(1.25 + r * 0.2, () => { const s = r % 2 ? -1 : 1; lgFx({ k: 'streak', dur: 0.35, x0: cx - 70 * s, y0: cy - 70, x1: cx + 70 * s, y1: cy + 20, col: '#ff4a3a', w: 6 }); foes.filter(x => x.alive).forEach(x => { const q = P(x); burst(q.x, q.y - 14, 6, ['#ff5a3a', '#ffffff'], 40, 0.3, 1.8); }); shake(2.5); sfx('hit', 0.04); });
-    at(2.05, () => { lgFx({ k: 'shock', dur: 0.7, x: cx, y: cy + 2, r: 95, col: '#ff5a3a' }); lgFx({ k: 'shock', dur: 0.5, x: cx, y: cy + 2, r: 55, col: '#ffd23f' }); PX.booms.push({ x: cx, y: cy - 6, t0: PX.now, col: '#ff5a3a' }); burst(cx, cy - 4, 50, ['#ff5a3a', '#ffd23f', '#ffffff', '#8a6a5a'], 95, 0.8, 2.6, 15); shake(7); hitStop(0.12 * sc); if (typeof flashBat === 'function') flashBat('#ff5a3a'); sfx('boom', 0.1); });
+    for (let r = 0; r < 3; r++) at(1.25 + r * 0.2, () => { const s = r % 2 ? -1 : 1; lgFx({ k: 'streak', dur: 0.35, x0: cx - 70 * s, y0: cy - 70, x1: cx + 70 * s, y1: cy + 20, col: '#ff4a3a', w: 6 }); foes.filter(x => x.alive).forEach(x => { const q = P(x); burst(q.x, q.y - 14, 6, ['#ff5a3a', '#ffffff'], 40, 0.3, 1.8); }); shake(2.5); sfx('hit', 0.04); lgImpact(u, foes); });
+    at(2.05, () => { lgFx({ k: 'shock', dur: 0.7, x: cx, y: cy + 2, r: 95, col: '#ff5a3a' }); lgFx({ k: 'shock', dur: 0.5, x: cx, y: cy + 2, r: 55, col: '#ffd23f' }); PX.booms.push({ x: cx, y: cy - 6, t0: PX.now, col: '#ff5a3a' }); burst(cx, cy - 4, 50, ['#ff5a3a', '#ffd23f', '#ffffff', '#8a6a5a'], 95, 0.8, 2.6, 15); lgImpact(u, foes, 2, 7); if (typeof flashBat === 'function') flashBat('#ff5a3a'); sfx('boom', 0.1); });
     for (let r = 0; r < 3; r++) for (let i = 0; i < n; i++) plan.sched.push(1.25 + r * 0.2 + i * 0.02);
   } else {   // 千影・鎖獄：蓄力 → 化成殘影在敵人之間連斬 → 鎖鐮 X 字斬
     const N = 8, ord = foes.slice().sort((a, b) => a.hp / a.mhp - b.hp / b.mhp), pts = [];
@@ -4713,13 +4733,13 @@ function legUltF(u, e, fm) {
     ph.push([XS + 0.95, XS + 1.35, (q, m) => lgBack(q, m)]);
     plan = { dur: XS + 1.35, dx: last.x - c.x, dy: last.y - c.y, fxp: { x: last.tx, y: last.ty - 16 }, hit0: B0 + 0.06, schedEnd: XS + 0.5, sched: pts.map((_, j) => B0 + j * BL + 0.06), ph };
     at(0.05, () => { PX.rings.push({ u, t0: PX.now, col: '#c08aff' }); burst(c.x, c.y - 14, 22, ['#8a4aff', '#c08aff', '#2a1040'], 35, 0.6, 2, 10); });
-    pts.forEach((pt, j) => at(B0 + j * BL + 0.05, () => { lgFx({ k: 'arc', dur: 0.28, x: pt.tx, y: pt.ty - 15, r: 15, a0: j % 2 ? 2.4 : -0.8, a1: j % 2 ? 4.6 : 1.4, col: '#c08aff' }); burst(pt.tx, pt.ty - 15, 7, ['#c08aff', '#ffffff'], 45, 0.3, 1.8); shake(1.5); sfx('hit', 0.03); }));
-    at(XS + 0.5, () => { const ls = lgFoes(); (ls.length ? ls : ord).forEach(x => { const q = P(x); lgFx({ k: 'xmark', dur: 0.7, x: q.x, y: q.y - 15, s: 20, col: '#b070ff' }); }); shake(5); hitStop(0.1 * sc); if (typeof flashBat === 'function') flashBat('#8a4aff'); sfx('crit', 0.06); });
+    pts.forEach((pt, j) => at(B0 + j * BL + 0.05, () => { lgFx({ k: 'arc', dur: 0.28, x: pt.tx, y: pt.ty - 15, r: 15, a0: j % 2 ? 2.4 : -0.8, a1: j % 2 ? 4.6 : 1.4, col: '#c08aff' }); burst(pt.tx, pt.ty - 15, 7, ['#c08aff', '#ffffff'], 45, 0.3, 1.8); shake(1.5); sfx('hit', 0.03); lgImpact(u, [ord[j % Math.max(1, ord.length)]]); }));
+    at(XS + 0.5, () => { const ls = lgFoes(); (ls.length ? ls : ord).forEach(x => { const q = P(x); lgFx({ k: 'xmark', dur: 0.7, x: q.x, y: q.y - 15, s: 20, col: '#b070ff' }); }); lgImpact(u, ls.length ? ls : ord, 1); if (typeof flashBat === 'function') flashBat('#8a4aff'); sfx('crit', 0.06); });
   }
   const end = cd + plan.dur * sc + 0.1 * sc;
   u._mv = { k: 'lu', fm, t0: T0, dur: plan.dur * sc, sc, x0: c.x, y0: c.y, dx: plan.dx, dy: plan.dy, plan };
   PX.cineUntil = T0 + plan.hit0 * sc; hitStop(end);
-  PX.focus = { u, until: now + end, gap: ULT_GAP * sc, cutEnd: T0, chgEnd: T0 + 0.4 * sc, hitAt: T0 + plan.hit0 * sc, sc, ug: e.ug, cam: 1, zc: 1.4, zh: 1.15, fxp: plan.fxp, sched: plan.sched.map(t => T0 + t * sc), schedEnd: T0 + plan.schedEnd * sc, holdEnd: T0 + plan.dur * sc };
+  PX.focus = { u, until: now + end, gap: ULT_GAP * sc, cutEnd: T0, chgEnd: T0 + 0.4 * sc, hitAt: T0 + plan.hit0 * sc, sc, ug: e.ug, cam: 1, lcam: 1, zc: 1.7, zh: 1.15, fxp: plan.fxp, sched: plan.sched.map(t => T0 + t * sc), schedEnd: T0 + plan.schedEnd * sc, holdEnd: T0 + plan.dur * sc };
   fx.forEach(([t, fn]) => PX.vq.push({ at: T0 + t * sc, fn }));
   sfx('ult', 0.15); shake(2);
 }
