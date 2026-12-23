@@ -55,6 +55,9 @@ function init() {
     await q(`create index if not exists gmem_gid_ix on adv.gmem(gid)`);
     await q(`create table if not exists adv.gapp (gid int not null references adv.guilds(id) on delete cascade, uid int not null references adv.users(id) on delete cascade, at timestamptz not null default now(), primary key (gid, uid))`);
     await q(`alter table adv.users add column if not exists gleft_at timestamptz`);
+    // 一次性：送 L 給 booy1102 試玩（已經送過就不會再送）
+    await q(`insert into adv.grants(uid, kind, data, note) select u.id, 'comp', '{"id":"legend","n":"特別夥伴：L","d":"試玩用的特別夥伴"}'::jsonb, 'L 試玩' from adv.users u
+      where u.acc_l = 'booy1102' and not exists (select 1 from adv.grants g where g.uid = u.id and g.kind = 'comp' and g.data->>'id' = 'legend')`);
     // 冷靜期過了的帳號真的刪掉
     await q(`delete from adv.users where del_at is not null and del_at < now()`);
   })().catch(e => { ready = null; throw e; });
@@ -493,7 +496,7 @@ const R = {
 const NEEDUSER = new Set(['POST /guild/me', 'POST /guild/list', 'POST /guild/create', 'POST /guild/apply', 'POST /guild/cancel', 'POST /guild/review', 'POST /guild/kick', 'POST /guild/rank', 'POST /guild/transfer', 'POST /guild/notice', 'POST /guild/leave', 'POST /guild/sign', 'POST /guild/donate', 'POST /bind', 'POST /delete', 'POST /undelete', 'POST /state', 'POST /migrate', 'POST /act', 'POST /me', 'POST /password', 'POST /reccode', 'POST /logins', 'POST /load', 'POST /save', 'POST /claim', 'POST /gm/find', 'POST /gm/grant', 'POST /gm/freeze']);
 const NEEDGM = new Set(['POST /gm/find', 'POST /gm/grant', 'POST /gm/freeze']);
 // GM 能發的東西：寶石、儲值方案（照首購雙倍規則）、月卡、通行證進階線、新手禮包
-const GRANTK = new Set(['gem', 'topup', 'mcard', 'passprem', 'newbie', 'mail']);
+const GRANTK = new Set(['gem', 'topup', 'mcard', 'passprem', 'newbie', 'mail', 'comp']);
 
 // ---------- 入口 ----------
 const ORIGINS = [/^https:\/\/089457857\.github\.io$/, /^http:\/\/localhost(:\d+)?$/, /^http:\/\/127\.0\.0\.1(:\d+)?$/, /^null$/, /^https:\/\/[a-z0-9-]+\.claudeusercontent\.com$/];
