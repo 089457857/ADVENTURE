@@ -738,7 +738,8 @@ function monStats(m, boss) {
   return { o, job };
 }
 // 過關獎勵（實際戰鬥或掃蕩）
-function shardJob() { const tj = teamIds().map(jobOf).filter(j => j !== 'adv'); return tj.length && rand01() < 0.6 ? pick(tj) : pick(JOBKEYS); }
+// 關卡掉的碎片：六種職業平均給
+function shardJob() { return pick(JOBKEYS); }
 function stageReward(r, s, info) {
   const lv = stageLv(r, s), g = { exp: 0, gold: 0, stone: 0, shard: {}, gshard: 0, gem: 0, gear: [], qitem: 0, pot: 0, medal: 0 };
   const waves = info.waves; let kills = 0;
