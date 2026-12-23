@@ -309,7 +309,7 @@ html:has(#sheet.on),html:has(#dlg.on){overflow:hidden}html:has(#sheet.on) body,h
 .ftag{display:inline-block;color:#fff;font-size:11px;line-height:1;padding:3px 6px;border-radius:8px;vertical-align:2px;margin-left:4px}
 .fdot{display:inline-block;width:8px;height:8px;border-radius:50%;vertical-align:0}
 </style></head><body><div id="vnew"></div><div id="net"></div><div id="busy"><div class="bx">處理中…</div></div><div id="app"></div><div class="tabs"></div><div id="bat"></div><div id="sheet"><div class="in"></div></div><div id="toast"></div><div id="dlg"></div><div id="tut"></div><script>
-const BUILD = '1798051782';
+const BUILD = '1798052294';
 // 冒險這件小事 — 遊戲資料
 const JOBS = {
   adv:  { n: '冒險家', row: 'front', atk: 'p', base: { hp: 120, pa: 14, ma: 10, pd: 8, md: 8, spd: 100, agi: 10, hit: 95 } },
@@ -4329,7 +4329,7 @@ function camTarget(now) {
   const cp = curPos(f.u), cy = cp.y - hOf(f.u) * 0.6;
   if (now < f.cutEnd - 0.25 * f.sc) return def;
   if (f.tf) {   // L 變身：鏡頭拉近 L，最後 0.25 秒拉回
-    const mp = posOf(f.u); if (f.until - now < 0.25 * f.sc) return { x: (mp.x + PX.LW / 2) / 2, y: (mp.y - 20 + PX.LH / 2) / 2, z: 1.15 };
+    const mp = posOf(f.u); if (f.until - now < 0.45 * f.sc) return { x: (mp.x + PX.LW / 2) / 2, y: (mp.y - 20 + PX.LH / 2) / 2, z: 1.15 };
     return { x: mp.x, y: mp.y - hOf(f.u) * 0.6, z: 2.0 };
   }
   if (f.lcam) {   // L 的大招：鏡頭一路跟著 L（看不到人時看打擊點），快結束時慢慢拉回全景
@@ -4346,7 +4346,7 @@ function camTarget(now) {
   return since < 0.35 * f.sc ? { x: fx.x, y: fx.y, z: zh } : { x: (fx.x + PX.LW / 2) / 2, y: (fx.y + PX.LH / 2) / 2, z: 1 + (zh - 1) * 0.45 };
 }
 function camStep(now, dt) {
-  const T = camTarget(now), C = PX.cam || (PX.cam = { x: PX.LW / 2, y: PX.LH / 2, z: 1 }), r = 1 - Math.exp(-dt * 9);
+  const T = camTarget(now), C = PX.cam || (PX.cam = { x: PX.LW / 2, y: PX.LH / 2, z: 1 }), r = 1 - Math.exp(-dt * (PX.camSlow && now < PX.camSlow && !PX.tf && T.z === 1 ? 3.2 : 9));   // 變身剛結束：鏡頭慢慢拉回，不要硬切
   C.z += (T.z - C.z) * r; C.x += (T.x - C.x) * r; C.y += (T.y - C.y) * r;
   const hw = PX.LW / (2 * C.z), hh = PX.LH / (2 * C.z);   // 不要拍到戰場外面
   C.x = Math.max(hw, Math.min(PX.LW - hw, C.x)); C.y = Math.max(hh, Math.min(PX.LH - hh, C.y));
@@ -4449,10 +4449,12 @@ function pxDraw(now) {
   lgDrawFx(g, k, now);   // L 的招式特效（長矛光、刀光、衝擊波、聖光穹頂）
   if (PX.tf && now < PX.tf.end) {   // 變身：背景變暗，L 和光柱畫在暗幕上面
     const T = PX.tf, t = (now - T.t0) / T.sc, a = Math.min(1, t / 0.15, (T.end - now) / (0.25 * T.sc));
+    PX.tfA = Math.max(0, a);
     if (a > 0) { g.save(); g.fillStyle = `rgba(0,0,0,${(0.5 * a).toFixed(3)})`; g.fillRect(-PX.cv.width, -PX.cv.height, PX.cv.width * 3, PX.cv.height * 3); g.restore(); }
     if (T.u.alive) drawOne(T.u, posOf(T.u));
     const im = SPR[T.pim]; if (im && im.naturalWidth && t < 1.25) { const p = posOf(T.u), fw = im.naturalWidth / 27, fh = im.naturalHeight, fi = Math.min(26, Math.floor(t / 1.25 * 27)), W = 130, H = W * fh / fw; g.save(); g.globalCompositeOperation = 'lighter'; g.drawImage(im, fi * fw, 0, fw, fh, (p.x - W / 2) * k, (p.y + 6 - H) * k, W * k, H * k); g.restore(); }
-  } else if (PX.tf && now >= PX.tf.end) PX.tf = null;
+  } else if (PX.tf && now >= PX.tf.end) { PX.camSlow = now + 0.7; PX.tf = null; }
+  if (!PX.tf) PX.tfA = 0;
   // 騎士登場：光環閃一下、羽毛飄落（從 GR 影片摳下來的羽毛，程式做飄落）
   if (PX.halo) {
     const H = PX.halo, q = (now - H.t0) / H.dur;
@@ -4543,6 +4545,8 @@ function pxDraw(now) {
   g.textAlign = 'center'; g.textBaseline = 'alphabetic';
   for (const { u, p } of all) {
     if (!vAlive(u) || (u.big && u.side === 1)) continue;
+    // 變身演出時，L 以外的血條跟著畫面壓暗一起淡出
+    const tfo = PX.tfA && PX.tf && PX.tf.u !== u ? 1 - PX.tfA : 1; if (tfo <= 0.02) continue; g.globalAlpha = tfo;
     const bw = 16 * k, bx = p.x * k - bw / 2, by = (p.y - hOf(u) - 5) * k, r = Math.max(0, u.hp / u.mhp), bh = 1.0 * k;
     g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(bx - 1, by - 1, bw + 2, bh + 2);
     g.fillStyle = u.side === 0 ? (r < 0.3 ? '#ff5a3a' : '#5ad85a') : '#ff4a4a'; g.fillRect(bx, by, bw * r, bh);
@@ -4554,12 +4558,13 @@ function pxDraw(now) {
     g.lineWidth = Math.max(2, k * 0.9); g.strokeStyle = 'rgba(0,0,0,.7)';
     if (u.elite) { const tx = '★' + (u.affN || ''); g.font = `700 ${Math.round(4.2 * k)}px system-ui,sans-serif`; g.strokeText(tx, p.x * k, by - 1.2 * k); g.fillStyle = '#ffd23f'; g.fillText(tx, p.x * k, by - 1.2 * k); }   // 等級改到 VS 列看，頭上只留血條
   }
+  g.globalAlpha = 1;
   // 傷害數字
   PX.pops = PX.pops.filter(q => now - q.tl < POPLIFE);
   for (const q of PX.pops) {
     if (q.dv < q.v) q.dv = Math.min(q.v, q.dv + Math.max(1, (q.v - q.dv) * 0.35));   // 滾數字
     const t = (now - q.tl) / POPLIFE, age = now - q.t0, bt = now - q.bump, cr = q.kind === 'crit';
-    g.globalAlpha = t < 0.65 ? 1 : 1 - (t - 0.65) / 0.35;
+    g.globalAlpha = (t < 0.65 ? 1 : 1 - (t - 0.65) / 0.35) * (PX.tfA ? 1 - PX.tfA : 1);
     const bz = bt < 0.12 ? 1 + (1 - bt / 0.12) * (cr ? 0.7 : 0.3) : 1;
     g.font = `900 ${Math.round((q.sz || 5) * k * bz)}px system-ui,sans-serif`; g.lineWidth = Math.max(3, k * (cr ? 1.8 : 1.3)); g.lineJoin = 'round';
     g.strokeStyle = cr ? 'rgba(90,20,0,.95)' : 'rgba(0,0,0,.85)'; const y = (q.y - Math.min(age, 1.2) * 10) * k, tx = popText(q);
