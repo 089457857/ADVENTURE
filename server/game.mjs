@@ -456,11 +456,11 @@ function rankUpInfo(id) {
   out.lv = reqLvOf(r); if (c.lv < out.lv) { out.ok = false; out.lvlow = 1; out.why = `等級要先達到 ${out.lv}`; }
   if (id !== 'hero' && r + 1 > S.hero.rank) { out.ok = false; out.why = '夥伴的階級不能超過主角'; }
   if (id === 'hero') {
-    if (r === 2 && S.hero.job === 'adv') { out.job = 1; if (!S.q.jobq.adv) { out.ok = false; out.why = '要先完成轉職任務「冒險家的覺悟」'; } }
-    if ([5, 8, 11, 14].includes(r)) { out.adv = 1; const tier = (r - 5) / 3; if (!S.q.jobq[S.hero.job + tier]) { out.ok = false; out.why = '要先完成轉職任務'; } }
+    if (r === 2 && S.hero.job === 'adv') out.job = 1;
+    if ([5, 8, 11, 14].includes(r)) out.adv = 1;
     if (r === 17) out.awak = 1;
-    // 主角的轉職、轉職進階、覺醒不用碎片（只要等級、金幣、轉職任務）：這幾階碎片需求最高，玩家等級到了卻卡在碎片
-    if (out.job || out.adv || out.awak) need.shard = 0;
+    // 主角的轉職、轉職進階、覺醒只看等級：不用轉職任務、碎片、金幣
+    if (out.job || out.adv || out.awak) { need.shard = 0; need.gold = 0; }
   }
   const job = jobOf(id);
   if (need.shard && job !== 'adv') { const have = S.shard[job] + S.shard.g; if (have < need.shard) { out.ok = false; out.why = out.why || `${JOBS[job].n}碎片不足`; } }
@@ -835,6 +835,8 @@ const MAINQ = mainQuests();
 function curMain() { return MAINQ.filter(q => !S.q.main[q.id]).slice(0, 2); }
 // 轉職任務
 function jobQuest() {
+  // 轉職只看等級：轉職任務已取消（等級到了就能轉職、進階、覺醒）
+  return null;
   const h = S.hero;
   if (h.job === 'adv') return S.q.jobq.adv ? null : { key: 'adv', n: '冒險家的覺悟', d: '不使用守護技能，打倒蘑菇森林第 10 關的樹墩老大', v: 1, p: 0 };
   const tier = h.jt - 1; if (tier > 3) return null;

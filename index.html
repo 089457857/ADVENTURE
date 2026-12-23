@@ -309,7 +309,7 @@ html:has(#sheet.on),html:has(#dlg.on){overflow:hidden}html:has(#sheet.on) body,h
 .ftag{display:inline-block;color:#fff;font-size:11px;line-height:1;padding:3px 6px;border-radius:8px;vertical-align:2px;margin-left:4px}
 .fdot{display:inline-block;width:8px;height:8px;border-radius:50%;vertical-align:0}
 </style></head><body><div id="vnew"></div><div id="net"></div><div id="busy"><div class="bx">處理中…</div></div><div id="app"></div><div class="tabs"></div><div id="bat"></div><div id="sheet"><div class="in"></div></div><div id="toast"></div><div id="dlg"></div><div id="tut"></div><script>
-const BUILD = '1798055400';
+const BUILD = '1798055671';
 // 冒險這件小事 — 遊戲資料
 const JOBS = {
   adv:  { n: '冒險家', row: 'front', atk: 'p', base: { hp: 120, pa: 14, ma: 10, pd: 8, md: 8, spd: 100, agi: 10, hit: 95 } },
@@ -763,11 +763,11 @@ function rankUpInfo(id) {
   out.lv = reqLvOf(r); if (c.lv < out.lv) { out.ok = false; out.lvlow = 1; out.why = `等級要先達到 ${out.lv}`; }
   if (id !== 'hero' && r + 1 > S.hero.rank) { out.ok = false; out.why = '夥伴的階級不能超過主角'; }
   if (id === 'hero') {
-    if (r === 2 && S.hero.job === 'adv') { out.job = 1; if (!S.q.jobq.adv) { out.ok = false; out.why = '要先完成轉職任務「冒險家的覺悟」'; } }
-    if ([5, 8, 11, 14].includes(r)) { out.adv = 1; const tier = (r - 5) / 3; if (!S.q.jobq[S.hero.job + tier]) { out.ok = false; out.why = '要先完成轉職任務'; } }
+    if (r === 2 && S.hero.job === 'adv') out.job = 1;
+    if ([5, 8, 11, 14].includes(r)) out.adv = 1;
     if (r === 17) out.awak = 1;
-    // 主角的轉職、轉職進階、覺醒不用碎片（只要等級、金幣、轉職任務）：這幾階碎片需求最高，玩家等級到了卻卡在碎片
-    if (out.job || out.adv || out.awak) need.shard = 0;
+    // 主角的轉職、轉職進階、覺醒只看等級：不用轉職任務、碎片、金幣
+    if (out.job || out.adv || out.awak) { need.shard = 0; need.gold = 0; }
   }
   const job = jobOf(id);
   if (need.shard && job !== 'adv') { const have = S.shard[job] + S.shard.g; if (have < need.shard) { out.ok = false; out.why = out.why || `${JOBS[job].n}碎片不足`; } }
@@ -1142,6 +1142,8 @@ const MAINQ = mainQuests();
 function curMain() { return MAINQ.filter(q => !S.q.main[q.id]).slice(0, 2); }
 // 轉職任務
 function jobQuest() {
+  // 轉職只看等級：轉職任務已取消（等級到了就能轉職、進階、覺醒）
+  return null;
   const h = S.hero;
   if (h.job === 'adv') return S.q.jobq.adv ? null : { key: 'adv', n: '冒險家的覺悟', d: '不使用守護技能，打倒蘑菇森林第 10 關的樹墩老大', v: 1, p: 0 };
   const tier = h.jt - 1; if (tier > 3) return null;
@@ -3570,7 +3572,7 @@ const TUTCARD = {
   team: ['排隊伍', '隊伍是九宮格，最多 6 人。敵人會先打最前面那一排，所以騎士、戰士適合站前排擋攻擊；弓手、法師、賢者站後排比較安全。點一個人選起來，再點另一格就能交換位置。'],
   gear: ['裝備', '在角色畫面按「自動裝備」，會幫你挑最適合這個職業的裝備。也可以點裝備欄位自己挑。'],
   rank: ['升階', '每 5 等就能升一次階，升階會讓主要數值變強（每階約 +5%，升到新的字母約 +17%），也能穿更高階的裝備。不升階也能繼續練等，只是會比較弱。在「英雄」分頁點角色就能升階。F 階只要金幣，E 階以後還需要突破碎片。'],
-  job15: ['轉職', '主角 15 等時，要轉職才能升到 E 階。先完成轉職任務「冒險家的覺悟」：不使用守護技能，打倒蘑菇森林第 10 關的樹墩老大。完成後到村莊的「轉職所」選擇職業。'],
+  job15: ['轉職', '主角 15 等時，要轉職才能升到 E 階。到村莊的「轉職所」選擇職業就可以了，之後每次轉職進階、覺醒也一樣，等級到了就能進行。'],
   gsk2: ['守護技能', '戰鬥中唯一能由你決定的，就是守護技能。到「隊伍」分頁的守護技能欄位，選擇要帶進戰鬥的技能。欄位會在 E1、C1 時增加。'],
   tavern: ['酒館', '村莊的酒館可以招募新夥伴。「普通招募」用金幣，只會出 R 和 SR；「高級招募」用寶石，才有機會出 SSR。新手有一次免費招募，必定是 SR 以上的夥伴！'],
   dup: ['結晶與資質', '抽到已經有的夥伴，會變成他的「專屬結晶」，可以提升資質，每 +1 全數值 +5%，最高 +5。用不到的結晶，5 個可以換成 1 個同稀有度的通用結晶。'],
@@ -5609,7 +5611,7 @@ function jobBody() {
     o += `<div class="box list" style="padding:2px 8px">${JOBKEYS.map(j => `<div class="row"><span>${JOBS[j].n}<br><span class="sub" style="font-size:12px">${JOBROLE[j]}</span></span><button class="sm ${info.ok ? 'pri' : ''}" ${info.ok ? '' : 'disabled'} ${on(() => ask(`確定轉職成「${JOBS[j].n}」嗎？轉職後不能更改。`, '轉職', () => { const e = rankUp('hero', j); toast(e || '轉職成功！'); save(); render(); }))}>選這個</button></div>`).join('')}</div><p class="sub" style="font-size:12px">需要金幣 ${fmt(info.need.gold)}</p>`;
   } else if (info.adv || info.awak) {
     const nx = info.awak ? '覺醒・' + JOBTIER[h.job][4] : JOBTIER[h.job][h.jt];
-    o += `<h3>${info.awak ? '覺醒' : '轉職進階'}：${nx}</h3><div class="sub" style="font-size:12.5px">需要：金幣 ${fmt(info.need.gold)}${info.need.shard ? `、${JOBS[h.job].n}碎片 ${info.need.shard}（有 ${S.shard[h.job]}，通用 ${S.shard.g}）` : ''}</div>${info.ok ? '' : `<div class="red" style="font-size:12.5px">${info.why}</div>`}<button class="mt ${info.ok ? 'pri' : ''}" style="width:100%" ${info.ok ? '' : 'disabled'} ${on(() => { const e = rankUp('hero'); toast(e || (info.awak ? '覺醒了！獲得守護技能「時間停止」' : '轉職進階成功！')); save(); render(); })}>${info.awak ? '覺醒' : '轉職進階'}</button>`;
+    o += `<h3>${info.awak ? '覺醒' : '轉職進階'}：${nx}</h3><div class="sub" style="font-size:12.5px">主角 Lv ${info.lv} 就能進行，不需要其他材料。</div>${info.ok ? '' : `<div class="red" style="font-size:12.5px">${info.why}</div>`}<button class="mt ${info.ok ? 'pri' : ''}" style="width:100%" ${info.ok ? '' : 'disabled'} ${on(() => { const e = rankUp('hero'); toast(e || (info.awak ? '覺醒了！獲得守護技能「時間停止」' : '轉職進階成功！')); save(); render(); })}>${info.awak ? '覺醒' : '轉職進階'}</button>`;
   } else {
     const nextLv = h.job === 'adv' ? 15 : [30, 45, 60, 75, 90].find(v => v > h.lv) || null;
     o += `<p class="sub" style="font-size:12.5px">${nextLv ? `主角 ${nextLv} 等時，就能在這裡${h.job === 'adv' ? '選擇職業' : nextLv === 90 ? '覺醒' : '轉職進階'}。` : '你已經完成所有轉職了。'}</p>`;
