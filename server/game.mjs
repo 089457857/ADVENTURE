@@ -32,7 +32,8 @@ const TIERS = ['F', 'E', 'D', 'C', 'B', 'A', 'S'];
 const RANKN = []; TIERS.forEach(t => [1, 2, 3].forEach(n => RANKN.push(t + n)));
 const capOfRank = i => i >= 19 ? 100 : 5 * (i + 1);
 // 升到下一階需要的碎片（index = 目前階級）
-const RANKSHARD = [0, 0, 0, 8, 8, 30, 15, 15, 50, 25, 25, 90, 40, 40, 150, 60, 60, 220, 100, 100, 0];
+// 升階碎片需求（2026-12 砍半：原本一個角色升滿要 1036 個，太難拿）
+const RANKSHARD = [0, 0, 0, 4, 4, 15, 8, 8, 25, 12, 12, 45, 20, 20, 75, 30, 30, 110, 50, 50, 0];
 const rankGold = i => Math.round(150 * Math.pow(i + 1, 1.7) / 10) * 10;
 
 // 夥伴：id, 名字, 稀有度, 職業, 個性, 特色說明, 特性代碼, 大招(SSR), 台詞, task=任務夥伴
@@ -749,7 +750,8 @@ function stageReward(r, s, info) {
   const bonusDrop = teamIds().some(id => id !== 'hero' && CMAP[id].trait === 'dropBonus') ? 1.25 : 1;
   g.exp = Math.round(g.exp); g.gold = Math.round(g.gold * bonusGold);
   g.stone = Math.round(2 * rnd(0.5, 1.5) * (1 + r * 0.3));
-  if (r > 0) { const n = ri(1, 2) + r; for (let i = 0; i < n; i++) { const j = shardJob(); g.shard[j] = (g.shard[j] || 0) + 1; } if (rand01() < 0.05) g.gshard++; }
+  // 每場都掉碎片（蘑菇森林也掉：1～2 個；之後的區域越後面越多）
+  { const n = ri(1, 2) + r; for (let i = 0; i < n; i++) { const j = shardJob(); g.shard[j] = (g.shard[j] || 0) + 1; } if (r > 0 && rand01() < 0.05) g.gshard++; }
   const eliteN = waves.reduce((a, w) => a + w.mobs.filter(m => m.elite).length, 0);
   if (r > 0) for (let i = 0; i < eliteN * 2; i++) { const j = shardJob(); g.shard[j] = (g.shard[j] || 0) + 1; }
   if (rand01() < 0.35 * bonusDrop) g.gear.push(makeGear(r));
@@ -761,7 +763,8 @@ function stageReward(r, s, info) {
     if (!S.prog.boss1[key] && !info.sweep) {
       g.first = 1; g.gem += s === NSTG ? 100 : 50;
       const n = (s === NSTG ? 20 : 10) * Math.max(1, r);
-      if (r > 0) for (let i = 0; i < n; i++) { const j = shardJob(); g.shard[j] = (g.shard[j] || 0) + 1; }
+      const nf = r > 0 ? n : (s === NSTG ? 10 : 5);   // 蘑菇森林第一次打倒頭目：5 個（最後一關 10 個）
+      for (let i = 0; i < nf; i++) { const j = shardJob(); g.shard[j] = (g.shard[j] || 0) + 1; }
       g.gshard += s === NSTG ? 2 : 1; g.pot += 2;
     } else if (r > 0) { for (let i = 0; i < 3 + r; i++) { const j = shardJob(); g.shard[j] = (g.shard[j] || 0) + 1; } }
   }
