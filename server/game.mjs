@@ -1415,7 +1415,8 @@ function chooseTarget(u) {
   const al = alive(opTeam(u)).filter(x => !x._shd); if (!al.length) return null;
   const forced = al.filter(x => bval(x, 'taunt') > 0);
   if (forced.length) return pickNear(u, forced);                      // 主動嘲諷：一定被拉去，不管有沒有空位
-  if (u.form === 'bare' && u.lsk) { const k = legStrong(u); if (k) return k; }   // L 赤手（渴戰）：專挑最強的打
+  // L 赤手（渴戰）：專挑最強的打；但最強的身邊已經被圍滿就先打別人，不然會一直排隊、永遠出不了手
+  if (u.form === 'bare' && u.lsk) { const k = legStrong(u); if (k && freeSlot(u, k) >= 0) return k; }
   const passive = al.filter(passiveTaunter);
   // L 盜賊型態是刺客：不理會坦克的被動嘲諷，直接找血最少的
   if (passive.length && !(u.lsk && u.form === 'rog') && brnd() < 0.6) { const k = pickNear(u, passive); if (!isMelee(u) || freeSlot(u, k) >= 0) return k; }

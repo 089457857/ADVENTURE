@@ -309,7 +309,7 @@ html:has(#sheet.on),html:has(#dlg.on){overflow:hidden}html:has(#sheet.on) body,h
 .ftag{display:inline-block;color:#fff;font-size:11px;line-height:1;padding:3px 6px;border-radius:8px;vertical-align:2px;margin-left:4px}
 .fdot{display:inline-block;width:8px;height:8px;border-radius:50%;vertical-align:0}
 </style></head><body><div id="vnew"></div><div id="net"></div><div id="busy"><div class="bx">處理中…</div></div><div id="app"></div><div class="tabs"></div><div id="bat"></div><div id="sheet"><div class="in"></div></div><div id="toast"></div><div id="dlg"></div><div id="tut"></div><script>
-const BUILD = '1798052602';
+const BUILD = '1798053540';
 // 冒險這件小事 — 遊戲資料
 const JOBS = {
   adv:  { n: '冒險家', row: 'front', atk: 'p', base: { hp: 120, pa: 14, ma: 10, pd: 8, md: 8, spd: 100, agi: 10, hit: 95 } },
@@ -1405,7 +1405,8 @@ function chooseTarget(u) {
   const al = alive(opTeam(u)).filter(x => !x._shd); if (!al.length) return null;
   const forced = al.filter(x => bval(x, 'taunt') > 0);
   if (forced.length) return pickNear(u, forced);                      // 主動嘲諷：一定被拉去，不管有沒有空位
-  if (u.form === 'bare' && u.lsk) { const k = legStrong(u); if (k) return k; }   // L 赤手（渴戰）：專挑最強的打
+  // L 赤手（渴戰）：專挑最強的打；但最強的身邊已經被圍滿就先打別人，不然會一直排隊、永遠出不了手
+  if (u.form === 'bare' && u.lsk) { const k = legStrong(u); if (k && freeSlot(u, k) >= 0) return k; }
   const passive = al.filter(passiveTaunter);
   // L 盜賊型態是刺客：不理會坦克的被動嘲諷，直接找血最少的
   if (passive.length && !(u.lsk && u.form === 'rog') && brnd() < 0.6) { const k = pickNear(u, passive); if (!isMelee(u) || freeSlot(u, k) >= 0) return k; }
@@ -4044,10 +4045,12 @@ function heroArtKey() {
 }
 // 還沒有自己的圖的怪物先借別人的圖
 const MONALIAS = {};
-const sprKey = u => u.side === 1 ? (typeof ART !== 'undefined' && !ART['m_' + u.n] && MONALIAS[u.n] ? 'm_' + MONALIAS[u.n] : 'm_' + u.n) : u.id === 'hero' ? heroArtKey() : u.id;
+// 用角色素材畫的單位：我方，或站在敵方的角色（例如 L 當頭目）
+const isHum = u => u.side === 0 || !!u.id;
+const sprKey = u => !isHum(u) ? (typeof ART !== 'undefined' && !ART['m_' + u.n] && MONALIAS[u.n] ? 'm_' + MONALIAS[u.n] : 'm_' + u.n) : u.id === 'hero' ? heroArtKey() : u.id;
 const sprOf = u => { const k = typeof ART !== 'undefined' && sprKey(u); return k && SPR[k] && SPR[k].complete ? SPR[k] : null; };
 // 圖片的大小倍率：頭目 2 倍、中頭目 1.5 倍、菁英 1.2 倍
-const sprScale = u => u.side === 0 ? (u.id === 'hero' && S.hero.jt >= 5 && heroArtKey() && /4$/.test(heroArtKey()) ? 1.2 : 1) : u.big === 2 ? 2 : u.big === 1 ? 1.5 : u.elite ? 1.2 : 1; // 目前在畫的 2D context（低解析度）
+const sprScale = u => isHum(u) ? (u.id === 'hero' && S.hero.jt >= 5 && heroArtKey() && /4$/.test(heroArtKey()) ? 1.2 : 1) : u.big === 2 ? 2 : u.big === 1 ? 1.5 : u.elite ? 1.2 : 1; // 目前在畫的 2D context（低解析度）
 const PR = (x, y, w, h, c) => { PG.fillStyle = c; PG.fillRect(Math.round(x), Math.round(y), w, h); };
 
 // ---------- 夥伴外觀 ----------
@@ -4068,7 +4071,7 @@ const JOBLOOK = {
 };
 const HAIRS = ['#1a1a1a', '#5a3a22', '#8a4a1a', '#f0c060', '#ff8a3a', '#c8c8d8', '#d84a6a', '#4a6ad8'];
 function lookOf(u) {
-  if (u.side === 1) return null;
+  if (!isHum(u)) return null;
   if (u.id === 'hero') return { ...LOOK.hero, ...(S.hero.job !== 'adv' ? JOBLOOK[S.hero.job] : {}), hair: LOOK.hero.hair, hs: 'short', glow: S.hero.awak };
   if (LOOK[u.id]) return LOOK[u.id];
   // 還沒個別設計的夥伴：用職業造型＋名字決定髮型髮色（之後逐一設計）
@@ -4303,8 +4306,8 @@ function pxEvent(e) {
       burst(p.x, p.y - hOf(u) * 0.5, 22, [PX.cine.col, '#ffffff'], 55, 0.7, 2.2, 15);
     } else { sfx('ult', 0.15); shake(1.5); hitStop(0.1); burst(p.x, p.y - hOf(u) * 0.5, 14, ['#ff5a3a', '#ffb347'], 40, 0.5, 1.6); } if (u.side === 0 && u.line && (PX.nBub || 0) < 2 && (!PX.bubble || now - PX.bubble.t0 > 4) && PX.pops.filter(q => now - q.tl < 0.4).length < 3 && Math.random() < 0.5) { PX.bubble = { u, text: u.line.replace(/^「|」$/g, ''), t0: now }; PX.nBub = (PX.nBub || 0) + 1; } }
 }
-const scaleOf = u => u.side === 0 ? 1 : u.big === 2 ? 1 : u.big === 1 ? 1.5 : u.elite ? 1.2 : 1;
-const hOf = u => u.side === 0 ? (sprOf(u) ? Math.round(28 * sprScale(u) + (artDim(sprKey(u))[1] - 56) * 0.5 * sprScale(u)) : 26) : sprOf(u) ? Math.round(((typeof ARTH !== 'undefined' && ARTH[sprKey(u)]) || 56) * 0.5 * sprScale(u)) : Math.round(monHeight(u.n) * scaleOf(u));
+const scaleOf = u => isHum(u) ? 1 : u.big === 2 ? 1 : u.big === 1 ? 1.5 : u.elite ? 1.2 : 1;
+const hOf = u => isHum(u) ? (sprOf(u) ? Math.round(28 * sprScale(u) + (artDim(sprKey(u))[1] - 56) * 0.5 * sprScale(u)) : 26) : sprOf(u) ? Math.round(((typeof ARTH !== 'undefined' && ARTH[sprKey(u)]) || 56) * 0.5 * sprScale(u)) : Math.round(monHeight(u.n) * scaleOf(u));
 
 // ---------- 每一幀 ----------
 function pxInit(wrap) {
@@ -4337,7 +4340,7 @@ function camTarget(now) {
     if (left < 0.45 * f.sc) return { x: (mp.x + PX.LW / 2) / 2, y: (mp.y - 20 + PX.LH / 2) / 2, z: 1.12 };
     if (out) return { x: fx.x, y: fx.y - 6, z: 1.3 };
     const z = now < f.chgEnd ? (f.zc || 1.7) : 1.5;
-    return { x: mp.x + 12, y: mp.y - hOf(f.u) * 0.55, z };
+    return { x: mp.x + 12 * lgD(f.u), y: mp.y - hOf(f.u) * 0.55, z };
   }
   const zc = f.zc || 1.9, zh = f.zh || 1.5;
   if (now < f.chgEnd) return { x: cp.x, y: cy, z: zc };
@@ -4368,7 +4371,7 @@ function pxDraw(now) {
     PG.globalAlpha *= 0.3; PG.fillStyle = '#000'; PG.beginPath(); PG.ellipse(p.x, p.y, 8 * sc, 2 * sc, 0, 0, Math.PI * 2); PG.fill(); PG.globalAlpha = al ? 1 : 0.35;
     if (sc !== 1) { PG.translate(p.x, p.y); PG.scale(sc, sc); PG.translate(-p.x, -p.y); }
     if (!al) { PG.translate(p.x, p.y); PG.rotate(f * -Math.PI / 2); PG.translate(-p.x, -p.y); }
-    if (u.side === 0) { if (!sprOf(u)) drawHum(p.x, p.y, f, lookOf(u), { white: W, walk: p.walk, atk: p.atk }); }
+    if (isHum(u)) { if (!sprOf(u)) drawHum(p.x, p.y, f, lookOf(u), { white: W, walk: p.walk, atk: p.atk }); }
     else if (!sprOf(u)) {
       if (u.elite && u.alive) { // 菁英怪：金色描邊
         for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) drawMonArt(u, p.x + dx, p.y + dy, f, '#ffd23f');
@@ -4413,7 +4416,9 @@ function pxDraw(now) {
     else if (p.walk) { const c = Math.sin(now * 11 + ph), a = Math.abs(c); oy = -a * 2.4 * k; rot = f * 0.07 + c * 0.03; sx = 1 + 0.05 * (1 - a); sy = 1 - 0.06 * (1 - a); }   // 走路：一步一跳、身體前傾、落地壓扁
     else { const c = Math.sin(now * 2.6 + ph); sy = 1 + 0.022 * c; sx = 1 - 0.012 * c; }   // 待機：呼吸
     g.translate(p.x * k, p.y * k + oy); g.rotate(rot); g.scale(sx, sy);
-    if (u.lsk && u.side === 0 && u.tgt && u.tgt.alive && u.x != null && u.x > u.tgt.x + 3 && !(u._mv && u._mv.k === 'lu')) g.scale(-1, 1);   // L 影遁冒到敵人背後：轉身面向敵人
+    // 面向：角色素材本來朝右。我方的 L 繞到敵人背後時轉身；站在敵方的角色朝左，L 繞到我方背後時才轉回朝右
+    { const back = u.lsk && u.tgt && u.tgt.alive && u.x != null && !(u._mv && u._mv.k === 'lu');
+      if (u.side === 0 ? back && u.x > u.tgt.x + 3 : isHum(u) && !(back && u.x < u.tgt.x - 3)) g.scale(-1, 1); }
     if (u.side === 1 && u.alive && (u.elite || (u.charge > 0 && Math.floor(PX.frame / 4) % 2))) { g.shadowColor = u.charge > 0 ? '#ff3a2a' : '#ffd23f'; g.shadowBlur = 3 * k; }
     // 有多張動作圖（art/<名字>_mv.png：走路 4 格＋攻擊 4 格）就用它，沒有就用原本的三格圖；走路要確認畫得自然才列進 MVWALK
     let sIm = im, sFr = fr; const mv = SPR[sprKey(u) + '_mv'];
@@ -4528,7 +4533,8 @@ function pxDraw(now) {
   for (const q of PX.slashes) { const t = (now - q.t0) / 0.18, r = (q.c ? 22 : 16) * k; g.save(); g.globalCompositeOperation = 'lighter'; g.globalAlpha = 1 - t; g.strokeStyle = q.col || (q.c ? '#ffe680' : '#ffffff'); g.lineWidth = (q.c ? 4.5 : 3.2) * k * (1 - t * 0.5); g.beginPath(); const a0 = q.dir > 0 ? -2.3 : -0.85, sweep = 1.6 * Math.min(1, t * 2.5); g.arc(q.x * k - q.dir * 3 * k, q.y * k, r, q.dir > 0 ? a0 : a0 - sweep + 1.6, q.dir > 0 ? a0 + sweep : a0 + 1.6, false); g.stroke(); g.restore(); }
   if (typeof vfxDraw === 'function') {
     vfxDraw(g, k, now, 1);   // 先畫打在敵人身上的特效
-    for (const { u } of all) if (u.side === 0 && u.alive) {   // 我方角色疊在敵方特效上面，不會被冰柱、隕石擋住
+    // 變身完整版播放中不疊：不然敵方 L 變身時，我方角色會亮亮地蓋在壓暗的畫面上
+    if (!(PX.tf && now < PX.tf.end && !PX.tf.short)) for (const { u } of all) if (u.side === 0 && u.alive) {   // 我方角色疊在敵方特效上面，不會被冰柱、隕石擋住
       const dim = PX._dim > 0 && u !== PX._dimU; if (dim) { g.save(); g.filter = `brightness(${(1 - PX._dim).toFixed(3)})`; }   // 大招變暗時，隊友也跟著暗
       drawOne(u, posOf(u)); if (dim) g.restore();
     }
@@ -4628,7 +4634,7 @@ function pxDraw(now) {
 function portrait(u, size) {
   const c = document.createElement('canvas'); c.width = 20; c.height = 20; PG = c.getContext('2d');
   const sk = sprOf(u) && sprKey(u); if (sk) { const c2 = document.createElement('canvas'); c2.width = 40; c2.height = 40; const g2 = c2.getContext('2d'); g2.imageSmoothingEnabled = false; const [FW, FH] = artDim(sk), draw = () => g2.drawImage(SPR[sk], (FW - 40) / 2, (u.side === 1 ? 22 : 0) + (FH - 56), 40, 34, 0, 0, 40, 34); draw(); c2.style.width = c2.style.height = (size || 26) + 'px'; c2.style.imageRendering = 'pixelated'; return c2; }
-  if (u.side === 0) drawHum(10, 34, 1, lookOf(u), {}); else { const h = monHeight(u.n); PG.save(); const s = h > 22 ? 20 / h : 1; PG.translate(10, 19); PG.scale(s, s); PG.translate(-10, -19); drawMonArt(u, 10, 19, -1, null); PG.restore(); }
+  if (isHum(u)) drawHum(10, 34, 1, lookOf(u), {}); else { const h = monHeight(u.n); PG.save(); const s = h > 22 ? 20 / h : 1; PG.translate(10, 19); PG.scale(s, s); PG.translate(-10, -19); drawMonArt(u, 10, 19, -1, null); PG.restore(); }
   c.style.width = c.style.height = (size || 26) + 'px'; c.style.imageRendering = 'pixelated'; return c;
 }
 
@@ -4687,7 +4693,7 @@ function legPhase(u, now) {
   if (t < T.up) return { x: dx, y: dy, seg: 'launch', i: Math.floor(q('launch') * 10) };
   if (t < T.gone) { const k = q('up'); return { x: dx, y: dy - 260 * k * k, seg: 'launch', i: 9, trail: 1 }; }
   if (t < T.dive) return { x: dx, y: dy - 300, a: 0, seg: 'launch', i: 9 };
-  if (t < T.land) { const k = q('dive'); return { x: dx - 50 * (1 - k), y: dy - 220 * (1 - k), seg: 'dive', i: 0, trail: 1 }; }
+  if (t < T.land) { const k = q('dive'); return { x: dx - 50 * (m.d || 1) * (1 - k), y: dy - 220 * (1 - k), seg: 'dive', i: 0, trail: 1 }; }
   if (t < T.rise) return { x: dx, y: dy, seg: 'land', i: Math.floor(q('land') * 9) };
   if (t < T.end) { const k = q('rise'); return { x: dx * (1 - ease(Math.max(0, k * 1.6 - 0.6))), y: dy * (1 - ease(Math.max(0, k * 1.6 - 0.6))), seg: 'rise', i: Math.floor(k * 7) }; }
   return null;
@@ -4704,8 +4710,8 @@ function legUlt(u, e) {
   const now = PX.now, sc = 1 / Math.max(1, (B && B.spd) || 1);
   const pk = typeof portraitKey === 'function' && portraitKey(u), pim = pk && SPR[pk] && SPR[pk].complete && SPR[pk].naturalWidth ? SPR[pk] : null, cd = ULT_CUT * sc;
   PX.cine = { u, t0: now, n: '天破拳', who: u.n, col: '#ffd86a', pim, dur: cd, sc };
-  const t = u._lt || u._tgt, c = curPos(u), tp = t ? curPos(t) : c, T0 = now + cd, at = k => T0 + LUT[k] * sc;
-  u._mv = { k: 'lult', t0: T0, dur: LUT.end * sc, sc, x0: c.x, y0: c.y, tx: tp.x - 13, ty: tp.y };
+  const t = u._lt || u._tgt, c = curPos(u), tp = t ? curPos(t) : c, T0 = now + cd, at = k => T0 + LUT[k] * sc, D = lgD(u), M = D < 0;
+  u._mv = { k: 'lult', t0: T0, dur: LUT.end * sc, sc, x0: c.x, y0: c.y, tx: tp.x - 13 * D, ty: tp.y, d: D };
   const end = cd + LUT.end * sc + 0.1 * sc, land = at('land');
   // 連打 11 拳跟著畫面一拳一拳跳；第 12 拳和衝擊波在落地那一刻一起炸開
   const sched = []; for (let i = 0; i < 11; i++) sched.push(at('flurry') + (0.08 + i * 0.12) * sc);
@@ -4714,18 +4720,18 @@ function legUlt(u, e) {
   PX.focus = { u, until: now + end, gap: ULT_GAP * sc, cutEnd: T0, chgEnd: at('dash'), hitAt: at('flurry'), sc, ug: e.ug, cam: 1, lcam: 1, zc: 1.7, zh: 1.25, fxp: { x: tp.x, y: tp.y - 16 }, sched, schedEnd: land };
   sfx('ult', 0.15); shake(2);
   const P = () => curPos(u);
-  PX.vq.push({ at: T0, fn: () => { const p = P(); lgFx({ k: 'strip', im: 'vfx_lg_tburst', n: 14, dur: 0.9 * sc, x: p.x, y: p.y + 6, w: 80, ay: 1 }); } });   // GR：爆氣
-  PX.vq.push({ at: at('flurry'), fn: () => lgFx({ k: 'strip', im: 'vfx_lg_tpunch', n: 18, dur: LULT.flurry * sc, x: tp.x, y: tp.y - 16, w: 120 }) });   // GR：連打的拳勁
-  PX.vq.push({ at: land, fn: () => lgFx({ k: 'strip', im: 'vfx_lg_tland', n: 17, dur: 1.4 * sc, x: tp.x + 30, y: tp.y + 10, w: 210, ay: 1 }) });   // GR：落地衝擊波
+  PX.vq.push({ at: T0, fn: () => { const p = P(); lgFx({ k: 'strip', im: 'vfx_lg_tburst', n: 14, dur: 0.9 * sc, x: p.x, y: p.y + 6, w: 80, ay: 1, mir: M }); } });   // GR：爆氣
+  PX.vq.push({ at: at('flurry'), fn: () => lgFx({ k: 'strip', im: 'vfx_lg_tpunch', n: 18, dur: LULT.flurry * sc, x: tp.x, y: tp.y - 16, w: 120, mir: M }) });   // GR：連打的拳勁
+  PX.vq.push({ at: land, fn: () => lgFx({ k: 'strip', im: 'vfx_lg_tland', n: 17, dur: 1.4 * sc, x: tp.x + 30 * D, y: tp.y + 10, w: 210, ay: 1, mir: M }) });   // GR：落地衝擊波
   PX.vq.push({ at: T0, fn: () => { const p = P(); PX.rings.push({ u, t0: PX.now, col: '#ffd86a' }); burst(p.x, p.y - 14, 30, ['#ffd86a', '#ff6a2a', '#ffffff'], 50, 0.8, 2.2, 25); shake(2); } });
   PX.vq.push({ at: T0 + 0.4 * sc, fn: () => { const p = P(); burst(p.x, p.y - 14, 30, ['#ffd86a', '#fff3b0'], 70, 0.6, 2, 30); PX.impacts.push({ x: p.x, y: p.y - 14, t0: PX.now, col: '#ffd86a', r: 24, dur: 0.4 }); shake(3); } });
   PX.vq.push({ at: at('kick') + 0.35 * sc, fn: () => { PX.impacts.push({ x: tp.x, y: tp.y - 14, t0: PX.now, col: '#ffffff', r: 18, dur: 0.3 }); sfx('hit', 0.05); shake(2.5); } });
-  PX.vq.push({ at: at('up'), fn: () => { burst(tp.x - 13, tp.y - 6, 24, ['#ffd86a', '#ffffff'], 80, 0.5, 2, -10); sfx('miss', 0.05); } });
+  PX.vq.push({ at: at('up'), fn: () => { burst(tp.x - 13 * D, tp.y - 6, 24, ['#ffd86a', '#ffffff'], 80, 0.5, 2, -10); sfx('miss', 0.05); } });
   PX.vq.push({ at: land, fn: () => {
-    lgImpact(u, t ? [t].concat(lineMates(B.foes, t, u)) : [], 2, 7); if (typeof flashBat === 'function') flashBat('#ffd86a'); sfx('boom', 0.1);
+    lgImpact(u, t ? [t].concat(lineMates(u.side === 1 ? B.heroes : B.foes, t, u)) : [], 2, 7); if (typeof flashBat === 'function') flashBat('#ffd86a'); sfx('boom', 0.1);
     PX.booms.push({ x: tp.x, y: tp.y - 6, t0: PX.now, col: '#ffd86a' }); PX.impacts.push({ x: tp.x, y: tp.y - 12, t0: PX.now, col: '#ffd86a', r: 34, dur: 0.6 });
     burst(tp.x, tp.y - 6, 50, ['#ffd86a', '#ff6a2a', '#ffffff'], 90, 0.8, 2.6, 15);
-    PX.beams.push({ x0: tp.x, y: tp.y - 10, dir: 1, t0: PX.now });   // 衝擊波往後貫穿整排
+    PX.beams.push({ x0: tp.x, y: tp.y - 10, dir: D, t0: PX.now });   // 衝擊波往後貫穿整排
   } });
 }
 
@@ -4776,17 +4782,19 @@ function lgImpact(u, ts, big, dip) {
   hitStop((big ? 0.16 : 0.05) * sc); if (big) shake(big === 2 ? 7 : 5);
 }
 function lgFx(o) { (PX.lgx || (PX.lgx = [])).push(Object.assign({ t0: PX.now }, o)); }
-function lgFoes() { return alive(B.foes).filter(x => !x._shd); }
+function lgFoes(u) { return alive(u && u.side === 1 ? B.heroes : B.foes).filter(x => !x._shd); }
+const lgAllies = u => alive(u.side === 1 ? B.foes : B.heroes);
+const lgD = u => u.side === 0 ? 1 : -1;   // L 往哪邊打：我方往右、敵方往左
 function legUltF(u, e, fm) {
   const now = PX.now, sc = 1 / Math.max(1, (B && B.spd) || 1), un = e.v || u.ultN, col = LFORM[fm].col;
   const fk = 'pt_legend_' + fm, pk = SPR[fk] && SPR[fk].naturalWidth ? fk : typeof portraitKey === 'function' && portraitKey(u), pim = pk && SPR[pk] && SPR[pk].complete && SPR[pk].naturalWidth ? SPR[pk] : null, cd = ULT_CUT * sc;   // 每個型態自己的大招立繪（還沒有就用赤手那張）
   PX.cine = { u, t0: now, n: un, who: u.n, col, pim, dur: cd, sc };
-  const c = curPos(u), T0 = now + cd, foes = lgFoes(), P = x => curPos(x);
+  const c = curPos(u), T0 = now + cd, foes = lgFoes(u), P = x => curPos(x), D = lgD(u), M = D < 0;
   const fx = [], at = (t, fn) => fx.push([t, fn]);
   let plan;
   if (fm === 'kni') {   // 聖槍・天穹：舉盾 → 衝進前排盾擊 → 長矛一刺 → 聖光穹頂罩住全隊
     const fr = frontOf(foes), t0 = fr.length ? fr.reduce((a, x) => Math.abs(P(x).y - c.y) < Math.abs(P(a).y - c.y) ? x : a, fr[0]) : null, tp = t0 ? P(t0) : c;
-    const tx = tp.x - 30, ty = tp.y, n = Math.max(1, fr.length);
+    const tx = tp.x - 30 * D, ty = tp.y, n = Math.max(1, fr.length);
     plan = { dur: 2.25, dx: tx - c.x, dy: ty - c.y, fxp: { x: tp.x, y: tp.y - 16 }, hit0: 1.0, schedEnd: 1.0, sched: [], ph: [
       [0, 0.4, q => ({ x: 0, y: 0, seg: 'uchg', i: q * 0.3 * lgn('kni', 'uchg'), glow: 1 })],
       [0.4, 0.75, (q, m) => ({ x: m.dx * ease(q), y: m.dy * ease(q), seg: 'uchg', i: (0.3 + q * 0.4) * lgn('kni', 'uchg'), trail: 1 })],
@@ -4794,32 +4802,32 @@ function legUltF(u, e, fm) {
       [0.95, 1.8, (q, m) => ({ x: m.dx, y: m.dy, seg: 'uthr', i: q * lgn('kni', 'uthr') })],
       [1.8, 2.25, lgBack]] };
     at(0, () => { PX.rings.push({ u, t0: PX.now, col }); burst(c.x, c.y - 16, 22, [col, '#ffffff'], 40, 0.6, 2, 15); });
-    at(0.78, () => { PX.impacts.push({ x: tp.x - 8, y: tp.y - 16, t0: PX.now, col: '#ffffff', r: 16, dur: 0.3 }); burst(tp.x - 8, tp.y - 16, 18, ['#fff0a8', '#ffffff'], 60, 0.4, 2); shake(3); sfx('hit', 0.05); lgImpact(u, [t0]); });
-    at(1.0, () => { lgFx({ k: 'strip', im: 'vfx_lg_spear', n: 24, fn: 12, dur: 0.55, x: tx + 4, y: ty - 17, w: 115, ax: 0 }); fr.forEach(x => { const q = P(x); PX.impacts.push({ x: q.x, y: q.y - 16, t0: PX.now, col: '#fff0a8', r: 14, dur: 0.35 }); }); lgImpact(u, fr, 1); if (typeof flashBat === 'function') flashBat('#fff0a8'); sfx('crit', 0.05); });
-    at(1.15, () => { alive(B.heroes).forEach((h, j) => { const q = P(h); PX.vq.push({ at: PX.now + j * 0.06 * sc, fn: () => lgFx({ k: 'dome', dur: 2.4, x: q.x, y: q.y + 3, w: 44 }) }); }); sfx('heal', 0.1); });   // 每個隊友各罩一個聖光穹頂
+    at(0.78, () => { PX.impacts.push({ x: tp.x - 8 * D, y: tp.y - 16, t0: PX.now, col: '#ffffff', r: 16, dur: 0.3 }); burst(tp.x - 8 * D, tp.y - 16, 18, ['#fff0a8', '#ffffff'], 60, 0.4, 2); shake(3); sfx('hit', 0.05); lgImpact(u, [t0]); });
+    at(1.0, () => { lgFx({ k: 'strip', im: 'vfx_lg_spear', n: 24, fn: 12, dur: 0.55, x: tx + 4 * D, y: ty - 17, w: 115, ax: 0, mir: M }); fr.forEach(x => { const q = P(x); PX.impacts.push({ x: q.x, y: q.y - 16, t0: PX.now, col: '#fff0a8', r: 14, dur: 0.35 }); }); lgImpact(u, fr, 1); if (typeof flashBat === 'function') flashBat('#fff0a8'); sfx('crit', 0.05); });
+    at(1.15, () => { lgAllies(u).forEach((h, j) => { const q = P(h); PX.vq.push({ at: PX.now + j * 0.06 * sc, fn: () => lgFx({ k: 'dome', dur: 2.4, x: q.x, y: q.y + 3, w: 44 }) }); }); sfx('heal', 0.1); });   // 每個隊友各罩一個聖光穹頂
     for (let i = 0; i < n; i++) plan.sched.push(1.0 + i * 0.03);
   } else if (fm === 'war') {   // 天斷・赤翼：蓄力爆氣 → 噴射衝上天 → 空中連斬 3 次 → 從天而降重砸
-    const xs = foes.map(P), cx = xs.length ? xs.reduce((a, q) => a + q.x, 0) / xs.length : c.x + 60, cy = xs.length ? xs.reduce((a, q) => a + q.y, 0) / xs.length : c.y, n = Math.max(1, foes.length);
-    const tx = cx - 14, ty = cy;
+    const xs = foes.map(P), cx = xs.length ? xs.reduce((a, q) => a + q.x, 0) / xs.length : c.x + 60 * D, cy = xs.length ? xs.reduce((a, q) => a + q.y, 0) / xs.length : c.y, n = Math.max(1, foes.length);
+    const tx = cx - 14 * D, ty = cy;
     plan = { dur: 3.35, dx: tx - c.x, dy: ty - c.y, fxp: { x: cx, y: cy - 16 }, hit0: 1.25, schedEnd: 2.05, sched: [], ph: [
       [0, 0.9, q => ({ x: 0, y: 0, seg: 'uchg', i: q * lgn('war', 'uchg'), glow: 1 })],
       [0.9, 1.15, q => ({ x: 0, y: -260 * q * q, seg: 'uchg', i: 999, trail: 1 })],
       [1.15, 1.8, () => ({ x: 0, y: -300, a: 0, seg: 'uchg', i: 999 })],
-      [1.8, 2.0, (q, m) => ({ x: m.dx - 40 * (1 - q), y: m.dy - 220 * (1 - q), seg: 'uslam', i: 0.08 * lgn('war', 'uslam'), trail: 1 })],
+      [1.8, 2.0, (q, m) => ({ x: m.dx - 40 * D * (1 - q), y: m.dy - 220 * (1 - q), seg: 'uslam', i: 0.08 * lgn('war', 'uslam'), trail: 1 })],
       [2.0, 2.95, (q, m) => ({ x: m.dx, y: m.dy, seg: 'uslam', i: (0.19 + q * 0.81) * lgn('war', 'uslam') })],
       [2.95, 3.35, lgBack]] };
     at(0.1, () => { PX.rings.push({ u, t0: PX.now, col: '#ff5a3a' }); burst(c.x, c.y - 16, 26, ['#ff5a3a', '#ff9ab0', '#ffffff'], 45, 0.7, 2.2, 15); });
     at(0.9, () => { burst(c.x, c.y - 4, 30, ['#ff7a3a', '#ffd23f', '#ff9ab0'], 70, 0.5, 2.4, -20); shake(3); sfx('ult', 0.08); });
-    at(1.2, () => lgFx({ k: 'strip', im: 'vfx_lg_slash', n: 14, dur: 0.75, x: cx, y: cy - 22, w: 210 }));
+    at(1.2, () => lgFx({ k: 'strip', im: 'vfx_lg_slash', n: 14, dur: 0.75, x: cx, y: cy - 22, w: 210, mir: M }));
     for (let r = 0; r < 3; r++) at(1.25 + r * 0.2, () => { foes.filter(x => x.alive).forEach(x => { const q = P(x); burst(q.x, q.y - 14, 6, ['#ff5a3a', '#ffffff'], 40, 0.3, 1.8); }); shake(2.5); sfx('hit', 0.04); lgImpact(u, foes); });
-    at(2.05, () => { lgFx({ k: 'strip', im: 'vfx_lg_shock', n: 21, dur: 1.3, x: cx, y: cy + 10, w: 200, ay: 1 }); lgFx({ k: 'shock', dur: 0.5, x: cx, y: cy + 2, r: 55, col: '#ffd23f' }); PX.booms.push({ x: cx, y: cy - 6, t0: PX.now, col: '#ff5a3a' }); burst(cx, cy - 4, 50, ['#ff5a3a', '#ffd23f', '#ffffff', '#8a6a5a'], 95, 0.8, 2.6, 15); lgImpact(u, foes, 2, 7); if (typeof flashBat === 'function') flashBat('#ff5a3a'); sfx('boom', 0.1); });
+    at(2.05, () => { lgFx({ k: 'strip', im: 'vfx_lg_shock', n: 21, dur: 1.3, x: cx, y: cy + 10, w: 200, ay: 1, mir: M }); lgFx({ k: 'shock', dur: 0.5, x: cx, y: cy + 2, r: 55, col: '#ffd23f' }); PX.booms.push({ x: cx, y: cy - 6, t0: PX.now, col: '#ff5a3a' }); burst(cx, cy - 4, 50, ['#ff5a3a', '#ffd23f', '#ffffff', '#8a6a5a'], 95, 0.8, 2.6, 15); lgImpact(u, foes, 2, 7); if (typeof flashBat === 'function') flashBat('#ff5a3a'); sfx('boom', 0.1); });
     for (let r = 0; r < 3; r++) for (let i = 0; i < n; i++) plan.sched.push(1.25 + r * 0.2 + i * 0.02);
   } else {   // 千影・鎖獄：蓄力 → 化成殘影在敵人之間連斬 → 鎖鐮 X 字斬
     // 閃身連斬實際砍到誰：看同一招後面排隊的命中事件（到「X 字斬」記號為止）
     const ev = (PX._q || []).slice((PX._qi || 0) + 1).filter(x => x.ug === e.ug), cut = ev.findIndex(x => x.k === 'lx'), real = (cut >= 0 ? ev.slice(0, cut) : ev).filter(x => x.k === 'hit' || x.k === 'miss').map(x => x.u);
     PX._lgReal = real.length;
     const ord = real.length ? real : foes.slice().sort((a, b) => a.hp / a.mhp - b.hp / b.mhp), N = real.length || 8, pts = [];
-    for (let j = 0; j < N; j++) { const x = ord.length ? ord[j % ord.length] : null, q = x ? P(x) : { x: c.x + 50, y: c.y }; pts.push({ x: q.x - 12, y: q.y, tx: q.x, ty: q.y }); }
+    for (let j = 0; j < N; j++) { const x = ord.length ? ord[j % ord.length] : null, q = x ? P(x) : { x: c.x + 50 * D, y: c.y }; pts.push({ x: q.x - 12 * D, y: q.y, tx: q.x, ty: q.y }); }
     const B0 = 0.5, BL = Math.min(0.16, 1.4 / N), XS = B0 + N * BL, last = pts[N - 1];
     const ph = [[0, B0, q => ({ x: 0, y: 0, seg: 'uchg', i: q * lgn('rog', 'uchg'), glow: 1 })]];
     pts.forEach((pt, j) => ph.push([B0 + j * BL, B0 + (j + 1) * BL, q => ({ x: pt.x - c.x, y: pt.y - c.y, seg: 'uslash', i: q * lgn('rog', 'uslash'), trail: 1, a: q < 0.2 ? 0.3 + q * 3.5 : 1 })]));
@@ -4828,8 +4836,8 @@ function legUltF(u, e, fm) {
     ph.push([XS + 0.95, XS + 1.35, (q, m) => lgBack(q, m)]);
     plan = { dur: XS + 1.35, dx: last.x - c.x, dy: last.y - c.y, fxp: { x: last.tx, y: last.ty - 16 }, hit0: B0 + 0.06, schedEnd: XS + 0.5, sched: pts.map((_, j) => B0 + j * BL + 0.06), ph };
     at(0.05, () => { PX.rings.push({ u, t0: PX.now, col: '#c08aff' }); burst(c.x, c.y - 14, 22, ['#8a4aff', '#c08aff', '#2a1040'], 35, 0.6, 2, 10); });
-    pts.forEach((pt, j) => at(B0 + j * BL + 0.05, () => { lgFx({ k: 'strip', im: j % 2 ? 'vfx_lg_rslashB' : 'vfx_lg_rslashA', n: 9, dur: 0.3, x: pt.tx, y: pt.ty - 15, w: 72 }); burst(pt.tx, pt.ty - 15, 7, ['#c08aff', '#ffffff'], 45, 0.3, 1.8); shake(1.5); sfx('hit', 0.03); lgImpact(u, [ord[j % Math.max(1, ord.length)]]); }));
-    at(XS + 0.5, () => { const ls = lgFoes(); (ls.length ? ls : ord).forEach(x => { const q = P(x); lgFx({ k: 'strip', im: 'vfx_lg_rslashA', n: 9, dur: 0.45, x: q.x, y: q.y - 15, w: 90, rot: 0.5 }); lgFx({ k: 'strip', im: 'vfx_lg_rslashA', n: 9, dur: 0.45, t0: PX.now + 0.1, x: q.x, y: q.y - 15, w: 90, rot: -0.5, flip: 1 }); lgFx({ k: 'xmark', dur: 0.5, t0: PX.now + 0.15, x: q.x, y: q.y - 15, s: 14, col: '#b070ff' }); }); lgImpact(u, ls.length ? ls : ord, 1); if (typeof flashBat === 'function') flashBat('#8a4aff'); sfx('crit', 0.06); });
+    pts.forEach((pt, j) => at(B0 + j * BL + 0.05, () => { lgFx({ k: 'strip', im: j % 2 ? 'vfx_lg_rslashB' : 'vfx_lg_rslashA', n: 9, dur: 0.3, x: pt.tx, y: pt.ty - 15, w: 72, mir: M }); burst(pt.tx, pt.ty - 15, 7, ['#c08aff', '#ffffff'], 45, 0.3, 1.8); shake(1.5); sfx('hit', 0.03); lgImpact(u, [ord[j % Math.max(1, ord.length)]]); }));
+    at(XS + 0.5, () => { const ls = lgFoes(u); (ls.length ? ls : ord).forEach(x => { const q = P(x); lgFx({ k: 'strip', im: 'vfx_lg_rslashA', n: 9, dur: 0.45, x: q.x, y: q.y - 15, w: 90, rot: 0.5 }); lgFx({ k: 'strip', im: 'vfx_lg_rslashA', n: 9, dur: 0.45, t0: PX.now + 0.1, x: q.x, y: q.y - 15, w: 90, rot: -0.5, flip: 1 }); lgFx({ k: 'xmark', dur: 0.5, t0: PX.now + 0.15, x: q.x, y: q.y - 15, s: 14, col: '#b070ff' }); }); lgImpact(u, ls.length ? ls : ord, 1); if (typeof flashBat === 'function') flashBat('#8a4aff'); sfx('crit', 0.06); });
   }
   const end = cd + plan.dur * sc + 0.1 * sc;
   u._mv = { k: 'lu', fm, t0: T0, dur: plan.dur * sc, sc, x0: c.x, y0: c.y, dx: plan.dx, dy: plan.dy, plan };
@@ -4844,15 +4852,15 @@ function legEvent(u, e, now) {
   if (e.k === 'skill' && e.v === '鬥氣壁') u._an = { fm: 'kni', seg: 'uchg', t0: now, fps: lgn('kni', 'uchg') / 0.7 };
   if (e.k === 'lane' && lgDF(u) === 'war' && e.v) {
     const c = curPos(u), tp = curPos(e.v);
-    u._mv = { k: 'dash', t0: now, dur: 0.42, x0: c.x, y0: c.y, tx: tp.x - 14, ty: tp.y };
-    lgFx({ k: 'streak', dur: 0.4, x0: c.x, y0: c.y - 14, x1: Math.min(PX.LW, tp.x + 90), y1: tp.y - 14, col: '#ff5a3a', w: 5 });
-    burst(c.x - 10, c.y - 22, 18, ['#ff7a3a', '#ffd23f', '#ff9ab0'], 60, 0.4, 2);
+    const D = lgD(u); u._mv = { k: 'dash', t0: now, dur: 0.42, x0: c.x, y0: c.y, tx: tp.x - 14 * D, ty: tp.y };
+    lgFx({ k: 'streak', dur: 0.4, x0: c.x, y0: c.y - 14, x1: D > 0 ? Math.min(PX.LW, tp.x + 90) : Math.max(0, tp.x - 90), y1: tp.y - 14, col: '#ff5a3a', w: 5 });
+    burst(c.x - 10 * D, c.y - 22, 18, ['#ff7a3a', '#ffd23f', '#ff9ab0'], 60, 0.4, 2);
   }
   if (e.k === 'lsink') { u._an = { fm: 'rog', seg: 'sink', t0: now, fps: lgn('rog', 'sink') / 0.8, hide: 1 }; const p = curPos(u); burst(p.x, p.y - 4, 18, ['#8a4aff', '#2a1040', '#c08aff'], 22, 0.8, 2.2, 6); sfx('miss', 0.05); }
   if (e.k === 'lemerge') {
     u._hid = 0; u._an = { fm: 'rog', seg: 'emerge', t0: now, fps: lgn('rog', 'emerge') / 0.85 }; const p = curPos(u);
     burst(p.x, p.y - 4, 22, ['#8a4aff', '#2a1040', '#c08aff'], 30, 0.7, 2.2, 10);
-    if (e.v) { const q = curPos(e.v); PX.vq.push({ at: now + 0.45, fn: () => { lgFx({ k: 'strip', im: 'vfx_lg_rslashA', n: 9, dur: 0.3, x: q.x, y: q.y - 15, w: 72 }); lgFx({ k: 'strip', im: 'vfx_lg_rslashB', n: 9, dur: 0.3, t0: PX.now + 0.14, x: q.x, y: q.y - 15, w: 72 }); } }); }
+    if (e.v) { const q = curPos(e.v); PX.vq.push({ at: now + 0.45, fn: () => { lgFx({ k: 'strip', im: 'vfx_lg_rslashA', n: 9, dur: 0.3, x: q.x, y: q.y - 15, w: 72, mir: u.side === 1 }); lgFx({ k: 'strip', im: 'vfx_lg_rslashB', n: 9, dur: 0.3, t0: PX.now + 0.14, x: q.x, y: q.y - 15, w: 72, mir: u.side === 1 }); } }); }
   }
 }
 // L 的招式特效：畫在高解析度那層、發光疊加
@@ -4863,7 +4871,7 @@ function lgDrawFx(g, k, now) {
     const t = (now - e.t0) / e.dur; if (t < 0) continue;
     g.save(); g.globalCompositeOperation = 'lighter'; g.lineCap = 'round';
     if (e.k === 'strip') {   // GR 特效影片切成的橫條（黑底，發光疊加）
-      const im = SPR[e.im]; if (im && im.complete && im.naturalWidth) { const fw = im.naturalWidth / e.n, fh = im.naturalHeight, f0 = e.f0 || 0, fn = e.fn || e.n, fi = f0 + Math.min(fn - 1, Math.floor(t * fn)), W = e.w, H = W * fh / fw; g.globalAlpha = e.a == null ? 1 : e.a; if (e.flip || e.rot) { g.translate(e.x * k, e.y * k); if (e.rot) g.rotate(e.rot); if (e.flip) g.scale(-1, 1); g.drawImage(im, fi * fw, 0, fw, fh, -W * (e.ax ?? 0.5) * k, -H * (e.ay ?? 0.5) * k, W * k, H * k); } else g.drawImage(im, fi * fw, 0, fw, fh, (e.x - W * (e.ax ?? 0.5)) * k, (e.y - H * (e.ay ?? 0.5)) * k, W * k, H * k); }
+      const im = SPR[e.im]; if (im && im.complete && im.naturalWidth) { const fw = im.naturalWidth / e.n, fh = im.naturalHeight, f0 = e.f0 || 0, fn = e.fn || e.n, fi = f0 + Math.min(fn - 1, Math.floor(t * fn)), W = e.w, H = W * fh / fw, fl = !!e.flip !== !!e.mir, ro = (e.rot || 0) * (e.mir ? -1 : 1); g.globalAlpha = e.a == null ? 1 : e.a; if (fl || ro) { g.translate(e.x * k, e.y * k); if (ro) g.rotate(ro); if (fl) g.scale(-1, 1); g.drawImage(im, fi * fw, 0, fw, fh, -W * (e.ax ?? 0.5) * k, -H * (e.ay ?? 0.5) * k, W * k, H * k); } else g.drawImage(im, fi * fw, 0, fw, fh, (e.x - W * (e.ax ?? 0.5)) * k, (e.y - H * (e.ay ?? 0.5)) * k, W * k, H * k); }
     } else if (e.k === 'dome') {
       const im = SPR.vfx_kdome; if (im && im.complete && im.naturalWidth) { const n = 26, fw = im.naturalWidth / n, fh = im.naturalHeight, fi = Math.min(n - 1, Math.floor(t * n)), W = e.w, H = W * fh / fw; g.globalAlpha = 0.9; g.drawImage(im, fi * fw, 0, fw, fh, (e.x - W / 2) * k, (e.y - H) * k, W * k, H * k); }
     } else {
