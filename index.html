@@ -309,7 +309,7 @@ html:has(#sheet.on),html:has(#dlg.on){overflow:hidden}html:has(#sheet.on) body,h
 .ftag{display:inline-block;color:#fff;font-size:11px;line-height:1;padding:3px 6px;border-radius:8px;vertical-align:2px;margin-left:4px}
 .fdot{display:inline-block;width:8px;height:8px;border-radius:50%;vertical-align:0}
 </style></head><body><div id="vnew"></div><div id="net"></div><div id="busy"><div class="bx">處理中…</div></div><div id="app"></div><div class="tabs"></div><div id="bat"></div><div id="sheet"><div class="in"></div></div><div id="toast"></div><div id="dlg"></div><div id="tut"></div><script>
-const BUILD = '1798044813';
+const BUILD = '1798045019';
 // 冒險這件小事 — 遊戲資料
 const JOBS = {
   adv:  { n: '冒險家', row: 'front', atk: 'p', base: { hp: 120, pa: 14, ma: 10, pd: 8, md: 8, spd: 100, agi: 10, hit: 95 } },
@@ -4665,6 +4665,7 @@ function legUlt(u, e) {
   const end = cd + LUT.end * sc + 0.1 * sc, land = at('land');
   // 連打 11 拳跟著畫面一拳一拳跳；第 12 拳和衝擊波在落地那一刻一起炸開
   const sched = []; for (let i = 0; i < 11; i++) sched.push(at('flurry') + (0.08 + i * 0.12) * sc);
+  sched.push(at('kick') + 0.35 * sc);   // 第 12 拳就是迴旋踢：踢中那一下跳傷害，衝擊波的傷害才留到落地
   PX.cineUntil = at('flurry'); hitStop(end);
   PX.focus = { u, until: now + end, gap: ULT_GAP * sc, cutEnd: T0, chgEnd: at('dash'), hitAt: at('flurry'), sc, ug: e.ug, cam: 1, lcam: 1, zc: 1.7, zh: 1.25, fxp: { x: tp.x, y: tp.y - 16 }, sched, schedEnd: land };
   sfx('ult', 0.15); shake(2);
