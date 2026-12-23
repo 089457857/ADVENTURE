@@ -309,7 +309,7 @@ html:has(#sheet.on),html:has(#dlg.on){overflow:hidden}html:has(#sheet.on) body,h
 .ftag{display:inline-block;color:#fff;font-size:11px;line-height:1;padding:3px 6px;border-radius:8px;vertical-align:2px;margin-left:4px}
 .fdot{display:inline-block;width:8px;height:8px;border-radius:50%;vertical-align:0}
 </style></head><body><div id="vnew"></div><div id="net"></div><div id="busy"><div class="bx">處理中…</div></div><div id="app"></div><div class="tabs"></div><div id="bat"></div><div id="sheet"><div class="in"></div></div><div id="toast"></div><div id="dlg"></div><div id="tut"></div><script>
-const BUILD = '1798053540';
+const BUILD = '1798055400';
 // 冒險這件小事 — 遊戲資料
 const JOBS = {
   adv:  { n: '冒險家', row: 'front', atk: 'p', base: { hp: 120, pa: 14, ma: 10, pd: 8, md: 8, spd: 100, agi: 10, hit: 95 } },
@@ -766,6 +766,8 @@ function rankUpInfo(id) {
     if (r === 2 && S.hero.job === 'adv') { out.job = 1; if (!S.q.jobq.adv) { out.ok = false; out.why = '要先完成轉職任務「冒險家的覺悟」'; } }
     if ([5, 8, 11, 14].includes(r)) { out.adv = 1; const tier = (r - 5) / 3; if (!S.q.jobq[S.hero.job + tier]) { out.ok = false; out.why = '要先完成轉職任務'; } }
     if (r === 17) out.awak = 1;
+    // 主角的轉職、轉職進階、覺醒不用碎片（只要等級、金幣、轉職任務）：這幾階碎片需求最高，玩家等級到了卻卡在碎片
+    if (out.job || out.adv || out.awak) need.shard = 0;
   }
   const job = jobOf(id);
   if (need.shard && job !== 'adv') { const have = S.shard[job] + S.shard.g; if (have < need.shard) { out.ok = false; out.why = out.why || `${JOBS[job].n}碎片不足`; } }
@@ -5182,7 +5184,10 @@ function bldDot(k) {
   if (k === 'shop') return packLive().length > 0 || !deals().slots[0].got || passReady();
   return false;
 }
-function goBld(k) { if (k === 'arena') { toast('競技場還在施工中，敬請期待！'); return; } if (k === 'tavern' && S.q.nb < NEWBIE.length) { toast('酒館還沒開張，先完成新手任務吧'); return; } TAB = 'village'; VB = k; render(); scrollTo(0, 0); }
+function goBld(k) { if (k === 'arena') { toast('競技場還在施工中，敬請期待！'); return; } if (k === 'tavern' && S.q.nb < NEWBIE.length) { toast('酒館還沒開張，先完成新手任務吧'); return; } TAB = 'village'; VB = k;
+  // 從全螢幕角色頁點過來的（例如「去轉職所」）：先把角色頁關掉，不然建築開在角色頁下面，看起來像沒反應
+  if (typeof cpEl !== 'undefined' && cpEl.classList.contains('on')) { cpEl.classList.remove('on'); CP = null; document.body.style.overflow = ''; }
+  render(); scrollTo(0, 0); }
 function vVillage() {
   if (VB) return vBuilding();
   // 打完第一關後第一次回村莊：提醒訪客綁定帳號（只提醒一次）

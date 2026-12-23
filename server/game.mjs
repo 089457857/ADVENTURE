@@ -459,6 +459,8 @@ function rankUpInfo(id) {
     if (r === 2 && S.hero.job === 'adv') { out.job = 1; if (!S.q.jobq.adv) { out.ok = false; out.why = '要先完成轉職任務「冒險家的覺悟」'; } }
     if ([5, 8, 11, 14].includes(r)) { out.adv = 1; const tier = (r - 5) / 3; if (!S.q.jobq[S.hero.job + tier]) { out.ok = false; out.why = '要先完成轉職任務'; } }
     if (r === 17) out.awak = 1;
+    // 主角的轉職、轉職進階、覺醒不用碎片（只要等級、金幣、轉職任務）：這幾階碎片需求最高，玩家等級到了卻卡在碎片
+    if (out.job || out.adv || out.awak) need.shard = 0;
   }
   const job = jobOf(id);
   if (need.shard && job !== 'adv') { const have = S.shard[job] + S.shard.g; if (have < need.shard) { out.ok = false; out.why = out.why || `${JOBS[job].n}碎片不足`; } }
