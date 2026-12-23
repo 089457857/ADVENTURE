@@ -2479,6 +2479,7 @@ SK.legend = [
   lf('rog', SKU('千影・鎖獄', '化成殘影閃身連斬 8 次各 #0 倍（先砍血少的），每殺一個多閃 1 次（最多 +4）；最後鎖鐮 X 字斬再砍一次所有被砍過的敵人', [[1, 1.2, 1.4]], (u, V) => {
     let n = 8, ex = 0; const hit = [];
     for (let i = 0; i < n; i++) { const x = lowR(skE(u)); if (!x) break; uh(u, x, V[0]); if (!hit.includes(x)) hit.push(x); if (!x.alive && ex < 4) { ex++; n++; } }
+    fx('lx', u);   // 畫面用：這之後是 X 字斬，之前是閃身連斬
     hit.filter(x => x.alive).forEach(x => uh(u, x, V[0])); countMulti(u, hit.length);
   })),
   lf('rog', SKP('疾影', '速度 +#0%、閃避 +#1%；殺掉敵人時馬上攻擊最近的另一個敵人（每秒最多 1 次）', [[25, 30], [10, 12]], {

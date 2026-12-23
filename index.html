@@ -309,7 +309,7 @@ html:has(#sheet.on),html:has(#dlg.on){overflow:hidden}html:has(#sheet.on) body,h
 .ftag{display:inline-block;color:#fff;font-size:11px;line-height:1;padding:3px 6px;border-radius:8px;vertical-align:2px;margin-left:4px}
 .fdot{display:inline-block;width:8px;height:8px;border-radius:50%;vertical-align:0}
 </style></head><body><div id="vnew"></div><div id="net"></div><div id="busy"><div class="bx">處理中…</div></div><div id="app"></div><div class="tabs"></div><div id="bat"></div><div id="sheet"><div class="in"></div></div><div id="toast"></div><div id="dlg"></div><div id="tut"></div><script>
-const BUILD = '1798046814';
+const BUILD = '1798047474';
 // 冒險這件小事 — 遊戲資料
 const JOBS = {
   adv:  { n: '冒險家', row: 'front', atk: 'p', base: { hp: 120, pa: 14, ma: 10, pd: 8, md: 8, spd: 100, agi: 10, hit: 95 } },
@@ -2469,6 +2469,7 @@ SK.legend = [
   lf('rog', SKU('千影・鎖獄', '化成殘影閃身連斬 8 次各 #0 倍（先砍血少的），每殺一個多閃 1 次（最多 +4）；最後鎖鐮 X 字斬再砍一次所有被砍過的敵人', [[1, 1.2, 1.4]], (u, V) => {
     let n = 8, ex = 0; const hit = [];
     for (let i = 0; i < n; i++) { const x = lowR(skE(u)); if (!x) break; uh(u, x, V[0]); if (!hit.includes(x)) hit.push(x); if (!x.alive && ex < 4) { ex++; n++; } }
+    fx('lx', u);   // 畫面用：這之後是 X 字斬，之前是閃身連斬
     hit.filter(x => x.alive).forEach(x => uh(u, x, V[0])); countMulti(u, hit.length);
   })),
   lf('rog', SKP('疾影', '速度 +#0%、閃避 +#1%；殺掉敵人時馬上攻擊最近的另一個敵人（每秒最多 1 次）', [[25, 30], [10, 12]], {
@@ -4775,9 +4776,12 @@ function legUltF(u, e, fm) {
     at(2.05, () => { lgFx({ k: 'strip', im: 'vfx_lg_shock', n: 21, dur: 1.3, x: cx, y: cy + 10, w: 200, ay: 1 }); lgFx({ k: 'shock', dur: 0.5, x: cx, y: cy + 2, r: 55, col: '#ffd23f' }); PX.booms.push({ x: cx, y: cy - 6, t0: PX.now, col: '#ff5a3a' }); burst(cx, cy - 4, 50, ['#ff5a3a', '#ffd23f', '#ffffff', '#8a6a5a'], 95, 0.8, 2.6, 15); lgImpact(u, foes, 2, 7); if (typeof flashBat === 'function') flashBat('#ff5a3a'); sfx('boom', 0.1); });
     for (let r = 0; r < 3; r++) for (let i = 0; i < n; i++) plan.sched.push(1.25 + r * 0.2 + i * 0.02);
   } else {   // 千影・鎖獄：蓄力 → 化成殘影在敵人之間連斬 → 鎖鐮 X 字斬
-    const N = 8, ord = foes.slice().sort((a, b) => a.hp / a.mhp - b.hp / b.mhp), pts = [];
+    // 閃身連斬實際砍到誰：看同一招後面排隊的命中事件（到「X 字斬」記號為止）
+    const ev = (PX._q || []).slice((PX._qi || 0) + 1).filter(x => x.ug === e.ug), cut = ev.findIndex(x => x.k === 'lx'), real = (cut >= 0 ? ev.slice(0, cut) : ev).filter(x => x.k === 'hit' || x.k === 'miss').map(x => x.u);
+    PX._lgReal = real.length;
+    const ord = real.length ? real : foes.slice().sort((a, b) => a.hp / a.mhp - b.hp / b.mhp), N = real.length || 8, pts = [];
     for (let j = 0; j < N; j++) { const x = ord.length ? ord[j % ord.length] : null, q = x ? P(x) : { x: c.x + 50, y: c.y }; pts.push({ x: q.x - 12, y: q.y, tx: q.x, ty: q.y }); }
-    const B0 = 0.5, BL = 0.16, XS = B0 + N * BL, last = pts[N - 1];
+    const B0 = 0.5, BL = Math.min(0.16, 1.4 / N), XS = B0 + N * BL, last = pts[N - 1];
     const ph = [[0, B0, q => ({ x: 0, y: 0, seg: 'uchg', i: q * lgn('rog', 'uchg'), glow: 1 })]];
     pts.forEach((pt, j) => ph.push([B0 + j * BL, B0 + (j + 1) * BL, q => ({ x: pt.x - c.x, y: pt.y - c.y, seg: 'uslash', i: q * lgn('rog', 'uslash'), trail: 1, a: q < 0.2 ? 0.3 + q * 3.5 : 1 })]));
     ph.push([XS, XS + 0.95, () => ({ x: last.x - c.x, y: last.y - c.y, seg: 'ux', i: 0 })]);
@@ -5623,7 +5627,7 @@ function drawFx() {
     if (PX.cineUntil > now) break;
     const e = q[i], f = PX.focus;
     if (e.ug && held.some(h => h.ug === e.ug)) { held.push(e); continue; }
-    if (f && f.sched && e.ug && e.ug === f.ug && e.k !== 'hit' && e.k !== 'strike' && e.k !== 'miss' && e.k !== 'ult' && now < (f.holdEnd || f.schedEnd)) break;   // L 的天破拳：換型態、回血等落地之後才出現
+    if (f && f.sched && e.ug && e.ug === f.ug && e.k !== 'hit' && e.k !== 'strike' && e.k !== 'miss' && e.k !== 'ult' && e.k !== 'lx' && now < (f.holdEnd || f.schedEnd)) break;   // L 的天破拳：換型態、回血等落地之後才出現
     if (f && e.ug && e.ug === f.ug && (e.k === 'hit' || e.k === 'dot' || e.k === 'heal') && now < f.until) {
       if (f.sched && e.k === 'hit') {   // 有自己的出拳時間表（L 的天破拳）：照表一拳一拳跳，表用完就等落地
         const si = f.si || 0, tt = si < f.sched.length ? f.sched[si] : f.schedEnd + (si - f.sched.length) * 0.03 * (f.sc || 1);
@@ -5638,6 +5642,7 @@ function drawFx() {
       if (f && now < f.until) break;
       if ((f && now < f.until + (f.gap || 0)) || held.length) { held.push(e); continue; }
     }
+    PX._q = q; PX._qi = i;   // 讓大招演出看得到後面排隊的事件（例如這一招實際打到誰）
     pxEvent(e);
   }
   PX.fxq = held.concat(q.slice(i));
