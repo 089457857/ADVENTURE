@@ -1417,7 +1417,8 @@ function chooseTarget(u) {
   if (forced.length) return pickNear(u, forced);                      // 主動嘲諷：一定被拉去，不管有沒有空位
   if (u.form === 'bare' && u.lsk) { const k = legStrong(u); if (k) return k; }   // L 赤手（渴戰）：專挑最強的打
   const passive = al.filter(passiveTaunter);
-  if (passive.length && brnd() < 0.6) { const k = pickNear(u, passive); if (!isMelee(u) || freeSlot(u, k) >= 0) return k; }
+  // L 盜賊型態是刺客：不理會坦克的被動嘲諷，直接找血最少的
+  if (passive.length && !(u.lsk && u.form === 'rog') && brnd() < 0.6) { const k = pickNear(u, passive); if (!isMelee(u) || freeSlot(u, k) >= 0) return k; }
   const melee = isMelee(u), open = x => !melee || freeSlot(u, x) >= 0;
   if (u.job === 'rog') {                                              // 盜賊：剩下血量最少的（開場就是最脆的後排）
     const c = al.filter(open); const pool = c.length ? c : al;
