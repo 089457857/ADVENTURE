@@ -1470,13 +1470,23 @@ function homeE(u) {
 const MOVESPD = 55;
 const reachOf = t => t.big ? 30 : 19;          // 近戰站在目標旁邊多遠
 const reachU = (u, t) => reachOf(t) + (u.lsk && u.form === 'kni' ? 12 : 0);   // L 騎士型態：長矛搆得比較遠
-const ringCap = t => t.big || bval(t, 'taunt') > 0 ? 4 : 2;   // 一隻目標最多幾個近戰圍（一般 2 個；頭目、主動嘲諷中 4 個），其他人去找別的敵人，不會全部擠在一起
-// 站位：都站在目標「靠我方的那一側」——正前、上斜、下斜（頭目多兩個外側）
-const RING = [[0, 0], [-3, -17], [-3, 17], [6, -30], [6, 30]];
+// 站位：目標周圍 8 個方向（左、左上、上、右上、右、右下、下、左下）。有人站了一格，那格和左右相鄰兩格都不能再站人，同一隻最多 4 個人、不會擠成一團
+// 例外：目標正在嘲諷時，只佔自己那一格（不佔相鄰兩格），8 格都能站，大家被拉過去擠成一團，但不會疊在同一格
+const RING8 = [[-1, 0], [-0.8, -0.85], [0, -1], [0.8, -0.85], [1, 0], [0.8, 0.85], [0, 1], [-0.8, 0.85]];
+const ringSpot = (u, t, i) => ({ x: clamp(posX(t) + RING8[i][0] * reachU(u, t), 8, 192), y: clamp(posY(t) + RING8[i][1] * (t.big ? 30 : 17), -8, 88) });
+function openSlots(u, t) {
+  const tz = bval(t, 'taunt') > 0, bad = new Set();
+  for (const x of meleeOn(t, u)) if (x.slot >= 0) for (const d of tz ? [0] : [-1, 0, 1]) bad.add((x.slot + d + 8) % 8);
+  const r = []; for (let i = 0; i < 8; i++) if (!bad.has(i)) r.push(i); return r;
+}
 const passiveTaunter = x => x.ptaunt || (x.job === 'kni' && x.side === 0 && x.st.fx.jobfx.kni);
 const myTeam = u => u.side === 0 ? B.heroes : B.foes, opTeam = u => u.side === 0 ? B.foes : B.heroes;
 const meleeOn = (t, except) => myTeam(except).filter(x => x !== except && x.alive && isMelee(x) && x.tgt === t);
-function freeSlot(u, t) { const used = new Set(meleeOn(t, u).map(x => x.slot)); for (let i = 0; i < ringCap(t); i++) if (!used.has(i)) return i; return -1; }
+function freeSlot(u, t, skip) {   // 挑離自己最近、還能站的那一格（被畫面邊緣擠到跟目標重疊的格子最後才挑）
+  let best = -1, bd = 1e9;
+  for (const i of openSlots(u, t)) { if (skip && skip(i)) continue; const p = ringSpot(u, t, i), d = hyp(p.x - u.x, p.y - u.y) + (hyp(p.x - posX(t), p.y - posY(t)) < reachU(u, t) * 0.6 ? 500 : 0); if (d < bd) { bd = d; best = i; } }
+  return best;
+}
 function setTgt(u, t) { u._queued = 0; u._to = null; u.tgt = t; u.mode = 'walk'; u.slot = t && isMelee(u) ? freeSlot(u, t) : 0; u.waitT = 0; u._stall = 0; u._dSpot = null; }
 // 選目標（只在需要換目標時呼叫）
 function chooseTarget(u) {
@@ -1553,10 +1563,12 @@ function moveU(u, dt) {
   if (isMelee(u)) {
     const reach = reachU(u, t), d = dist(u, t);
     // 站定：已經貼到目標旁邊（不必剛好在格子上）就站住開打，不會再移動、也不會被推
+    // 嘲諷結束後還跟別人擠在相鄰格：排在後面的那個人換到還能站的格子（沒有就去排隊／換目標）
+    if (u.slot >= 0 && bval(t, 'taunt') <= 0) { const tm = myTeam(u), adj = x => x.slot >= 0 && ((x.slot - u.slot + 8) % 8 <= 1 || (u.slot - x.slot + 8) % 8 <= 1);
+      if (meleeOn(t, u).some(x => adj(x) && tm.indexOf(x) < tm.indexOf(u))) { u.slot = freeSlot(u, t); u.mode = 'walk'; u._to = null; u._dSpot = null; } }
     if (u.mode === 'fight' && d <= reach + (t.big ? 30 : 16)) { u.inR = 1; u.walk = 0; return; }
     const crowded = () => crowdedAt(u, u.x, u.y);
     // 已經貼到目標旁邊：腳下沒人就站定；有人就先挪到旁邊的空位
-    if (d <= reach + 5 && u.slot >= 0) { if (settle(u, dt)) { u.mode = 'fight'; u.inR = 1; } return; }
     if (u.slot < 0) u.slot = freeSlot(u, t);
     const dir = u.side === 0 ? -1 : 1;
     if (u.slot < 0) {                                               // 圍滿了：在後面排隊，每 2 秒重找
@@ -1567,9 +1579,9 @@ function moveU(u, dt) {
     }
     u.mode = 'walk';
     // 站位被自己人（已經站定的）佔住了：換一個空的站位
-    const spotOf = i => ({ x: clamp(posX(t) + dir * (reach + RING[i][0]), 8, 192), y: clamp(posY(t) + RING[i][1], -8, 88) });
+    const spotOf = i => ringSpot(u, t, i);
     const blocked = p => alive(myTeam(u)).some(x => x !== u && !x.walk && hyp(x.x - p.x, x.y - p.y) < 12);
-    if (blocked(spotOf(u.slot))) { const used = new Set(meleeOn(t, u).map(x => x.slot)); for (let i = 0; i < ringCap(t); i++) if (!used.has(i) && !blocked(spotOf(i))) { u.slot = i; break; } }
+    if (blocked(spotOf(u.slot))) { const i = freeSlot(u, t, j => blocked(spotOf(j))); if (i >= 0) u.slot = i; }
     let sp = spotOf(u.slot);
     if (blocked(sp)) sp = freeNear(u, sp.x, sp.y) || sp;   // 每個站位都被佔了：站到旁邊最近的空位
     // 走不過去（被擋住）又已經很靠近目標：就地站定開打
@@ -2375,7 +2387,7 @@ SK.ling = [   // 泠（代號 0）
     dashTo(u, es[0]); for (let i = 0; i < 6; i++) { const al = skE(u); if (!al.length) break; const x = al.includes(es[i % es.length]) ? es[i % es.length] : al[i % al.length]; uh(u, x, V[0]); if (x.alive) stA(x, 'burn', 4, u); } countMulti(u, Math.min(6, es.length)); }),
   SKP('???', '血量歸零時直接回滿血、召喚鬼神，切換成鬼神型態直到戰鬥結束（一場一次）', [], { lethal: u => { if (u._oni) return false; u._oni = 1; u.oni = 1; u.hp = u.mhp; u.dot = []; u.stun = u.freeze = u.confuse = 0; u.ultN = '鬼王降臨・滅卻'; fx('oni', u); logp(`${u.n}：鬼神，降臨。`, 1); return true; } }),
   SKA('鬼刃・裂空', 9, '一道劍氣貫穿整條直線上的敵人 #0 倍', [[1.6, 1.9]], (u, V, t) => { if (!t) return; const ts = lineMates(opTeam(u), t, u); ts.forEach(x => ah(u, x, V[0])); countMulti(u, ts.length); }),
-  SKP('???', '???', [], {}),
+  SKA('鬼刃・落花斬', 12, '斬擊後挑起一刀，在目標身上炸開落花：目標 #0 倍，周圍的敵人 #1 倍', [[2.0, 2.4], [0.8, 1.0]], (u, V, t) => { if (!t) return; ah(u, t, V[0]); const ns = opTeam(u).filter(x => x.alive && x !== t && dist(x, t) < 36); ns.forEach(x => ah(u, x, V[1])); countMulti(u, 1 + ns.length); }),
 ];
 SK.fox = [
   SKU('情報網', '全部敵人標記＋破甲 #0 秒', [[5, 6, 7]], (u, V) => skE(u).forEach(x => { stA(x, 'mark', V[0], u); stA(x, 'brk', V[0], u); })),
