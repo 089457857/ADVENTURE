@@ -61,6 +61,9 @@ function init() {
     // 一次性：送 L 給 booy1102 試玩（已經送過就不會再送）
     await q(`insert into adv.grants(uid, kind, data, note) select u.id, 'comp', '{"id":"legend","n":"特別夥伴：L","d":"試玩用的特別夥伴"}'::jsonb, 'L 試玩' from adv.users u
       where u.acc_l = 'booy1102' and not exists (select 1 from adv.grants g where g.uid = u.id and g.kind = 'comp' and g.data->>'id' = 'legend')`);
+    // 一次性：送泠（代號 0）給 booy1102 試玩（已經送過就不會再送）
+    await q(`insert into adv.grants(uid, kind, data, note) select u.id, 'comp', '{"id":"ling","n":"特別夥伴：泠","d":"試玩用的特別夥伴"}'::jsonb, '泠 試玩' from adv.users u
+      where u.acc_l = 'booy1102' and not exists (select 1 from adv.grants g where g.uid = u.id and g.kind = 'comp' and g.data->>'id' = 'ling')`);
     // 冷靜期過了的帳號真的刪掉
     await q(`delete from adv.users where del_at is not null and del_at < now()`);
   })().catch(e => { ready = null; throw e; });
