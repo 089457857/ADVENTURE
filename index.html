@@ -309,7 +309,7 @@ html:has(#sheet.on),html:has(#dlg.on){overflow:hidden}html:has(#sheet.on) body,h
 .ftag{display:inline-block;color:#fff;font-size:11px;line-height:1;padding:3px 6px;border-radius:8px;vertical-align:2px;margin-left:4px}
 .fdot{display:inline-block;width:8px;height:8px;border-radius:50%;vertical-align:0}
 </style></head><body><div id="vnew"></div><div id="net"></div><div id="busy"><div class="bx">處理中…</div></div><div id="app"></div><div class="tabs"></div><div id="bat"></div><div id="sheet"><div class="in"></div></div><div id="toast"></div><div id="dlg"></div><div id="tut"></div><script>
-const BUILD = '1798134676';
+const BUILD = '1798139339';
 // 冒險這件小事 — 遊戲資料
 const JOBS = {
   adv:  { n: '冒險家', row: 'front', atk: 'p', base: { hp: 120, pa: 14, ma: 10, pd: 8, md: 8, spd: 100, agi: 10, hit: 95 } },
@@ -364,7 +364,7 @@ const COMP = [
   ['no2', '二號', 'R', 'war', '沒人記得名字的傭兵', '戰鬥後金幣增加', 'goldBonus', null, '「我叫……算了，付錢就好。」'],
   ['night', '夜影', 'SSR', 'rog', '傳說怪盜，一定留下名片，名片比偷的東西還貴', '大招「影縫」：攻擊敵方後排全體', null, 'backAll', '「名片放這了，不用找。」'],
   ['lilith', '莉莉絲', 'SSR', 'rog', '外表像小女孩的 300 歲刺客，最討厭被叫小妹妹', '大招「斷罪」：對血量最低的敵人造成巨大傷害', null, 'execute', '「再叫一次小妹妹試試看。」'],
-  ['ling', '泠', 'SSR', 'rog', '???', '大招「鬼刃・六連」：六刀依序砍不同的敵人，每一刀都附上鬼火（燃燒）', null, 'ghost6', '???', 1],   // 代號 0；個性、台詞、小技能、取得方式都還沒定（先用 ???，task=1 不進抽卡池）
+  ['ling', '泠', 'SSR', 'rog', '???', '大招「鬼刃・六連」：六刀依序砍不同的敵人並附上鬼火。被打倒時回滿血、召喚鬼神，之後大招變成「鬼王降臨・滅卻」', null, 'ghost6', '???', 1],   // 代號 0；個性、台詞、小技能、取得方式都還沒定（先用 ???，task=1 不進抽卡池）
   ['fox', '狐狸', 'SR', 'rog', '情報販子，問名字也要收錢', '攻擊會消除敵人的增益效果', 'dispel', null, '「這個情報，一千金幣。」'],
   ['mouth', '碎嘴', 'SR', 'rog', '毒藥師，邊下毒邊碎念配方', '攻擊附帶中毒', 'poison', null, '「毒芹三錢、蛇牙一顆、再加一點點……」'],
   ['twins', '左左右右', 'SR', 'rog', '雙胞胎小偷，打架時還在互相吵架', '每次攻擊打兩下，單下傷害較低', 'twin', null, '「是我先的！」「明明是我！」'],
@@ -1753,6 +1753,7 @@ function hurt(t, d, src, isDot) {
   if (src && src.side === 0 && src.id === 'hero') B.hero.dealt += d;
   if (t.id === 'hero' && t.side === 0) B.hero.taken += d;
   if (t.hp <= 0 && bval(t, 'insure') > 0) t.hp = 1;   // 保險理賠：留 1 滴血
+  if (t.hp <= 0 && t.skh && t.skh.lethal) skRun(t, 'lethal', src);   // 泠：被打到 0 → 回滿血、召喚鬼神（一場一次）
   if (src && bval(t, 'reflect') > 0 && src.alive) { const rf = Math.round(d * Math.min(1, bval(t, 'reflect'))); src.hp -= rf; if (src.hp <= 0) kill(src, t); }
   if (t.hp <= 0) kill(t, src);
   return d;
@@ -2357,10 +2358,13 @@ SK.lilith = [
   SKA('暗刃', 7, '#0 倍並中毒', [[1.3, 1.6]], (u, V, t) => { ah(u, t, V[0]); stA(t, 'poison', 5, u); }),
   SKP('處決者', '對血量低於 30% 的敵人 +#0%', [[25, 40]], { out: (u, V, t) => t.hp < t.mhp * 0.3 ? 1 + pct(V[0]) : 1 }),
 ];
-SK.ling = [   // 泠（代號 0）：小技能還沒做，先放 ???
-  SKU('鬼刃・六連', '六刀依序砍不同的敵人，每刀 #0 倍並附上鬼火（燃燒 4 秒）', [[0.8, 0.95, 1.1]], (u, V) => { const es = skE(u); if (!es.length) return; dashTo(u, es[0]); for (let i = 0; i < 6; i++) { const al = skE(u); if (!al.length) break; const x = al.includes(es[i % es.length]) ? es[i % es.length] : al[i % al.length]; uh(u, x, V[0]); if (x.alive) stA(x, 'burn', 4, u); } countMulti(u, Math.min(6, es.length)); }),
-  SKP('???', '???', [], {}),
-  SKA('???', 9999, '???', [], () => { }),
+SK.ling = [   // 泠（代號 0）
+  SKU('鬼刃・六連', '六刀依序砍不同的敵人，每刀 #0 倍並附上鬼火（燃燒 4 秒）；鬼神型態時改放「鬼王降臨・滅卻」：敵方全體 #0×3 倍並附上鬼火', [[0.8, 0.95, 1.1]], (u, V) => {
+    const es = skE(u); if (!es.length) return;
+    if (u.oni) { es.forEach(x => { uh(u, x, V[0] * 3); if (x.alive) stA(x, 'burn', 4, u); }); countMulti(u, es.length); return; }   // 鬼王降臨・滅卻
+    dashTo(u, es[0]); for (let i = 0; i < 6; i++) { const al = skE(u); if (!al.length) break; const x = al.includes(es[i % es.length]) ? es[i % es.length] : al[i % al.length]; uh(u, x, V[0]); if (x.alive) stA(x, 'burn', 4, u); } countMulti(u, Math.min(6, es.length)); }),
+  SKP('???', '血量歸零時直接回滿血、召喚鬼神，切換成鬼神型態直到戰鬥結束（一場一次）', [], { lethal: u => { if (u._oni) return false; u._oni = 1; u.oni = 1; u.hp = u.mhp; u.dot = []; u.stun = u.freeze = u.confuse = 0; u.ultN = '鬼王降臨・滅卻'; fx('oni', u); logp(`${u.n}：鬼神，降臨。`, 1); return true; } }),
+  SKA('鬼刃・裂空', 9, '一道劍氣貫穿整條直線上的敵人 #0 倍', [[1.6, 1.9]], (u, V, t) => { if (!t) return; const ts = lineMates(opTeam(u), t, u); ts.forEach(x => ah(u, x, V[0])); countMulti(u, ts.length); }),
   SKP('???', '???', [], {}),
 ];
 SK.fox = [
@@ -4588,6 +4592,8 @@ function pxEvent(e) {
   }
   if (e.k === 'dot') { popAdd(u, now, 'dot', e.v); if (u.side === 1) PX.total += e.v; }
   if (e.k === 'heal') { popAdd(u, now, 'heal', e.v); const p = curPos(u); burst(p.x, p.y - hOf(u) * 0.5, 7, ['#7aff9a', '#d8ffd8'], 14, 0.7, 1.8, 22); if (e.s) PX.pillars.push({ x: p.x, y: p.y, h: hOf(u) + 14, t0: now, col: e.s.lv === 2 ? '#a8ffb8' : '#d8ffe0' }); sfx('heal', 0.12); }
+  if (e.k === 'oni') oniSummon(u, now);
+  if (e.k === 'skill' && e.v === '鬼刃・裂空' && ssrM(sprKey(u)) && ssrM(sprKey(u)).segs.cut) { const sc = 1 / Math.max(1, (B && B.spd) || 1); u._sk = { seg: 'cut', t0: now, dur: 2.1 * sc }; }
   if (e.k === 'skill' && u.lsk && e.v === '崩拳') u._an = { seg: 'combo', t0: now, fps: 12 };
   if (u.lsk && typeof legEvent === 'function') legEvent(u, e, now);   // 推進斬、影遁、鬥氣壁
   if (e.k === 'skill') { const own = typeof vfxPlay === 'function' && vfxPlay(u, e.v); if (own) { const d = VFX[e.v]; PX.cineUntil = Math.max(PX.cineUntil || 0, now + (MVDUR[d.mv] || 0.4) * (d.hit || 0.2)); } else popAdd(u, now, 'sk', e.v); const p = curPos(u), col = fxCol(u, e.v); PX.rings.push({ u, t0: now, col }); burst(p.x, p.y - hOf(u) * 0.5, 10, [col, '#ffffff'], 30, 0.45, 1.8, 10); sfx('magic', 0.1); }
@@ -4606,6 +4612,7 @@ function pxEvent(e) {
     const p = curPos(u);
     if (u.lsk && un === '天破拳') legUlt(u, e);
     else if (u.lsk && LUN[un]) legUltF(u, e, LUN[un]);
+    else if (un === '鬼王降臨・滅卻' && ssrM(sprKey(u)) && ssrM(sprKey(u)).segs.metsu) metsuUlt(u, e, now);
     else if (un === '鬼刃・六連' && (u.side === 0 || u.big) && ssrM(sprKey(u)) && ssrM(sprKey(u)).segs.ult) ghostUlt(u, e, now);
     else if (u.side === 0 || u.big) {
       // 大招演出（1 倍速約 4.5 秒，倍速時等比例變短）：定格特寫 → 蓄力 → 出招打中（這時才跳傷害）→ 特效播完。全程戰鬥靜止，結束後隔 0.5 秒才輪下一個大招
@@ -4767,6 +4774,10 @@ function pxDraw(now) {
       if (sIm !== SPR[sprKey(u)]) { g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; }   // L 是平滑畫風：縮放要平滑，不然會有鋸齒
     }
     const blit = (ox, oy) => g.drawImage(sIm, R.sx, R.sy, R.sw, R.sh, R.dx + ox, R.dy + (oy || 0), R.dw, R.dh);
+    if (u._oniV && now >= u._oniV && ua && !(ss && (ss.seg === 'oniS' || ss.seg === 'metsu'))) {   // 鬼神型態：鬼神浮在背後（循環），先畫在泠後面
+      const m = ssrM(sprKey(u)), oim = m && m.segs.oniL && ssrIm(sprKey(u));
+      if (oim) { const a2 = m.segs.oniL, f = m.fr[a2[0] + Math.floor(now * 12) % a2[1]]; if (f && f[2]) { const [x, y, fw, fh, ox, oy2] = f, s3 = w / FW, ga = g.globalAlpha; g.save(); g.shadowBlur = 0; g.globalAlpha = ga * 0.92; g.imageSmoothingEnabled = true; g.drawImage(oim, x, y, fw, fh, -w / 2 + ox / 3 * s3, -h + oy2 / 3 * s3, fw / 3 * s3, fh / 3 * s3); g.restore(); } }
+    }
     // L 換動作時（待機、走路、攻擊、大招各段）前一個動作淡出 0.1 秒，不會硬切
     let xf = null;
     if (u.lsk && u.alive) { const key = (sIm && sIm.src ? sIm.src.length : 0) + ':' + (u._lpSeg || ''); if (u._lk != null && u._lk !== key && u._lR) u._xf = { R: u._lR, im: u._lIm, t0: now }; u._lk = key; u._lR = R; u._lIm = sIm; xf = u._xf && now - u._xf.t0 < 0.1 ? u._xf : null; }
@@ -5107,14 +5118,42 @@ function ghostUlt(u, e, now) {
   PX.cineUntil = now + (hitAt[0] - now); hitStop(end); PX.focus = { u, until: now + end, gap: ULT_GAP * sc, cutEnd: now + cd, chgEnd: T0, hitAt: hitAt[0], sc, ug: e.ug };
   PX.vq.push({ at: now + 0.02, fn: () => shake(2) });
 }
+// 泠的被動：血量歸零 → 全場停住，播召喚鬼神（影片含泠本人），之後鬼神一直浮在他背後（鬼神型態）
+function oniSummon(u, now) {
+  const sc = 1 / Math.max(1, (B && B.spd) || 1), D = 6.4 / 1.5 * sc;
+  u._oniS = { t0: now, dur: D }; u._oniV = now + D;
+  hitStop(D + 0.2 * sc); PX.focus = { u, until: now + D + 0.2 * sc, gap: 0.3 * sc, cutEnd: now, chgEnd: now + D, hitAt: now + D, sc, cam: 1, tf: 1 };
+  PX.cineUntil = Math.max(PX.cineUntil || 0, now + D * 0.9);
+  const p = curPos(u); popAdd(u, now, 'sk', '鬼神降臨'); burst(p.x, p.y - hOf(u) * 0.5, 30, ['#ff3a8a', '#c050ff', '#ffffff'], 60, 0.8, 2.4); sfx('ult', 0.12); shake(2);
+  PX.vq.push({ at: now + 3.0 / 1.5 * sc, fn: () => { shake(3.5); if (typeof flashBat === 'function') flashBat('#c050ff'); } });   // 鬼氣爆開
+  PX.vq.push({ at: now + D - 0.3 * sc, fn: () => shake(2.5) });
+}
+// 鬼神型態的大招「鬼王降臨・滅卻」：原地播影片（鬼神舉刀 → 一刀橫掃），橫掃那一刻全體敵人一起吃傷害
+function metsuUlt(u, e, now) {
+  const sc = 1 / Math.max(1, (B && B.spd) || 1), sp = 1.25;
+  const pk = typeof portraitKey === 'function' && portraitKey(u), pim = pk && SPR[pk] && SPR[pk].complete && SPR[pk].naturalWidth ? SPR[pk] : null, cd = (pim ? ULT_CUT : 1.2) * sc;
+  PX.cine = { u, t0: now, n: '鬼王降臨・滅卻', who: u.n, col: '#c050ff', pim, dur: cd, sc };
+  const T0 = now + cd, VD = (5.0 - 0.2) / sp * sc, hits = [3.7, 3.95, 4.2].map(h => T0 + (h - 0.2) / sp * sc);
+  u._mt = { t0: T0, dur: VD };
+  ultSplit(null, e.ug, () => hits, u);
+  hits.forEach((ha, i) => PX.vq.push({ at: ha, fn: () => { shake(i === 2 ? 5 : 3); if (i === 0 && typeof flashBat === 'function') flashBat('#c050ff');
+    alive(opTeam(u)).forEach(t => { const p = curPos(t), hy = p.y - hOf(t) * 0.5, im = SPR.vfx_hit_night; if (im && im.complete && im.naturalWidth) PX.vfx.push({ im, n: 7, x: p.x, y: hy, sz: 70, t0: PX.now, dur: 0.4, flip: u.side === 1, ts: t.side }); burst(p.x, hy, 10, ['#c050ff', '#ffffff'], 55, 0.4, 2); }); sfx('boom', 0.08); } }));
+  const end = T0 - now + VD + 0.2 * sc;
+  PX.cineUntil = now + (hits[0] - now); hitStop(end); PX.focus = { u, until: now + end, gap: ULT_GAP * sc, cutEnd: now + cd, chgEnd: T0, hitAt: hits[0], sc, ug: e.ug };
+  PX.vq.push({ at: now + 0.02, fn: () => shake(2) });
+}
 // SSR 動作表（ssr/<角色>.webp）：走路、普攻、受擊；第一次畫到這個角色才下載
-const SSRV = '20261225b', SSR_HURT = 0.42; let SSRHR = null;
+const SSRV = '20261225c', SSR_HURT = 0.42; let SSRHR = null;
 function ssrNeed() { if (SSRHR) return; SSRHR = { pg: {} }; fetch('ssr/meta.json?v=' + SSRV).then(r => r.json()).then(m => { SSRHR.m = m; }).catch(() => setTimeout(() => { SSRHR = null; }, 30000)); }
 function ssrM(k) { ssrNeed(); return SSRHR.m && SSRHR.m[k] || null; }
 function ssrIm(k) { let im = SSRHR.pg[k]; if (!im) { im = new Image(); im.src = 'ssr/' + k + '.webp?v=' + SSRV; SSRHR.pg[k] = im; } return im.complete && im.naturalWidth ? im : null; }
 function ssrPick(u, p, now, hurtT, ph) {
   const k = sprKey(u), m = ssrM(k); if (!m) return null; let seg = null, i = 0;
-  if (u._mv && u._mv.k === 'ghost' && m.segs.ult && now >= u._mv.t0) { seg = 'ult'; i = Math.min(1, (now - u._mv.t0) / u._mv.vd) * (m.segs.ult[1] - 0.01); }
+  const run = (o, sg) => o && m.segs[sg] && now >= o.t0 && now < o.t0 + o.dur ? (now - o.t0) / o.dur * (m.segs[sg][1] - 0.01) : null; let r;
+  if ((r = run(u._oniS, 'oniS')) != null) { seg = 'oniS'; i = r; }
+  else if ((r = run(u._mt, 'metsu')) != null) { seg = 'metsu'; i = r; }
+  else if (u._mv && u._mv.k === 'ghost' && m.segs.ult && now >= u._mv.t0) { seg = 'ult'; i = Math.min(1, (now - u._mv.t0) / u._mv.vd) * (m.segs.ult[1] - 0.01); }
+  else if ((r = run(u._sk, u._sk && u._sk.seg)) != null) { seg = u._sk.seg; i = r; }
   else if (p.atk && m.segs.atk) { seg = 'atk'; i = (now - u._lunge) / lgDur(u) * m.segs.atk[1]; }
   else if (!p.atk && hurtT < SSR_HURT && m.segs.hurt) { seg = 'hurt'; i = hurtT / SSR_HURT * m.segs.hurt[1]; }
   else if (p.walk && m.segs.walk) { seg = 'walk'; i = (now * 12 + ph * 5) % m.segs.walk[1]; }

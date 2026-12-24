@@ -57,7 +57,7 @@ const COMP = [
   ['no2', '二號', 'R', 'war', '沒人記得名字的傭兵', '戰鬥後金幣增加', 'goldBonus', null, '「我叫……算了，付錢就好。」'],
   ['night', '夜影', 'SSR', 'rog', '傳說怪盜，一定留下名片，名片比偷的東西還貴', '大招「影縫」：攻擊敵方後排全體', null, 'backAll', '「名片放這了，不用找。」'],
   ['lilith', '莉莉絲', 'SSR', 'rog', '外表像小女孩的 300 歲刺客，最討厭被叫小妹妹', '大招「斷罪」：對血量最低的敵人造成巨大傷害', null, 'execute', '「再叫一次小妹妹試試看。」'],
-  ['ling', '泠', 'SSR', 'rog', '???', '大招「鬼刃・六連」：六刀依序砍不同的敵人，每一刀都附上鬼火（燃燒）', null, 'ghost6', '???', 1],   // 代號 0；個性、台詞、小技能、取得方式都還沒定（先用 ???，task=1 不進抽卡池）
+  ['ling', '泠', 'SSR', 'rog', '???', '大招「鬼刃・六連」：六刀依序砍不同的敵人並附上鬼火。被打倒時回滿血、召喚鬼神，之後大招變成「鬼王降臨・滅卻」', null, 'ghost6', '???', 1],   // 代號 0；個性、台詞、小技能、取得方式都還沒定（先用 ???，task=1 不進抽卡池）
   ['fox', '狐狸', 'SR', 'rog', '情報販子，問名字也要收錢', '攻擊會消除敵人的增益效果', 'dispel', null, '「這個情報，一千金幣。」'],
   ['mouth', '碎嘴', 'SR', 'rog', '毒藥師，邊下毒邊碎念配方', '攻擊附帶中毒', 'poison', null, '「毒芹三錢、蛇牙一顆、再加一點點……」'],
   ['twins', '左左右右', 'SR', 'rog', '雙胞胎小偷，打架時還在互相吵架', '每次攻擊打兩下，單下傷害較低', 'twin', null, '「是我先的！」「明明是我！」'],
@@ -1763,6 +1763,7 @@ function hurt(t, d, src, isDot) {
   if (src && src.side === 0 && src.id === 'hero') B.hero.dealt += d;
   if (t.id === 'hero' && t.side === 0) B.hero.taken += d;
   if (t.hp <= 0 && bval(t, 'insure') > 0) t.hp = 1;   // 保險理賠：留 1 滴血
+  if (t.hp <= 0 && t.skh && t.skh.lethal) skRun(t, 'lethal', src);   // 泠：被打到 0 → 回滿血、召喚鬼神（一場一次）
   if (src && bval(t, 'reflect') > 0 && src.alive) { const rf = Math.round(d * Math.min(1, bval(t, 'reflect'))); src.hp -= rf; if (src.hp <= 0) kill(src, t); }
   if (t.hp <= 0) kill(t, src);
   return d;
@@ -2367,10 +2368,13 @@ SK.lilith = [
   SKA('暗刃', 7, '#0 倍並中毒', [[1.3, 1.6]], (u, V, t) => { ah(u, t, V[0]); stA(t, 'poison', 5, u); }),
   SKP('處決者', '對血量低於 30% 的敵人 +#0%', [[25, 40]], { out: (u, V, t) => t.hp < t.mhp * 0.3 ? 1 + pct(V[0]) : 1 }),
 ];
-SK.ling = [   // 泠（代號 0）：小技能還沒做，先放 ???
-  SKU('鬼刃・六連', '六刀依序砍不同的敵人，每刀 #0 倍並附上鬼火（燃燒 4 秒）', [[0.8, 0.95, 1.1]], (u, V) => { const es = skE(u); if (!es.length) return; dashTo(u, es[0]); for (let i = 0; i < 6; i++) { const al = skE(u); if (!al.length) break; const x = al.includes(es[i % es.length]) ? es[i % es.length] : al[i % al.length]; uh(u, x, V[0]); if (x.alive) stA(x, 'burn', 4, u); } countMulti(u, Math.min(6, es.length)); }),
-  SKP('???', '???', [], {}),
-  SKA('???', 9999, '???', [], () => { }),
+SK.ling = [   // 泠（代號 0）
+  SKU('鬼刃・六連', '六刀依序砍不同的敵人，每刀 #0 倍並附上鬼火（燃燒 4 秒）；鬼神型態時改放「鬼王降臨・滅卻」：敵方全體 #0×3 倍並附上鬼火', [[0.8, 0.95, 1.1]], (u, V) => {
+    const es = skE(u); if (!es.length) return;
+    if (u.oni) { es.forEach(x => { uh(u, x, V[0] * 3); if (x.alive) stA(x, 'burn', 4, u); }); countMulti(u, es.length); return; }   // 鬼王降臨・滅卻
+    dashTo(u, es[0]); for (let i = 0; i < 6; i++) { const al = skE(u); if (!al.length) break; const x = al.includes(es[i % es.length]) ? es[i % es.length] : al[i % al.length]; uh(u, x, V[0]); if (x.alive) stA(x, 'burn', 4, u); } countMulti(u, Math.min(6, es.length)); }),
+  SKP('???', '血量歸零時直接回滿血、召喚鬼神，切換成鬼神型態直到戰鬥結束（一場一次）', [], { lethal: u => { if (u._oni) return false; u._oni = 1; u.oni = 1; u.hp = u.mhp; u.dot = []; u.stun = u.freeze = u.confuse = 0; u.ultN = '鬼王降臨・滅卻'; fx('oni', u); logp(`${u.n}：鬼神，降臨。`, 1); return true; } }),
+  SKA('鬼刃・裂空', 9, '一道劍氣貫穿整條直線上的敵人 #0 倍', [[1.6, 1.9]], (u, V, t) => { if (!t) return; const ts = lineMates(opTeam(u), t, u); ts.forEach(x => ah(u, x, V[0])); countMulti(u, ts.length); }),
   SKP('???', '???', [], {}),
 ];
 SK.fox = [
