@@ -2238,11 +2238,19 @@ SK.h_sag = [
   SKA('淨化', 14, '解除全體負面狀態並回 #0% 血', [[8, 12]], (u, V) => skAl(u).forEach(x => { cleanseU(x); healPct(u, x, pct(V[0])); }), 1),
 ];
 
+// 突進類技能：施展完留在目標旁邊繼續打，不會走回原地
+// 記下出發點（_dashFrom），畫面才能從原本的位置衝過去
+function dashTo(u, t) {
+  if (!u || !t || !u.alive) return;
+  u._dashFrom = { x: posX(u), y: posY(u), t: B.t };
+  u.x = clamp(posX(t) + (u.side === 0 ? -12 : 12), 8, 192); u.y = posY(t);
+  if (t.alive) setTgt(u, t);
+}
 // ================= 騎士 =================
 SK.leo = [
   SKU('不動要塞', '替全隊承受傷害（只吃一半）#0 秒', [[4, 5, 6]], (u, V) => { bf(u, 'fortress', 1, V[0]); bf(u, 'def', 0.3, V[0]); }),
   SKP('統帥', '開場全隊防禦 +#0%', [[10, 15]], { start: (u, V) => skAl(u).forEach(x => bf(x, 'def', pct(V[0]), 9999, 1)) }),
-  SKA('迷途突擊', 12, '衝向隨機一個敵人 1.5 倍並暈 #0 秒', [[1, 1.5]], (u, V) => { const x = bpick(skE(u)); ah(u, x, 1.5); stA(x, 'stun', V[0], u); }),
+  SKA('迷途突擊', 12, '衝向隨機一個敵人 1.5 倍並暈 #0 秒', [[1, 1.5]], (u, V) => { const x = bpick(skE(u)); dashTo(u, x); ah(u, x, 1.5); stA(x, 'stun', V[0], u); }),
   SKP('堅守陣線', '站前排時受傷再 -#0%', [[10, 15]], { inc: (u, V) => colOf(u) === 0 ? 1 - pct(V[0]) : 1 }),
 ];
 SK.bryn = [
@@ -2290,15 +2298,15 @@ SK.dull = [
 
 // ================= 戰士 =================
 SK.redmane = [
-  SKU('怒吼戰斧', '前排敵人 #0 倍並破甲 6 秒', [[1.8, 2.1, 2.4]], (u, V) => { const ts = skFront(u); ts.forEach(x => { uh(u, x, V[0]); stA(x, 'brk', 6, u, 0.3); }); countMulti(u, ts.length); }),
+  SKU('怒吼戰斧', '前排敵人 #0 倍並破甲 6 秒', [[1.8, 2.1, 2.4]], (u, V) => { const ts = skFront(u); dashTo(u, ts.includes(u.tgt) ? u.tgt : ts[0]); ts.forEach(x => { uh(u, x, V[0]); stA(x, 'brk', 6, u, 0.3); }); countMulti(u, ts.length); }),
   SKP('族長之吼', '每次放完大招，全隊攻擊 +#0% 6 秒', [[10, 15]], { ultDone: (u, V) => skAl(u).forEach(x => bf(x, 'atk', pct(V[0]), 6)) }),
-  SKA('裂地跳斬', 10, '目標 #0 倍，周圍敵人 0.8 倍', [[1.5, 1.8]], (u, V, t) => { if (!t) return; const ts = skNear(u, t, 26); ah(u, t, V[0]); ts.forEach(x => { if (x !== t) ah(u, x, 0.8); }); }),
+  SKA('裂地跳斬', 10, '目標 #0 倍，周圍敵人 0.8 倍', [[1.5, 1.8]], (u, V, t) => { dashTo(u, t); if (!t) return; const ts = skNear(u, t, 26); ah(u, t, V[0]); ts.forEach(x => { if (x !== t) ah(u, x, 0.8); }); }),
   SKP('不屈', '血量低於 30% 時吸血 +#0%', [[15, 25]], { hit: (u, V, t, d) => { if (u.hp < u.mhp * 0.3) heal(u, d * pct(V[0]), null, 2); } }),
 ];
 SK.elena = [
-  SKU('千刃斬', '對單一敵人連砍 6 次，每次 #0 倍', [[0.6, 0.7, 0.8]], (u, V, t) => { for (let i = 0; i < 6; i++) { const x = t && t.alive ? t : chooseTarget(u); uh(u, x, V[0]); } }),
+  SKU('千刃斬', '對單一敵人連砍 6 次，每次 #0 倍', [[0.6, 0.7, 0.8]], (u, V, t) => { dashTo(u, t); for (let i = 0; i < 6; i++) { const x = t && t.alive ? t : chooseTarget(u); uh(u, x, V[0]); } }),
   SKP('漣漪', '普攻 #0% 機率順手砍到旁邊另一個敵人 0.8 倍', [[20, 30]], { normal: (u, V, t) => { if (brnd() < pct(V[0])) { const o = skNear(u, t, 30).filter(x => x !== t); if (o.length) attack(u, bpick(o), 0.8, { ex: 1 }); } } }),
-  SKA('雙劍交錯', 8, '砍 2 下各 #0 倍，第二下必爆擊', [[0.8, 1.0]], (u, V, t) => { ah(u, t, V[0]); ah(u, t, V[0], { crit: 1 }); }),
+  SKA('雙劍交錯', 8, '砍 2 下各 #0 倍，第二下必爆擊', [[0.8, 1.0]], (u, V, t) => { dashTo(u, t); ah(u, t, V[0]); ah(u, t, V[0], { crit: 1 }); }),
   SKP('劍舞', '每次爆擊速度 +#0%，最多 5 層', [[5, 8]], { hit: (u, V, t, d, o, c) => { if (c) u._dance = Math.min(5, (u._dance || 0) + 1); }, stat: (u, V, k) => k === 'spd' ? 1 + (u._dance || 0) * pct(V[0]) : 1 }),
 ];
 SK.bobo = [
@@ -2346,13 +2354,13 @@ SK.no2 = [
 
 // ================= 盜賊 =================
 SK.night = [
-  SKU('影縫', '敵方後排全體 #0 倍', [[1.6, 1.9, 2.2]], (u, V) => { const ts = skBack(u); ts.forEach(x => uh(u, x, V[0])); countMulti(u, ts.length); }),
+  SKU('影縫', '敵方後排全體 #0 倍', [[1.6, 1.9, 2.2]], (u, V) => { const ts = skBack(u); dashTo(u, ts[0]); ts.forEach(x => uh(u, x, V[0])); countMulti(u, ts.length); }),
   SKP('名片', '每次攻擊留下名片（標記）；大招打有名片的敵人 +#0%', [[40, 60]], { hit: (u, V, t, d, o) => { if (!o.u) stA(t, 'mark', 6, u); }, out: (u, V, t, o) => o.u && stHas(t, 'mark') ? 1 + pct(V[0]) : 1 }),
-  SKA('影步', 9, '閃到後排血最少的敵人旁 #0 倍並標記', [[1.5, 1.8]], (u, V) => { const x = lowHp(skBack(u)); ah(u, x, V[0]); stA(x, 'mark', 6, u); }),
+  SKA('影步', 9, '閃到後排血最少的敵人旁 #0 倍並標記', [[1.5, 1.8]], (u, V) => { const x = lowHp(skBack(u)); dashTo(u, x); ah(u, x, V[0]); stA(x, 'mark', 6, u); }),
   SKP('怪盜', '擊殺時能量 +#0', [[30, 50]], { kill: (u, V) => { u.energy = Math.min(100, u.energy + V[0]); } }),
 ];
 SK.lilith = [
-  SKU('斷罪', '血量比例最低的敵人 #0 倍', [[4, 4.8, 5.6]], (u, V) => { const x = lowR(skE(u)); uh(u, x, V[0]); if (x && !x.alive) skRun(u, 'exec'); }),
+  SKU('斷罪', '血量比例最低的敵人 #0 倍', [[4, 4.8, 5.6]], (u, V) => { const x = lowR(skE(u)); dashTo(u, x); uh(u, x, V[0]); if (x && !x.alive) skRun(u, 'exec'); }),
   SKP('噤聲', '斷罪殺死目標時，返還 #0 能量', [[50, 80]], { exec: (u, V) => { u.energy = Math.min(100, u.energy + V[0]); } }),
   SKA('暗刃', 7, '#0 倍並中毒', [[1.3, 1.6]], (u, V, t) => { ah(u, t, V[0]); stA(t, 'poison', 5, u); }),
   SKP('處決者', '對血量低於 30% 的敵人 +#0%', [[25, 40]], { out: (u, V, t) => t.hp < t.mhp * 0.3 ? 1 + pct(V[0]) : 1 }),
@@ -2561,14 +2569,14 @@ SK.legend = [
   SKP('鬥氣化形', '放完大招就依戰況換成別的型態（四種輪過一遍才會重複），換型態時鬥氣爆發對附近敵人 #0 倍、回 #1% 血；四種型態都用過一輪得到「頂點」：全數值 +#2%（最多 2 層）', [[1, 1.2], [5, 7], [15, 18]],
     { stat: (u, V) => 1 + (u._apex || 0) * pct(V[2]), ultDone: (u, V) => legSwitch(u, V) }),
   lf('bare', SKU('天破拳', '衝到最強的敵人面前連打 12 拳共 #0 倍，最後一拳的衝擊波貫穿後面整排，每人 #1 倍', [[6, 7, 8], [2, 2.4, 2.8]], (u, V) => {
-    const t = legStrong(u); if (!t) return; u._lt = t;
+    const t = legStrong(u); if (!t) return; u._lt = t; dashTo(u, t);
     for (let i = 0; i < 12; i++) uh(u, t, V[0] / 12, { sure: 1 });
     const ts = lineMates(opTeam(u), t, u).filter(x => x !== t); ts.forEach(x => uh(u, x, V[1], { sure: 1 })); countMulti(u, ts.length + 1);
   })),
   lf('bare', SKP('渴戰', '赤手時專挑最強的敵人打（頭目優先），對頭目和菁英傷害 +#0%', [[25, 35]], { out: (u, V, t) => t && (t.big || t.elite) ? 1 + pct(V[0]) : 1 })),
   lf('bare', SKA('崩拳', 8, '連打 3 拳各 #0 倍，最後一拳破架：防禦 -20% 5 秒', [[0.8, 1]], (u, V, t) => { for (let i = 0; i < 3; i++) ah(u, t, V[0]); stA(t, 'brk', 5, u, 0.2); })),
   lf('kni', SKU('聖槍・天穹', '舉盾衝進敵方前排、再一槍刺穿，每人 #0 倍並暈 1.5 秒；之後撐起聖光穹頂，全隊受傷 -#1% 8 秒，期間 L 被打會反擊 0.5 倍', [[3, 3.5, 4], [30, 35, 40]], (u, V) => {
-    const fr = skFront(u); fr.forEach(x => { uh(u, x, V[0]); stA(x, 'stun', 1.5, u); }); countMulti(u, fr.length);
+    const fr = skFront(u); dashTo(u, fr.includes(u.tgt) ? u.tgt : fr[0]); fr.forEach(x => { uh(u, x, V[0]); stA(x, 'stun', 1.5, u); }); countMulti(u, fr.length);
     skAl(u).forEach(x => bf(x, 'guard', pct(V[1]), 8)); bf(u, 'ldome', 1, 8);
   })),
   lf('kni', SKP('硬接', '受傷 -#0%；每被打一下得 1 層戰意（最多 5 層），下一次攻擊每層 +#1%；隊友血量低於 30% 時替他承受 40% 傷害', [[25, 30], [6, 8]], {
@@ -2578,19 +2586,19 @@ SK.legend = [
   })),
   lf('kni', SKA('鬥氣壁', 10, '全隊護盾（L 血量 #0%），自己嘲諷 3 秒', [[8, 10]], (u, V) => { skAl(u).forEach(x => { x.shield += u.mhp * pct(V[0]); }); bf(u, 'taunt', 1, 3); }, 1)),
   lf('war', SKU('天斷・赤翼', '機械翼噴射衝上天空，從空中連斬 3 次，每次對全體 #0 倍；再從天而降重砸全體 #1 倍並擊倒 1 秒；每打到一個敵人回 3% 血', [[1.2, 1.4, 1.6], [1.5, 1.8, 2.1]], (u, V) => {
-    const n = skE(u).length; for (let i = 0; i < 3; i++) skE(u).forEach(x => uh(u, x, V[0]));
+    const n = skE(u).length; dashTo(u, u.tgt && u.tgt.alive ? u.tgt : skE(u)[0]); for (let i = 0; i < 3; i++) skE(u).forEach(x => uh(u, x, V[0]));
     skE(u).forEach(x => { uh(u, x, V[1]); stA(x, 'stun', 1, u); }); healPct(u, u, 0.03 * n); countMulti(u, n);
   })),
   lf('war', SKP('群戰', '附近每有 1 個敵人物攻 +#0%（最多 5 個）；普攻順便砍到旁邊一個敵人 #1%', [[5, 6], [50, 60]], {
     stat: (u, V, k) => k === 'pa' && B ? 1 + Math.min(5, skE(u).filter(x => dist(u, x) <= 30).length) * pct(V[0]) : 1,
     normal: (u, V, t) => { if (!t) return; const n = nearMates(opTeam(u), t, 22).filter(x => x !== t)[0]; if (n) attack(u, n, pct(V[1]), { ex: 1 }); },
   })),
-  lf('war', SKA('推進斬', 9, '機械翼噴射，沿著一直線衝刺斬過去，路上的敵人 #0 倍並減速 3 秒', [[1.6, 1.9]], (u, V, t) => { if (!t) return; const ts = lineMates(opTeam(u), t, u); fx('lane', u, t); ts.forEach(x => { ah(u, x, V[0]); stA(x, 'slow', 3, u); }); })),
+  lf('war', SKA('推進斬', 9, '機械翼噴射，沿著一直線衝刺斬過去，路上的敵人 #0 倍並減速 3 秒', [[1.6, 1.9]], (u, V, t) => { if (!t) return; const ts = lineMates(opTeam(u), t, u); dashTo(u, t); fx('lane', u, t); ts.forEach(x => { ah(u, x, V[0]); stA(x, 'slow', 3, u); }); })),
   lf('rog', SKU('千影・鎖獄', '化成殘影閃身連斬 8 次各 #0 倍（先砍血少的），每殺一個多閃 1 次（最多 +4）；最後鎖鐮 X 字斬再砍一次所有被砍過的敵人', [[1, 1.2, 1.4]], (u, V) => {
     let n = 8, ex = 0; const hit = [];
     for (let i = 0; i < n; i++) { const x = lowR(skE(u)); if (!x) break; uh(u, x, V[0]); if (!hit.includes(x)) hit.push(x); if (!x.alive && ex < 4) { ex++; n++; } }
     fx('lx', u);   // 畫面用：這之後是 X 字斬，之前是閃身連斬
-    hit.filter(x => x.alive).forEach(x => uh(u, x, V[0])); countMulti(u, hit.length);
+    hit.filter(x => x.alive).forEach(x => uh(u, x, V[0])); countMulti(u, hit.length); dashTo(u, hit.filter(x => x.alive).pop() || hit[hit.length - 1]);
   })),
   lf('rog', SKP('疾影', '速度 +#0%、閃避 +#1%；殺掉敵人時馬上攻擊最近的另一個敵人（每秒最多 1 次）', [[25, 30], [10, 12]], {
     stat: (u, V, k) => k === 'spd' ? 1 + pct(V[0]) : 1, dodge: (u, V) => pct(V[1]),
