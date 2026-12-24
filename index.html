@@ -309,7 +309,7 @@ html:has(#sheet.on),html:has(#dlg.on){overflow:hidden}html:has(#sheet.on) body,h
 .ftag{display:inline-block;color:#fff;font-size:11px;line-height:1;padding:3px 6px;border-radius:8px;vertical-align:2px;margin-left:4px}
 .fdot{display:inline-block;width:8px;height:8px;border-radius:50%;vertical-align:0}
 </style></head><body><div id="vnew"></div><div id="net"></div><div id="busy"><div class="bx">處理中…</div></div><div id="app"></div><div class="tabs"></div><div id="bat"></div><div id="sheet"><div class="in"></div></div><div id="toast"></div><div id="dlg"></div><div id="tut"></div><script>
-const BUILD = '1798098621';
+const BUILD = '1798099492';
 // 冒險這件小事 — 遊戲資料
 const JOBS = {
   adv:  { n: '冒險家', row: 'front', atk: 'p', base: { hp: 120, pa: 14, ma: 10, pd: 8, md: 8, spd: 100, agi: 10, hit: 95 } },
@@ -4628,11 +4628,11 @@ function pxDraw(now) {
     }
     let lgGlow = null, R = { sx: sFr * FW, sy: 0, sw: FW, sh: FH, dx: -w / 2, dy: -h, dw: w, dh: h };
     if (u.lsk && u.alive && (hurtT >= 0.22 || p.atk || lgDF(u) !== 'bare')) {   // L：GR 影片切出來的動作（四個型態各一張表）
-      const lp = legPick(u, p, now);
+      lgHrNeed(); const lp = legPick(u, p, now);
       u._lpSeg = lp ? lp.fm + '/' + (lp.seg || '') : '';
       if (lp && lp.i < 0) { g.restore(); return; }   // 影遁：沉在影子裡，看不到人
-      if (lp && lp.fm === 'bare' && !lp.s) { if (hrOk(LGHR.legend)) { sIm = LGHR.legend; R.sx = (lp.i % 16) * FW * 2; R.sy = Math.floor(lp.i / 16) * FH * 2; R.sw = FW * 2; R.sh = FH * 2; } else { const vl = SPR.vfx_legend; if (vl && vl.complete && vl.naturalWidth) { sIm = vl; R.sx = lp.i * FW; } } }
-      else if (lp) { const im2 = lgSheet(lp.fm), M = LGS[lp.fm]; if (im2) { const s2 = w / FW, row = Math.floor(lp.i / M.cols), hc = M.nchunk ? Math.floor(row / M.rpc) : -1, hi = hc >= 0 && LGHR[lp.fm] && LGHR[lp.fm][hc], q = hrOk(hi) ? M.hr : 0, kk = q || 1; sIm = q ? hi : im2; R = { sx: (lp.i % M.cols) * M.cw * kk, sy: (q ? row - hc * M.rpc : row) * M.ch * kk, sw: M.cw * kk, sh: M.ch * kk, dx: -M.ax * s2, dy: -LFEET * s2, dw: M.cw * s2, dh: M.ch * s2 }; } }
+      if (lp && lp.fm === 'bare' && !lp.s) { const h3 = lgHr('legend', lp.i); if (h3) { const [, x, y, fw, fh, ox, oy] = h3.f, q = h3.hr, s3 = w / FW; sIm = h3.im; R = { sx: x, sy: y, sw: fw, sh: fh, dx: -w / 2 + ox / q * s3, dy: -h + oy / q * s3, dw: fw / q * s3, dh: fh / q * s3 }; } else { const vl = SPR.vfx_legend; if (vl && vl.complete && vl.naturalWidth) { sIm = vl; R.sx = lp.i * FW; } } }
+      else if (lp) { const im2 = lgSheet(lp.fm), M = LGS[lp.fm]; if (im2) { const s2 = w / FW, h3 = lgHr(lp.fm, lp.i); if (h3) { const [, x, y, fw, fh, ox, oy] = h3.f, q = h3.hr; sIm = h3.im; R = { sx: x, sy: y, sw: fw, sh: fh, dx: (-M.ax + ox / q) * s2, dy: (-LFEET + oy / q) * s2, dw: fw / q * s2, dh: fh / q * s2 }; } else { sIm = im2; R = { sx: (lp.i % M.cols) * M.cw, sy: Math.floor(lp.i / M.cols) * M.ch, sw: M.cw, sh: M.ch, dx: -M.ax * s2, dy: -LFEET * s2, dw: M.cw * s2, dh: M.ch * s2 }; } } }
       lgGlow = u._apex ? '#ffb020' : (LFORM[lgDF(u)] || {}).col;
       if (sIm !== SPR[sprKey(u)]) { g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; }   // L 是平滑畫風：縮放要平滑，不然會有鋸齒
     }
@@ -4940,10 +4940,16 @@ function legUlt(u, e) {
 
 // ================= L 的騎士、戰士、盜賊型態 =================
 // vfx_lg_<型態>：GR 影片切出來的動作表（mkforms.py 產生）；每格寬高不同，腳底都在第 86 列
-const LGS = {"bare": {"cw": 96, "ch": 88, "ax": 48, "cols": 16, "segs": {"idle": [0, 60], "walk": [60, 48], "ent": [108, 39]}, "hr": 2, "rpc": 14, "nchunk": 1}, "kni": {"cw": 192, "ch": 88, "ax": 56, "cols": 16, "segs": {"idle": [0, 58], "walk": [58, 48], "atk": [106, 21], "uchg": [127, 30], "uthr": [157, 30], "ent": [187, 34]}, "hr": 2, "rpc": 7, "nchunk": 2}, "war": {"cw": 152, "ch": 88, "ax": 76, "cols": 16, "segs": {"idle": [0, 58], "walk": [58, 48], "atk": [106, 26], "uchg": [132, 32], "uslam": [164, 39], "ent": [203, 36]}, "hr": 2, "rpc": 9, "nchunk": 2}, "rog": {"cw": 168, "ch": 88, "ax": 84, "cols": 16, "segs": {"idle": [0, 58], "walk": [58, 48], "atk": [106, 30], "uchg": [136, 24], "uslash": [160, 16], "ux": [176, 32], "sink": [208, 22], "emerge": [230, 27], "ent": [257, 42]}, "hr": 2, "rpc": 8, "nchunk": 3}};
-// 高清動作圖（2 倍解析度，身高 128）：不打包進遊戲，另外下載（lg 資料夾）；還沒下載完就先用原本的圖
-const LGHR = (() => { const o = {}; try { for (const fm in LGS) { const M = LGS[fm]; if (!M.nchunk) continue; o[fm] = []; for (let c = 0; c < M.nchunk; c++) { const im = new Image(); im.src = 'lg/vfx_lg_' + fm + '_' + c + '.webp'; o[fm].push(im); } } const im = new Image(); im.src = 'lg/vfx_legend_hr.webp'; o.legend = im; } catch (e) { } return o; })();
-const hrOk = im => !!(im && im.complete && im.naturalWidth);
+const LGS = {"bare": {"cw": 96, "ch": 88, "ax": 48, "cols": 16, "segs": {"idle": [0, 60], "walk": [60, 48], "ent": [108, 39]}}, "kni": {"cw": 192, "ch": 88, "ax": 56, "cols": 16, "segs": {"idle": [0, 58], "walk": [58, 48], "atk": [106, 21], "uchg": [127, 30], "uthr": [157, 30], "ent": [187, 34]}}, "war": {"cw": 152, "ch": 88, "ax": 76, "cols": 16, "segs": {"idle": [0, 58], "walk": [58, 48], "atk": [106, 26], "uchg": [132, 32], "uslam": [164, 39], "ent": [203, 36]}}, "rog": {"cw": 168, "ch": 88, "ax": 84, "cols": 16, "segs": {"idle": [0, 58], "walk": [58, 48], "atk": [106, 30], "uchg": [136, 24], "uslash": [160, 16], "ux": [176, 32], "sink": [208, 22], "emerge": [230, 27], "ent": [257, 42]}}};
+// 高清動作圖（3 倍解析度、緊密排列）：不打包進遊戲，戰鬥裡有 L 時才從 lg 資料夾下載；還沒下載完就先用原本的圖
+// lg/meta.json：每個型態（和赤手舊動作 legend）的 hr 倍數、圖集張數、每一格 [第幾張, x, y, 寬, 高, 在原格子裡的 x, y]
+let LGHR = null;
+function lgHrNeed() {
+  if (LGHR) return; LGHR = { pg: {} };
+  fetch('lg/meta.json').then(r => r.json()).then(m => { for (const k in m) { LGHR.pg[k] = []; for (let i = 0; i < m[k].pages; i++) { const im = new Image(); im.src = 'lg/' + k + '_' + i + '.webp'; LGHR.pg[k].push(im); } } LGHR.m = m; })
+    .catch(() => setTimeout(() => { LGHR = null; }, 30000));   // 下載失敗：30 秒後再試
+}
+function lgHr(k, i) { const m = LGHR && LGHR.m && LGHR.m[k]; if (!m) return null; const f = m.fr[i]; if (!f || !f[3]) return null; const im = LGHR.pg[k][f[0]]; return im && im.complete && im.naturalWidth ? { im, f, hr: m.hr } : null; }
 const LFEET = 86;
 const LUN = { '聖槍・天穹': 'kni', '天斷・赤翼': 'war', '千影・鎖獄': 'rog' };
 const lgDF = u => u._df || (u._df = u.form);   // 畫面上的型態（換型態的事件播到了才換，不會比畫面早）
