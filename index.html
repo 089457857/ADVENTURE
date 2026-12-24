@@ -309,7 +309,7 @@ html:has(#sheet.on),html:has(#dlg.on){overflow:hidden}html:has(#sheet.on) body,h
 .ftag{display:inline-block;color:#fff;font-size:11px;line-height:1;padding:3px 6px;border-radius:8px;vertical-align:2px;margin-left:4px}
 .fdot{display:inline-block;width:8px;height:8px;border-radius:50%;vertical-align:0}
 </style></head><body><div id="vnew"></div><div id="net"></div><div id="busy"><div class="bx">處理中…</div></div><div id="app"></div><div class="tabs"></div><div id="bat"></div><div id="sheet"><div class="in"></div></div><div id="toast"></div><div id="dlg"></div><div id="tut"></div><script>
-const BUILD = '1798101743';
+const BUILD = '1798116517';
 // 冒險這件小事 — 遊戲資料
 const JOBS = {
   adv:  { n: '冒險家', row: 'front', atk: 'p', base: { hp: 120, pa: 14, ma: 10, pd: 8, md: 8, spd: 100, agi: 10, hit: 95 } },
@@ -660,13 +660,13 @@ const MAXLV = REGIONS.length * 15;
 // 帳號等級：打仗自動拿經驗，用來開放玩法；不再卡角色等級
 const acctLv = () => (S.acct && S.acct.lv) || (S.hero && S.hero.lv) || 1;
 // 角色的等級上限照階級決定（升階才能繼續升級）
-const capOf = id => Math.min(MAXLV, capOfRank(charOf(id).rank));
+const capOf = id => Math.min(MAXLV, acctLv());   // 等級只受帳號等級限制，升階是選擇性的（只加數值）
 function addAcct(e) { const A = S.acct; let up = 0; if (A.lv >= MAXLV) return 0; A.exp += e; while (A.lv < MAXLV && A.exp >= needAcct(A.lv)) { A.exp -= needAcct(A.lv); A.lv++; up++; } if (A.lv >= MAXLV) A.exp = 0; return up; }
 // 角色經驗池：打仗拿到的經驗先放進池子，玩家自己分給想升級的角色（升級只花經驗，不花金幣）
 function poolNeed(id, n) { const c = charOf(id), cap = capOf(id); let need = 0, lv = c.lv, ex = c.exp, k = 0; while (lv < cap && k < n) { need += needExp(lv) - ex; ex = 0; lv++; k++; } return { need, lv, k }; }
 function poolLevel(id, n) {
   if (id !== 'hero' && !S.comps[id]) return '沒有這個角色';
-  const c = charOf(id), cap = capOf(id); if (c.lv >= cap) return c.lv >= MAXLV ? '已經是最高等級' : '已達這一階的等級上限，先升階才能繼續升級';
+  const c = charOf(id), cap = capOf(id); if (c.lv >= cap) return c.lv >= MAXLV ? '已經是最高等級' : (id === 'hero' ? '主角的等級不能超過帳號等級' : '等級不能超過帳號等級');
   n = n === 'max' ? 999 : Math.max(1, Math.min(999, n | 0));
   let k = 0; while (k < n && c.lv < cap) { const need = needExp(c.lv) - c.exp; if (S.xpool < need) break; S.xpool -= need; c.exp = 0; c.lv++; k++; }
   if (!k) return '經驗池不夠升 1 級';
@@ -5707,7 +5707,7 @@ function lvLine(id, re) {
   let maxK = 0; { let need = 0, lv = c.lv, ex = c.exp; while (lv < lim) { need += needExp(lv) - ex; ex = 0; if (need > S.xpool) break; lv++; maxK++; } }
   // 一次升 10 級以上先確認，避免升錯人
   const up = n => { const k = n === 'max' ? maxK : n; if (k < 10) return go(n); const nd = poolNeed(id, k).need; ask(`確定把 <b>${esc(nameOf(id))}</b> 從 Lv ${c.lv} 升到 Lv ${c.lv + k}？<br><span class="sub" style="font-size:12.5px">會用掉 ${fmt(nd)} 經驗</span>`, '確定升級', () => go(n)); };
-  return `<div class="row mt"><span>Lv ${c.lv}${full && lim < MAXLV ? '（升階後才能繼續升級）' : ''}</span><span class="sub">${full ? (lim >= MAXLV ? '最高等級' : '已達上限') : `升下一級要 ${fmt(n1.need)} 經驗`}</span></div>
+  return `<div class="row mt"><span>Lv ${c.lv}${full && lim < MAXLV ? '（帳號等級上限）' : ''}</span><span class="sub">${full ? (lim >= MAXLV ? '最高等級' : '已達帳號等級') : `升下一級要 ${fmt(n1.need)} 經驗`}</span></div>
   <div class="row" style="font-size:12.5px;margin-top:2px"><span class="sub">經驗池：${fmt(S.xpool)}</span></div>
   <div class="btns" style="margin-top:4px"><button class="sm" ${can(1) ? on(() => up(1)) : 'disabled'}>+1 級</button><button class="sm" ${can(10) && n10.k === 10 ? on(() => up(10)) : 'disabled'}>+10 級</button><button class="sm ${maxK ? 'pri' : ''}" ${maxK ? on(() => up('max')) : 'disabled'}>升到最高（+${maxK}）</button></div>`;
 }

@@ -353,13 +353,13 @@ const MAXLV = REGIONS.length * 15;
 // 帳號等級：打仗自動拿經驗，用來開放玩法；不再卡角色等級
 const acctLv = () => (S.acct && S.acct.lv) || (S.hero && S.hero.lv) || 1;
 // 角色的等級上限照階級決定（升階才能繼續升級）
-const capOf = id => Math.min(MAXLV, capOfRank(charOf(id).rank));
+const capOf = id => Math.min(MAXLV, acctLv());   // 等級只受帳號等級限制，升階是選擇性的（只加數值）
 function addAcct(e) { const A = S.acct; let up = 0; if (A.lv >= MAXLV) return 0; A.exp += e; while (A.lv < MAXLV && A.exp >= needAcct(A.lv)) { A.exp -= needAcct(A.lv); A.lv++; up++; } if (A.lv >= MAXLV) A.exp = 0; return up; }
 // 角色經驗池：打仗拿到的經驗先放進池子，玩家自己分給想升級的角色（升級只花經驗，不花金幣）
 function poolNeed(id, n) { const c = charOf(id), cap = capOf(id); let need = 0, lv = c.lv, ex = c.exp, k = 0; while (lv < cap && k < n) { need += needExp(lv) - ex; ex = 0; lv++; k++; } return { need, lv, k }; }
 function poolLevel(id, n) {
   if (id !== 'hero' && !S.comps[id]) return '沒有這個角色';
-  const c = charOf(id), cap = capOf(id); if (c.lv >= cap) return c.lv >= MAXLV ? '已經是最高等級' : '已達這一階的等級上限，先升階才能繼續升級';
+  const c = charOf(id), cap = capOf(id); if (c.lv >= cap) return c.lv >= MAXLV ? '已經是最高等級' : (id === 'hero' ? '主角的等級不能超過帳號等級' : '等級不能超過帳號等級');
   n = n === 'max' ? 999 : Math.max(1, Math.min(999, n | 0));
   let k = 0; while (k < n && c.lv < cap) { const need = needExp(c.lv) - c.exp; if (S.xpool < need) break; S.xpool -= need; c.exp = 0; c.lv++; k++; }
   if (!k) return '經驗池不夠升 1 級';
