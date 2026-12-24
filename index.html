@@ -309,7 +309,7 @@ html:has(#sheet.on),html:has(#dlg.on){overflow:hidden}html:has(#sheet.on) body,h
 .ftag{display:inline-block;color:#fff;font-size:11px;line-height:1;padding:3px 6px;border-radius:8px;vertical-align:2px;margin-left:4px}
 .fdot{display:inline-block;width:8px;height:8px;border-radius:50%;vertical-align:0}
 </style></head><body><div id="vnew"></div><div id="net"></div><div id="busy"><div class="bx">處理中…</div></div><div id="app"></div><div class="tabs"></div><div id="bat"></div><div id="sheet"><div class="in"></div></div><div id="toast"></div><div id="dlg"></div><div id="tut"></div><script>
-const BUILD = '1798100955';
+const BUILD = '1798101358';
 // 冒險這件小事 — 遊戲資料
 const JOBS = {
   adv:  { n: '冒險家', row: 'front', atk: 'p', base: { hp: 120, pa: 14, ma: 10, pd: 8, md: 8, spd: 100, agi: 10, hit: 95 } },
@@ -4643,6 +4643,10 @@ function pxDraw(now) {
       else if (p.walk && MVWALK[sprKey(u)]) { sIm = mv; sFr = Math.floor(now * 7 + ph) % 4; }
     }
     let lgGlow = null, R = { sx: sFr * FW, sy: 0, sw: FW, sh: FH, dx: -w / 2, dy: -h, dw: w, dh: h };
+    {   // 角色高清圖：有就用（三格圖或攻擊動作），平滑縮放
+      const sk = sprKey(u), hk = sIm === SPR[sk] ? sk : sIm === SPR[sk + '_mv'] ? sk + '_mv' : null, h3 = hk && chrHr(hk, sFr);
+      if (h3) { const [, x, y, fw, fh, ox, oy] = h3.f, q = h3.hr, s3 = w / FW; sIm = h3.im; R = { sx: x, sy: y, sw: fw, sh: fh, dx: -w / 2 + ox / q * s3, dy: -h + oy / q * s3, dw: fw / q * s3, dh: fh / q * s3 }; g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; }
+    }
     if (u.lsk && u.alive && (hurtT >= 0.22 || p.atk || lgDF(u) !== 'bare')) {   // L：GR 影片切出來的動作（四個型態各一張表）
       lgHrNeed(); const lp = legPick(u, p, now);
       u._lpSeg = lp ? lp.fm + '/' + (lp.seg || '') : '';
@@ -4851,11 +4855,27 @@ function pxDraw(now) {
 // 頭像（VS 列、隊伍）
 function portrait(u, size) {
   const c = document.createElement('canvas'); c.width = 20; c.height = 20; PG = c.getContext('2d');
-  const sk = sprOf(u) && sprKey(u); if (sk) { const c2 = document.createElement('canvas'); c2.width = 40; c2.height = 40; const g2 = c2.getContext('2d'); g2.imageSmoothingEnabled = false; const [FW, FH] = artDim(sk), draw = () => g2.drawImage(SPR[sk], (FW - 40) / 2, (u.side === 1 ? 22 : 0) + (FH - 56), 40, 34, 0, 0, 40, 34); draw(); c2.style.width = c2.style.height = (size || 26) + 'px'; c2.style.imageRendering = 'pixelated'; return c2; }
+  const sk = sprOf(u) && sprKey(u); if (sk) { const hc = CHR.cell[sk], q = hc ? CHR.m.hr : 1, c2 = document.createElement('canvas'); c2.width = c2.height = 40 * q; const g2 = c2.getContext('2d'); g2.imageSmoothingEnabled = !!hc; g2.imageSmoothingQuality = 'high'; const [FW, FH] = artDim(sk); g2.drawImage(hc || SPR[sk], (FW - 40) / 2 * q, ((u.side === 1 ? 22 : 0) + (FH - 56)) * q, 40 * q, 34 * q, 0, 0, 40 * q, 34 * q); c2.style.width = c2.style.height = (size || 26) + 'px'; c2.style.imageRendering = hc ? 'auto' : 'pixelated'; return c2; }
   if (isHum(u)) drawHum(10, 34, 1, lookOf(u), {}); else { const h = monHeight(u.n); PG.save(); const s = h > 22 ? 20 / h : 1; PG.translate(10, 19); PG.scale(s, s); PG.translate(-10, -19); drawMonArt(u, 10, 19, -1, null); PG.restore(); }
   c.style.width = c.style.height = (size || 26) + 'px'; c.style.imageRendering = 'pixelated'; return c;
 }
 
+// ---------- 角色高清圖（3 倍，從 GE 原圖重新處理）：一張圖集，進遊戲就載入；還沒載入完先用原本的圖 ----------
+// hr/meta.json：fr[角色][第幾格] = [第幾張圖集, x, y, 寬, 高, 在原格子（3 倍）裡的 x, y]
+const CHR = { m: null, pg: [], cell: {} };
+(function () { try { fetch('hr/meta.json').then(r => r.json()).then(m => { CHR.m = m; for (let i = 0; i < m.pages; i++) { const im = new Image(); im.onload = () => { if (CHR.pg.every(x => x.complete && x.naturalWidth)) chrReady(); }; im.src = 'hr/spr_' + i + '.webp'; CHR.pg.push(im); } }).catch(() => { }); } catch (e) { } })();
+function chrHr(k, i) { const m = CHR.m, f = m && m.fr[k] && m.fr[k][i]; if (!f || !f[3]) return null; const im = CHR.pg[f[0]]; return im && im.complete && im.naturalWidth ? { im, f, hr: m.hr } : null; }
+// 介面頭像換成高清：每個角色畫一張整格的待機圖（不能直接用圖集當背景，會露出旁邊的角色）
+function chrReady() {
+  if (typeof document === 'undefined') return; const css = [];
+  for (const k in CHR.m.fr) {
+    if (k.endsWith('_mv')) continue; const h = chrHr(k, 0); if (!h) continue;
+    const [fw, fh] = artDim(k), q = h.hr, c = document.createElement('canvas'); c.width = fw * q; c.height = fh * q;
+    const [, x, y, w, hh, ox, oy] = h.f; c.getContext('2d').drawImage(h.im, x, y, w, hh, ox, oy, w, hh); CHR.cell[k] = c;
+    css.push(`.av-${k}{background-image:url(${c.toDataURL('image/webp', 0.92)})}.av.av-${k}{background-size:calc(var(--s) * ${fw / 40}) auto;background-position:calc(var(--s) * ${-(fw - 40) / 2 / 40}) calc(var(--s) * ${-(fh - 56) / 40});image-rendering:auto}.avf.av-${k}{background-size:100% auto;image-rendering:auto}`);
+  }
+  const st = document.createElement('style'); st.textContent = css.join('\n'); document.head.appendChild(st);
+}
 // ---------- 介面用的頭像 ----------
 // 每個角色一個 CSS class（圖片只放一次，列表不用重複塞圖）
 (function () {
