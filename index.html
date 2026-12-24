@@ -309,7 +309,7 @@ html:has(#sheet.on),html:has(#dlg.on){overflow:hidden}html:has(#sheet.on) body,h
 .ftag{display:inline-block;color:#fff;font-size:11px;line-height:1;padding:3px 6px;border-radius:8px;vertical-align:2px;margin-left:4px}
 .fdot{display:inline-block;width:8px;height:8px;border-radius:50%;vertical-align:0}
 </style></head><body><div id="vnew"></div><div id="net"></div><div id="busy"><div class="bx">處理中…</div></div><div id="app"></div><div class="tabs"></div><div id="bat"></div><div id="sheet"><div class="in"></div></div><div id="toast"></div><div id="dlg"></div><div id="tut"></div><script>
-const BUILD = '1798084250';
+const BUILD = '1798089112';
 // 冒險這件小事 — 遊戲資料
 const JOBS = {
   adv:  { n: '冒險家', row: 'front', atk: 'p', base: { hp: 120, pa: 14, ma: 10, pd: 8, md: 8, spd: 100, agi: 10, hit: 95 } },
@@ -4344,6 +4344,13 @@ function drawScene() {
 // 九宮格位置：排 0 前、1 中、2 後；路 0 上、1 中、2 下。頭目站中排中路
 let ROWY = [214, 254, 294];
 const LUNGE = 0.34;
+// 一下攻擊動作的長度：攻速快（或 2 倍速）時跟著縮短，保證下一刀之前揮得完
+const lgDur = u => u._lgd || LUNGE;
+// 畫面上的血量：已經算好、但命中畫面還沒播到的傷害先不扣
+const vHp = u => Math.min(u.mhp, Math.max(0, u.hp + (u._pend || 0)));
+// 命中延後多久播：近戰等武器揮到（有 GR 攻擊圖的等打到那一格），遠程等箭和法術飛到
+function hitDelay(by) { if (!by) return 0; if (!isMelee(by)) return 0.22; if (by.lsk) return 0.5 * lgDur(by);   // L：出招節奏是「蓄力慢、出手快、打中停一下」，打中在一半左右
+  const mv = SPR[sprKey(by) + '_mv']; return (mv && mv.naturalWidth ? 0.5 : 0.3) * lgDur(by); }
 const MVWALK = {};   // 走路 4 格畫得夠自然的角色（例如 { leo: 1 }）；沒列的走路用程式動作   // 攻擊動作時間：蓄力（往後縮）→ 出手（往前衝）→ 收回
 // 引擎座標 → 畫面座標：上下拉開（三路之間的距離只在畫面上放大，不影響戰鬥計算），
 // 再依高度左右錯開一點（上面的往右、下面的往左），看起來是斜線站位，前後排不會完全疊在一起
@@ -4355,7 +4362,8 @@ function curPos(u) { if (u.x == null) return homeOf(u); return scrPos(u.x, u.y);
 function posOf(u) {
   const c = curPos(u); let x = c.x, y = c.y, atk = 0;
   if (u._kb != null) { const t = (PX.now - u._kb) / 0.16; if (t >= 1) u._kb = null; else x += (u._kbd || 0) * 2.2 * (1 - t); }
-  if (u._lunge != null) { const t = (PX.now - u._lunge) / LUNGE; if (t >= 1) u._lunge = null; else { const d = (u.side === 0 ? 1 : -1) * (isMelee(u) ? 5 : 1.5); atk = t < 0.28 ? 0.5 : 1; x += t < 0.28 ? -d * 0.3 * Math.sin(t / 0.28 * Math.PI / 2) : d * Math.sin((t - 0.28) / 0.72 * Math.PI) - (t < 0.4 ? d * 0.3 * (1 - (t - 0.28) / 0.12) : 0); } }
+  if (u._lunge != null && !vAlive(u)) u._lunge = null;   // 被打死比攻擊動作優先
+  if (u._lunge != null) { const t = (PX.now - u._lunge) / lgDur(u); if (t >= 1) u._lunge = null; else { const d = (u.side === 0 ? 1 : -1) * (isMelee(u) ? 5 : 1.5); atk = t < 0.28 ? 0.5 : 1; x += t < 0.28 ? -d * 0.3 * Math.sin(t / 0.28 * Math.PI / 2) : d * Math.sin((t - 0.28) / 0.72 * Math.PI) - (t < 0.4 ? d * 0.3 * (1 - (t - 0.28) / 0.12) : 0); } }
   let a = 1, glow = 0, trail = 0;
   if (u._mv && typeof mvOff === 'function') { const o = mvOff(u); if (o) { x += o.x; y += o.y; if (o.a != null) a = Math.max(0, Math.min(1, o.a)); glow = o.glow || 0; trail = o.trail || 0; } }
   return { x, y, walk: u.walk || (u._mv ? 1 : 0), atk, a, glow, trail };
@@ -4434,14 +4442,22 @@ function pxEvent(e) {
   const u = e.u, now = PX.now;
   if (e.k === 'strike') {
     const t = e.v; if (!t) return; u._tgt = t; u._lunge = now; t._by = u; const tp = curPos(t), up = curPos(u);
+    u._lgd = Math.min(LUNGE, (typeof interval === 'function' ? interval(u) : 1) / Math.max(1, (B && B.spd) || 1) * 0.85);
+    // 互擊：兩個近戰幾乎同時砍向對方，中間冒出兵器相碰的火花
+    if (isMelee(u) && isMelee(t) && t !== u && t._tgt === u && t._lunge != null && now - t._lunge < 0.1 && vAlive(t)) { const mx = (up.x + tp.x) / 2, my = (up.y + tp.y) / 2 - 12, dl = Math.min(hitDelay(u), hitDelay(t)); PX.vq.push({ at: now + dl, fn: () => { PX.impacts.push({ x: mx, y: my, t0: PX.now, col: '#ffffff', r: 10, dur: 0.22 }); burst(mx, my, 12, ['#ffffff', '#fff3b0', '#ffd23f'], 70, 0.28, 1.8); sfx('crit', 0.05); } }); }
     if (!isMelee(u) && !u.big) sfx(u.job === 'arc' ? 'arrow' : 'magic', 0.08);
     if (!isMelee(u)) { const col = u.job === 'arc' ? '#e8e0c8' : u.job === 'sag' ? '#fff6a0' : u.job === 'mag' ? '#7ad8ff' : '#ff8a5a'; PX.shots.push({ x0: up.x + (u.side === 0 ? 6 : -6), y0: up.y - 12, x1: tp.x, y1: tp.y - 10, t0: now, dur: 0.22, col, arrow: u.job === 'arc' }); }
   }
+  if ((e.k === 'hit' || e.k === 'miss' || e.k === 'heal') && !e._d && !e.ug && u._by && u._by._lunge === now) {   // 剛出手的這一下：等武器揮到、箭和治療球飛到才播
+    const by = u._by, d = hitDelay(by);
+    if (d > 0.01) { const dv = e.k === 'hit' ? e.v || 0 : e.k === 'heal' ? -(e.v || 0) : 0; u._pend = (u._pend || 0) + dv; PX.vq.push({ at: now + d, fn: () => { u._pend = Math.max(0, (u._pend || 0) - dv); u._by = by; pxEvent(Object.assign({}, e, { _d: 1 })); } }); return; }
+  }
   if (e.k === 'hit') {
-    u._hurt = now; popAdd(u, now, e.c ? 'crit' : 'hit', e.v); if (u.side === 1) PX.total += e.v;
+    if (!u._hurt || now - u._hurt > 0.3) u._hurt = now;   // 連續被打：受傷圖不會每下重來，避免抽搐
+    u._flash = now; popAdd(u, now, e.c ? 'crit' : 'hit', e.v); if (u.side === 1) PX.total += e.v;
     const by = u._by, p = curPos(u), hy = p.y - hOf(u) * 0.5, j = by ? by.job : 'war';
     if (e.s) { const col = fxCol(e.s.u, e.s.n), own = typeof VFX !== 'undefined' && VFX[e.s.n] && SPR[VFX[e.s.n].fx], big = e.s.lv === 2 && !own; PX.impacts.push({ x: p.x, y: hy, t0: now, col, r: big ? 26 : own && e.s.lv === 2 ? 11 : 15, dur: big ? 0.5 : 0.35 }); /* 有自己特效圖的大招：命中圈縮小 */ if (e.s.lv === 2 && typeof vfxHit === 'function') vfxHit(e.s.n, p.x, hy, u.side); burst(p.x, hy, big ? 18 : 9, [col, '#ffffff'], big ? 70 : 45, big ? 0.6 : 0.4, big ? 2.6 : 2); if (big) { shake(2.5); sfx('boom', 0.06); } }
-    u._kb = now; u._kbd = u.side === 0 ? -1 : 1;   // 被打到往後退一點
+    u._kb = now; u._kbd = (u.side === 0 ? -1 : 1) * (e.c ? 2.2 : 1);   // 被打到往後退一點（爆擊退比較遠）
     if (by && isMelee(by)) { PX.slashes.push({ x: p.x, y: hy, dir: by.side === 0 ? 1 : -1, t0: now, c: e.c, col: e.s ? fxCol(e.s.u, e.s.n) : null }); burst(p.x, hy, e.c ? 16 : 8, ['#ffffff', '#fff3b0'], 55, 0.3, 2); }
     else if (j === 'mag') { burst(p.x, hy, e.c ? 18 : 11, ['#7ad8ff', '#c8a0ff', '#ffffff'], 45, 0.4, 2.2); PX.impacts.push({ x: p.x, y: hy, t0: now, col: '#9ad8ff', r: 9, dur: 0.25 }); }
     else if (j === 'arc') burst(p.x, hy, e.c ? 14 : 7, ['#fff6c8', '#ffd23f'], 60, 0.25, 1.8);
@@ -4544,7 +4560,7 @@ function pxDraw(now) {
   PG = PX.lg; PG.imageSmoothingEnabled = false; const bg = SPR['bg_' + (B.r || 0)]; const hasBg = bg && bg.complete && bg.naturalWidth; if (hasBg) PG.clearRect(0, 0, PX.LW, PX.LH); else drawScene();
   const all = B.heroes.concat(B.foes).map(u => ({ u, p: posOf(u) })).sort((a, b) => a.p.y - b.p.y);
   for (const { u, p } of all) {
-    const f = u.side === 0 ? 1 : -1, W = u._hurt && now - u._hurt < 0.12 ? '#ffffff' : null, sc = scaleOf(u);
+    const f = u.side === 0 ? 1 : -1, W = u._flash && now - u._flash < 0.12 ? '#ffffff' : null, sc = scaleOf(u);
     if (!u.alive && u.side === 1 && u._deadT && now - u._deadT > 0.5) continue;
     const al = vAlive(u); PG.save(); PG.globalAlpha = al ? 1 : 0.35;
     // 影子
@@ -4584,15 +4600,15 @@ function pxDraw(now) {
   // 圖片角色畫在高解析度這層（保留細節）
   const drawOne = (u, p) => {
     const im = sprOf(u); if (!im) return;
-    const ua = vAlive(u), hurtT = u._hurt ? now - u._hurt : 9, fr = !ua ? 2 : hurtT < 0.22 ? 2 : p.atk === 1 ? 1 : 0, sc = 0.5 * k * sprScale(u), [FW, FH] = artDim(sprKey(u)), w = FW * sc, h = FH * sc;
+    const ua = vAlive(u), hurtT = u._hurt ? now - u._hurt : 9, fr = !ua ? 2 : p.atk === 1 ? 1 : p.atk ? 0 : hurtT < 0.22 ? 2 : 0, sc = 0.5 * k * sprScale(u), [FW, FH] = artDim(sprKey(u)), w = FW * sc, h = FH * sc;
     const fade = !u.alive && u.side === 1 && u._deadT ? Math.max(0, 1 - (now - u._deadT) / 0.5) : 1; if (!fade) return;
     g.save(); g.imageSmoothingEnabled = false; g.globalAlpha = (ua ? 1 : 0.4 * fade) * (p.a == null ? 1 : p.a); if (p.a === 0) { g.restore(); return; }
     // 程式動作：只有 3 張圖，用伸縮、傾斜、小跳讓角色看起來在動
     const f = u.side === 0 ? 1 : -1, ph = u._ph ?? (u._ph = (u.pos * 1.7 + (u.n || '').length * 0.9) % 6.28);
     let sx = 1, sy = 1, rot = 0, oy = 0;
     if (!ua) rot = -Math.PI / 2;
+    else if (p.atk) { const t = (now - u._lunge) / lgDur(u); if (t < 0.28) { const q = t / 0.28; sx = 1 - 0.07 * q; sy = 1 + 0.06 * q; rot = -f * 0.12 * q; } else { const q = Math.sin((t - 0.28) / 0.72 * Math.PI); sx = 1 + 0.1 * q; sy = 1 - 0.07 * q; rot = f * 0.1 * q; } }   // 攻擊：蓄力往後縮 → 出手往前伸
     else if (hurtT < 0.18) { const q = 1 - hurtT / 0.18; sx = 1 + 0.1 * q; sy = 1 - 0.1 * q; rot = -f * 0.14 * q; }       // 受傷：壓扁、往後仰
-    else if (p.atk) { const t = (now - u._lunge) / LUNGE; if (t < 0.28) { const q = t / 0.28; sx = 1 - 0.07 * q; sy = 1 + 0.06 * q; rot = -f * 0.12 * q; } else { const q = Math.sin((t - 0.28) / 0.72 * Math.PI); sx = 1 + 0.1 * q; sy = 1 - 0.07 * q; rot = f * 0.1 * q; } }   // 攻擊：蓄力往後縮 → 出手往前伸
     else if (p.walk) { const c = Math.sin(now * 11 + ph), a = Math.abs(c); oy = -a * 2.4 * k; rot = f * 0.07 + c * 0.03; sx = 1 + 0.05 * (1 - a); sy = 1 - 0.06 * (1 - a); }   // 走路：一步一跳、身體前傾、落地壓扁
     else { const c = Math.sin(now * 2.6 + ph); sy = 1 + 0.022 * c; sx = 1 - 0.012 * c; }   // 待機：呼吸
     g.translate(p.x * k, p.y * k + oy); g.rotate(rot); g.scale(sx, sy);
@@ -4602,12 +4618,12 @@ function pxDraw(now) {
     if (u.side === 1 && u.alive && (u.elite || (u.charge > 0 && Math.floor(PX.frame / 4) % 2))) { g.shadowColor = u.charge > 0 ? '#ff3a2a' : '#ffd23f'; g.shadowBlur = 3 * k; }
     // 有多張動作圖（art/<名字>_mv.png：走路 4 格＋攻擊 4 格）就用它，沒有就用原本的三格圖；走路要確認畫得自然才列進 MVWALK
     let sIm = im, sFr = fr; const mv = SPR[sprKey(u) + '_mv'];
-    if (mv && mv.complete && mv.naturalWidth && u.alive && hurtT >= 0.22) {
-      if (p.atk) { const t = (now - u._lunge) / LUNGE; sIm = mv; sFr = t < 0.28 ? 4 : t < 0.5 ? 5 : t < 0.78 ? 6 : 7; }
+    if (mv && mv.complete && mv.naturalWidth && ua && (hurtT >= 0.22 || p.atk)) {
+      if (p.atk) { const t = (now - u._lunge) / lgDur(u); sIm = mv; sFr = t < 0.28 ? 4 : t < 0.5 ? 5 : t < 0.78 ? 6 : 7; }
       else if (p.walk && MVWALK[sprKey(u)]) { sIm = mv; sFr = Math.floor(now * 7 + ph) % 4; }
     }
     let lgGlow = null, R = { sx: sFr * FW, sy: 0, sw: FW, sh: FH, dx: -w / 2, dy: -h, dw: w, dh: h };
-    if (u.lsk && u.alive && (hurtT >= 0.22 || lgDF(u) !== 'bare')) {   // L：GR 影片切出來的動作（四個型態各一張表）
+    if (u.lsk && u.alive && (hurtT >= 0.22 || p.atk || lgDF(u) !== 'bare')) {   // L：GR 影片切出來的動作（四個型態各一張表）
       const lp = legPick(u, p, now);
       u._lpSeg = lp ? lp.fm + '/' + (lp.seg || '') : '';
       if (lp && lp.i < 0) { g.restore(); return; }   // 影遁：沉在影子裡，看不到人
@@ -4619,13 +4635,14 @@ function pxDraw(now) {
     // L 換動作時（待機、走路、攻擊、大招各段）前一個動作淡出 0.1 秒，不會硬切
     let xf = null;
     if (u.lsk && u.alive) { const key = (sIm && sIm.src ? sIm.src.length : 0) + ':' + (u._lpSeg || ''); if (u._lk != null && u._lk !== key && u._lR) u._xf = { R: u._lR, im: u._lIm, t0: now }; u._lk = key; u._lR = R; u._lIm = sIm; xf = u._xf && now - u._xf.t0 < 0.1 ? u._xf : null; }
-    if (p.atk === 1 && isMelee(u) && u.alive) { const t = (now - u._lunge) / LUNGE; g.globalAlpha = 0.28 * Math.max(0, 1 - (t - 0.28) / 0.4); blit(-f * 5 * k); g.globalAlpha = u.alive ? 1 : 0.4 * fade; }   // 殘影
+    if (p.atk === 1 && isMelee(u) && u.alive) { const t = (now - u._lunge) / lgDur(u); g.globalAlpha = 0.28 * Math.max(0, 1 - (t - 0.28) / 0.4); blit(-f * 5 * k); g.globalAlpha = u.alive ? 1 : 0.4 * fade; }   // 殘影
     if (p.trail) { const ga = g.globalAlpha; g.globalAlpha = ga * 0.35; blit(-(u.side === 0 ? 7 : -7) * k); if (u.lsk) { g.globalAlpha = ga * 0.18; blit(-(u.side === 0 ? 15 : -15) * k); } g.globalAlpha = ga; }   // 閃斬殘影
     if (p.glow) { g.shadowColor = lgGlow || fxCol(u); g.shadowBlur = 6 * k; }
     else if (lgGlow) { g.shadowColor = lgGlow; g.shadowBlur = (u._apex ? 5 + Math.sin(now * 5) * 1.5 : 3) * k; }   // L：鬥氣的顏色（頂點時赤金、會脈動）
     if (xf) { const q = (now - xf.t0) / 0.1, ga = g.globalAlpha; g.globalAlpha = ga * (1 - q); g.drawImage(xf.im, xf.R.sx, xf.R.sy, xf.R.sw, xf.R.sh, xf.R.dx, xf.R.dy, xf.R.dw, xf.R.dh); g.globalAlpha = ga * (0.4 + 0.6 * q); blit(0); g.globalAlpha = ga; }
     else blit(0);
     if (PX.tf && PX.tf.u === u) { const w = tfWhite(now); if (w > 0.01) { g.shadowBlur = 0; g.globalCompositeOperation = 'lighter'; g.globalAlpha = Math.min(1, w); blit(0); blit(0); if (w > 0.6) blit(0); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; } }   // 變身：全身發白
+    if (u._flash && now - u._flash < 0.09 && ua) { g.shadowBlur = 0; g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.55 * (1 - (now - u._flash) / 0.09); blit(0); }   // 被打到閃白（攻擊中也會閃）
     if (u._wf && now - u._wf < 0.1) { g.shadowBlur = 0; g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.9 * (1 - (now - u._wf) / 0.1); blit(0); blit(0); }   // 命中閃白
     if (u._hurt && now - u._hurt < 0.1) { g.globalCompositeOperation = 'source-atop'; }
     g.restore();
@@ -4684,7 +4701,7 @@ function pxDraw(now) {
         const ih = hh * 1.2, iw = hh * 0.95, fy = p.y; g.save(); g.globalAlpha = 0.75; g.imageSmoothingEnabled = true; g.drawImage(ic, fi * fw, 0, fw, ic.height, (cx - iw / 2) * k, (fy - ih + 3) * k, iw * k, ih * k); g.restore(); }
       else if (!i2) { g.save(); g.globalAlpha = 0.38; g.fillStyle = '#9ae0ff'; g.beginPath(); g.ellipse(cx * k, cy * k, 9 * k, hh * 0.58 * k, 0, 0, Math.PI * 2); g.fill(); g.globalAlpha = 0.8; g.strokeStyle = '#ffffff'; g.lineWidth = Math.max(1, 0.6 * k); g.stroke(); g.restore(); }
     }
-    if (u.stun > 0) { g.fillStyle = '#ffe94a'; for (let i = 0; i < 3; i++) { const a = now * 6 + i * 2.09, x = (cx + Math.cos(a) * 6) * k, y = (p.y - hh - 3 + Math.sin(a) * 1.6) * k, z = 1.1 * k; g.fillRect(x - z, y - z * 0.35, z * 2, z * 0.7); g.fillRect(x - z * 0.35, y - z, z * 0.7, z * 2); } }
+    if (u.stun > 0 && u._lunge == null) { g.fillStyle = '#ffe94a'; for (let i = 0; i < 3; i++) { const a = now * 6 + i * 2.09, x = (cx + Math.cos(a) * 6) * k, y = (p.y - hh - 3 + Math.sin(a) * 1.6) * k, z = 1.1 * k; g.fillRect(x - z, y - z * 0.35, z * 2, z * 0.7); g.fillRect(x - z * 0.35, y - z, z * 0.7, z * 2); } }
     if (bval(u, 'mark') > 0) { g.save(); g.strokeStyle = '#ff3a3a'; g.lineWidth = Math.max(1.5, 0.6 * k); g.globalAlpha = 0.9; g.translate(cx * k, cy * k); g.rotate(now * 1.5); g.beginPath(); g.arc(0, 0, 5 * k, 0, Math.PI * 2); g.stroke(); for (let i = 0; i < 4; i++) { g.rotate(Math.PI / 2); g.beginPath(); g.moveTo(3 * k, 0); g.lineTo(7 * k, 0); g.stroke(); } g.restore(); }
   }
   // 大招演出：整個畫面變暗、施放者背後一道光、施放者亮亮地畫在暗幕上面
@@ -4733,7 +4750,7 @@ function pxDraw(now) {
     if (!vAlive(u) || (u.big && u.side === 1)) continue;
     // 變身演出時，L 以外的血條跟著畫面壓暗一起淡出
     const tfo = PX.tfA && PX.tf && PX.tf.u !== u ? 1 - PX.tfA : 1; if (tfo <= 0.02) continue; g.globalAlpha = tfo;
-    const bw = 16 * k, bx = p.x * k - bw / 2, by = (p.y - hOf(u) - 5) * k, r = Math.max(0, u.hp / u.mhp), bh = 1.0 * k;
+    const bw = 16 * k, bx = p.x * k - bw / 2, by = (p.y - hOf(u) - 5) * k, r = vHp(u) / u.mhp, bh = 1.0 * k;
     g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(bx - 1, by - 1, bw + 2, bh + 2);
     g.fillStyle = u.side === 0 ? (r < 0.3 ? '#ff5a3a' : '#5ad85a') : '#ff4a4a'; g.fillRect(bx, by, bw * r, bh);
     if (u.shield > 0) { g.fillStyle = '#9ad8ff'; g.fillRect(bx, by - 0.6 * k, bw * Math.min(1, u.shield / u.mhp), 0.5 * k); }
@@ -4882,7 +4899,7 @@ function legPhase(u, now) {
 function legFrame(u, p, now) {
   const ph = legPhase(u, now); if (ph) return lseg(ph.seg, ph.i);
   if (u._an) { const a = u._an, i = Math.floor((now - a.t0) * a.fps); if (i < LANIM[a.seg][1]) return lseg(a.seg, i); u._an = null; }
-  if (p.atk) { const t = (now - u._lunge) / LUNGE; return lseg('atk', Math.floor(t * 11)); }
+  if (p.atk) { const t = (now - u._lunge) / lgDur(u); return lseg('atk', Math.floor(t * 11)); }
   if (p.walk) return lseg('walk', Math.floor(now * 12) % 12);
   return lseg('idle', Math.floor(now * 6) % 12);
 }
@@ -4940,7 +4957,7 @@ function legPick(u, p, now) {
   if (fm === 'bare' && !p.atk && lgSheet('bare')) return { fm: 'bare', s: 1, seg: p.walk ? 'walk' : 'idle', i: p.walk ? lgi('bare', 'walk', Math.floor(now * 24) % lgn('bare', 'walk')) : lgi('bare', 'idle', Math.floor(now * 24) % lgn('bare', 'idle')) };   // 赤手的待機、走路（每秒 24 格）
   if (fm === 'bare' || !lgSheet(fm)) return { fm: 'bare', seg: p.atk ? 'atk' : 'b', i: legFrame(u, p, now) };
   if (p.atk) {   // 普攻的節奏：蓄力慢、出手快、打中停一下、再收招
-    const t = Math.min(1, (now - u._lunge) / LUNGE), f = t < 0.35 ? 0.45 * t / 0.35 : t < 0.5 ? 0.45 + 0.35 * (t - 0.35) / 0.15 : t < 0.7 ? 0.8 : 0.8 + 0.2 * (t - 0.7) / 0.3;
+    const t = Math.min(1, (now - u._lunge) / lgDur(u)), f = t < 0.35 ? 0.45 * t / 0.35 : t < 0.5 ? 0.45 + 0.35 * (t - 0.35) / 0.15 : t < 0.7 ? 0.8 : 0.8 + 0.2 * (t - 0.7) / 0.3;
     return { fm, seg: 'atk', i: lgi(fm, 'atk', f * lgn(fm, 'atk')) };
   }
   if (p.walk) return { fm, seg: 'walk', i: lgi(fm, 'walk', Math.floor(now * 24) % lgn(fm, 'walk')) };
@@ -5948,7 +5965,7 @@ function drawBat() {
   const vp = (list, el) => { if (!el) return; [...el.querySelectorAll('.vp:not(.boss)')].forEach((d, i) => d.classList.toggle('dead', !(list[i] && list[i].alive))); };
   vp(B.heroes, $('#vsl')); vp(B.foes.filter(u => !u.big), $('#vsr'));
   const boss = B.foes.find(u => u.big), bb = $('#bossbar');
-  if (boss && boss.alive) { const r = Math.max(0, boss.hp / boss.mhp); const h = `<div class="bn">${esc(boss.n)}${boss.charge > 0 ? '<span class="chg">蓄力中！</span>' : ''}</div><div class="bb"><i style="width:${r * 100}%"></i></div><div class="be"><i style="width:${Math.round(Math.min(100, boss.energy))}%"></i></div>`; if (bb._h !== h) { bb.innerHTML = h; bb._h = h; } bb.style.display = ''; } else bb.style.display = 'none';
+  if (boss && boss.alive) { const r = (typeof vHp === 'function' ? vHp(boss) : Math.max(0, boss.hp)) / boss.mhp; const h = `<div class="bn">${esc(boss.n)}${boss.charge > 0 ? '<span class="chg">蓄力中！</span>' : ''}</div><div class="bb"><i style="width:${r * 100}%"></i></div><div class="be"><i style="width:${Math.round(Math.min(100, boss.energy))}%"></i></div>`; if (bb._h !== h) { bb.innerHTML = h; bb._h = h; } bb.style.display = ''; } else bb.style.display = 'none';
   $('#bwave').textContent = `${B.waves.length > 1 ? `${B.wi + 1}/${B.waves.length} 波・` : ''}${Math.max(0, Math.ceil((B.tl || WAVE_T) - B.wt))}秒`;
   const td = `總傷害 <b>${fmtK(PX.total)}</b>`; const te = $('#tdmg'); if (te._h !== td) { te.innerHTML = td; te._h = td; }
   for (const k of S.gsk.eq) { const b = $('#g_' + k); if (!b) continue; const cd = B.gcd[k] || 0, full = GSK[k].cd || 1; b.classList.toggle('cd', cd > 0); b.style.setProperty('--p', cd > 0 ? Math.round(cd / full * 100) + '%' : '0%'); const t = cd > 0 ? Math.ceil(cd) + '' : GSK[k].n; if (b._t !== t) { b.firstChild.textContent = t; b._t = t; } }
