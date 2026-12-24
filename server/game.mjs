@@ -57,6 +57,7 @@ const COMP = [
   ['no2', '二號', 'R', 'war', '沒人記得名字的傭兵', '戰鬥後金幣增加', 'goldBonus', null, '「我叫……算了，付錢就好。」'],
   ['night', '夜影', 'SSR', 'rog', '傳說怪盜，一定留下名片，名片比偷的東西還貴', '大招「影縫」：攻擊敵方後排全體', null, 'backAll', '「名片放這了，不用找。」'],
   ['lilith', '莉莉絲', 'SSR', 'rog', '外表像小女孩的 300 歲刺客，最討厭被叫小妹妹', '大招「斷罪」：對血量最低的敵人造成巨大傷害', null, 'execute', '「再叫一次小妹妹試試看。」'],
+  ['ling', '泠', 'SSR', 'rog', '???', '大招「鬼刃・六連」：六刀依序砍不同的敵人，每一刀都附上鬼火（燃燒）', null, 'ghost6', '???', 1],   // 代號 0；個性、台詞、小技能、取得方式都還沒定（先用 ???，task=1 不進抽卡池）
   ['fox', '狐狸', 'SR', 'rog', '情報販子，問名字也要收錢', '攻擊會消除敵人的增益效果', 'dispel', null, '「這個情報，一千金幣。」'],
   ['mouth', '碎嘴', 'SR', 'rog', '毒藥師，邊下毒邊碎念配方', '攻擊附帶中毒', 'poison', null, '「毒芹三錢、蛇牙一顆、再加一點點……」'],
   ['twins', '左左右右', 'SR', 'rog', '雙胞胎小偷，打架時還在互相吵架', '每次攻擊打兩下，單下傷害較低', 'twin', null, '「是我先的！」「明明是我！」'],
@@ -97,7 +98,7 @@ const CMAP = {}; COMP.forEach(c => CMAP[c.id] = c);
 const JOBULT = { adv: 'advStrike', kni: 'guard', war: 'heavy', rog: 'backstab', arc: 'pierce', mag: 'aoe', sag: 'healAll' };
 const ULTN = {
   advStrike: '冒險家之劍', guard: '堅守', heavy: '重擊', backstab: '背刺', pierce: '穿透箭', aoe: '元素爆發', healAll: '治癒之光',
-  fortress: '不動要塞', reflect: '聖盾審判', frontSmash: '怒吼戰斧', multi: '千刃斬', backAll: '影縫', execute: '斷罪',
+  fortress: '不動要塞', reflect: '聖盾審判', frontSmash: '怒吼戰斧', multi: '千刃斬', backAll: '影縫', execute: '斷罪', ghost6: '鬼刃・六連',
   arrowRain: '流星箭雨', snipe: '致命一擊', meteor: '隕石術', freezeAll: '絕對零度', holyLight: '神聖之光', anthem: '英雄讚歌',
   bossBlast: '毀滅一擊',
 };
@@ -1820,6 +1821,7 @@ function ultimate(u) {
     case 'frontSmash': { const fr = frontOf(op); (fr.length ? fr : alive(op)).forEach(x => { attack(u, x, 1.8); x.buffs.push({ k: 'defDown', v: 0.3, t: 6 }); }); break; }
     case 'multi': for (let i = 0; i < 6; i++) { const x = t && t.alive ? t : pickTarget(u); if (x) attack(u, x, 0.6); } break;
     case 'backAll': { const backs = backOf(op); (backs.length ? backs : alive(op)).forEach(x => attack(u, x, 1.6)); break; }
+    case 'ghost6': { const al = alive(op); for (let i = 0; i < 6 && al.length; i++) { const x = al[i % al.length]; if (x.alive) attack(u, x, 0.8); } break; }
     case 'execute': { const al = alive(op); const low = al.reduce((a, x) => x.hp / x.mhp < a.hp / a.mhp ? x : a, al[0]); if (low) attack(u, low, 4); break; }
     case 'arrowRain': { const ts = alive(op); ts.forEach(x => attack(u, x, 1.3)); break; }
     case 'snipe': if (t) attack(u, t, 3, { crit: 1, pierce: 1, sure: 1 }); break;
@@ -2364,6 +2366,12 @@ SK.lilith = [
   SKP('噤聲', '斷罪殺死目標時，返還 #0 能量', [[50, 80]], { exec: (u, V) => { u.energy = Math.min(100, u.energy + V[0]); } }),
   SKA('暗刃', 7, '#0 倍並中毒', [[1.3, 1.6]], (u, V, t) => { ah(u, t, V[0]); stA(t, 'poison', 5, u); }),
   SKP('處決者', '對血量低於 30% 的敵人 +#0%', [[25, 40]], { out: (u, V, t) => t.hp < t.mhp * 0.3 ? 1 + pct(V[0]) : 1 }),
+];
+SK.ling = [   // 泠（代號 0）：小技能還沒做，先放 ???
+  SKU('鬼刃・六連', '六刀依序砍不同的敵人，每刀 #0 倍並附上鬼火（燃燒 4 秒）', [[0.8, 0.95, 1.1]], (u, V) => { const es = skE(u); if (!es.length) return; dashTo(u, es[0]); for (let i = 0; i < 6; i++) { const al = skE(u); if (!al.length) break; const x = al.includes(es[i % es.length]) ? es[i % es.length] : al[i % al.length]; uh(u, x, V[0]); if (x.alive) stA(x, 'burn', 4, u); } countMulti(u, Math.min(6, es.length)); }),
+  SKP('???', '???', [], {}),
+  SKA('???', 9999, '???', [], () => { }),
+  SKP('???', '???', [], {}),
 ];
 SK.fox = [
   SKU('情報網', '全部敵人標記＋破甲 #0 秒', [[5, 6, 7]], (u, V) => skE(u).forEach(x => { stA(x, 'mark', V[0], u); stA(x, 'brk', V[0], u); })),
@@ -3024,7 +3032,7 @@ function arenaBot(k, lv) {
   const rnd = () => { h = Math.imul(h ^ (h >>> 15), 2246822507) >>> 0; h = Math.imul(h ^ (h >>> 13), 3266489909) >>> 0; return (h >>> 0) / 4294967296; };
   const d = newState(ARENA_BOTN[Math.floor(rnd() * ARENA_BOTN.length)]); d.introDone = 1;
   const L = Math.max(1, Math.min(MAXLV, lv)), rk = Math.min(19, Math.max(0, Math.ceil(L / 5) - 1));
-  const pool = COMP.filter(c => c.id !== 'legend').map(c => c.id), ids = [];
+  const pool = COMP.filter(c => c.id !== 'legend' && c.id !== 'ling').map(c => c.id), ids = [];
   while (ids.length < 5) { const id = pool[Math.floor(rnd() * pool.length)]; if (!ids.includes(id)) ids.push(id); }
   d.hero.lv = L; d.hero.rank = rk; d.hero.job = L >= 15 ? JOBKEYS[Math.floor(rnd() * JOBKEYS.length)] : 'adv'; d.hero.jt = Math.max(0, Math.min(4, Math.floor((L - 15) / 15) + 1));
   for (const id of ids) d.comps[id] = { lv: L, exp: 0, rank: rk, apt: 1, gear: {} };
